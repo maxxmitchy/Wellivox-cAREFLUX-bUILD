@@ -19,6 +19,7 @@ class ChangeAwareSelectorTest(unittest.TestCase):
         for path in (
             "app/src/test/java/com/example/OperationsWorkspaceFoundationTest.kt",
             "app/src/test/java/com/example/OperationsSlice7HardeningTest.kt",
+            "app/src/test/java/com/example/PharmacyHomeScreenCertificationTest.kt",
         ):
             with self.subTest(path=path):
                 suites = select_suites([path])
