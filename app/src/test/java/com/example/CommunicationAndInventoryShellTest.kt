@@ -328,6 +328,10 @@ class CommunicationAndInventoryShellTest {
                 )
             )
         }
+        // Startup authorization/profile jobs can complete after setUp. Reassert
+        // the test branch after the write so its outbox StateFlow observes this row.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setActiveBranchIdForTesting(testBranch)
 
         composeTestRule.setContent {
             MyApplicationTheme {
