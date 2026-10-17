@@ -45,7 +45,8 @@ class Phase27_10BOperationsTaskMigrationTest {
                         CREATE TABLE operations_tasks (
                             id INTEGER PRIMARY KEY NOT NULL,
                             inventoryItemId INTEGER,
-                            branchId TEXT NOT NULL
+                            branchId TEXT NOT NULL,
+                            taskGlobalId TEXT NOT NULL DEFAULT ''
                         )
                         """.trimIndent()
                     )
@@ -82,6 +83,18 @@ class Phase27_10BOperationsTaskMigrationTest {
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'index_operations_tasks_inventoryItemGlobalId'"
             ).use { cursor ->
                 assertTrue("Migration must create the stable identity index", cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+
+            // Migration must add taskGlobalId without inventing cross-device identities.
+            db.query("SELECT taskGlobalId FROM operations_tasks WHERE id = 10").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("", cursor.getString(0))
+            }
+            db.query(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'index_operations_tasks_taskGlobalId'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
                 assertEquals(1, cursor.getInt(0))
             }
 
