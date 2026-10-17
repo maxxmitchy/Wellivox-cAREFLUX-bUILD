@@ -1849,8 +1849,14 @@ class CloudSyncWorker(
                             ?.takeIf { it.isNotBlank() }
                             ?: localTask?.inventoryItemGlobalId
                         val remoteInventoryItem = when {
-                            !remoteInventoryItemGlobalId.isNullOrBlank() ->
-                                dao.getInventoryItemByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
+                            !remoteInventoryItemGlobalId.isNullOrBlank() -> {
+                                val matches = dao.getInventoryItemCountByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
+                                if (matches == 1) dao.getInventoryItemByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
+                                else {
+                                    if (matches > 1) android.util.Log.e("CloudSyncWorker", "Remote task $id has ambiguous inventory identity '$remoteInventoryItemGlobalId' in branch '$docBranchId' ($matches rows); retaining no local item link.")
+                                    null
+                                }
+                            }
                             else -> {
                                 val legacyId = (doc["inventoryItemId"] as? Number)?.toInt()
                                 legacyId?.let { dao.getInventoryItemByIdAndBranch(it, docBranchId) }
