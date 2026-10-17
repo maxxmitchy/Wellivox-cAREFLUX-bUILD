@@ -859,6 +859,10 @@ class ProcurementSlice1ValidationTest {
                     operationType = "UPSERT",
                     payloadJson = "{}",
                     status = "IN_PROGRESS",
+                    // A recent attempt timestamp prevents the outbox worker from
+                    // reclaiming this intentionally in-flight fixture as stale.
+                    lastAttemptAt = System.currentTimeMillis(),
+                    processingToken = "TEST_ACTIVE_PURCHASE_ORDER",
                     clientTransactionId = UUID.randomUUID().toString(),
                     originatingUserUid = testUserUid
                 )
