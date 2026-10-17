@@ -307,10 +307,10 @@ class CommunicationAndInventoryShellTest {
         // A made-up branch is correctly rejected by branch-scoped observers and
         // would make this UI fixture lose its pending outbox count.
         val testBranch = testBranchId
-        viewModel.setActiveBranchIdForTesting(testBranch)
-        // Keep the test fixture branch authoritative; both inventory outbox counting
-        // and the ViewModel's branch-scoped StateFlow must agree with this branch.
+        // Establish the test identity before selecting its branch, because setting
+        // the user starts asynchronous branch-authorization observers.
         viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setActiveBranchIdForTesting(testBranch)
         viewModel.setOnlineForTesting(true)
 
         // Add pending outbox item for inventory
@@ -321,7 +321,10 @@ class CommunicationAndInventoryShellTest {
                     entityType = "INVENTORY",
                     entityId = "item_123",
                     operationType = "UPSERT",
-                    payloadJson = "{}"
+                    payloadJson = "{}",
+                    // IN_PROGRESS remains visibly queued but will not trigger the
+                    // automatic worker that starts for PENDING records.
+                    status = "IN_PROGRESS"
                 )
             )
         }
@@ -337,6 +340,14 @@ class CommunicationAndInventoryShellTest {
                     onEditMedicine = {},
                     onDeleteMedicine = { _, _ -> }
                 )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.outboxRecords.value.any {
+                it.branchId == testBranch &&
+                    it.entityType == "INVENTORY" &&
+                    it.status == "IN_PROGRESS"
             }
         }
         composeTestRule.waitForIdle()
