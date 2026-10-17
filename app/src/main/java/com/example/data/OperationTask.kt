@@ -40,6 +40,8 @@ data class OperationTask(
     val branchId: String = "",
     val originatingUserUid: String = "",
     val inventoryItemId: Int? = null,
+    /** Device-independent inventory identity; inventoryItemId remains a local Room join key. */
+    val inventoryItemGlobalId: String? = null,
     val taskType: String? = null, // EXPIRY_AUDIT, CYCLE_COUNT, LOW_STOCK_VERIFICATION, STOCK_TRANSFER, GENERAL, LEGACY_UNRESOLVED
     val dueTimestamp: Long? = null,
     val inventoryBatchId: Int? = null,
