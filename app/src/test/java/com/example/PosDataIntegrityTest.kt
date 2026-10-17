@@ -144,7 +144,8 @@ class PosDataIntegrityTest {
         val salesBlockStartIndex = content.indexOf("match /medication_sales/{saleId}")
         assertTrue("medication_sales match block must exist", salesBlockStartIndex >= 0)
         
-        val salesBlock = content.substring(salesBlockStartIndex, (salesBlockStartIndex + 1000).coerceAtMost(content.length))
+        // Include the immutable-sale comments and the explicit update/delete rules.
+        val salesBlock = content.substring(salesBlockStartIndex, (salesBlockStartIndex + 2500).coerceAtMost(content.length))
         assertTrue(
             "medication_sales updates must be admin-only and exclude immutable Rescue sales",
             salesBlock.contains("allow update: if isAdmin() && resource.data.rescueSale != true;")
