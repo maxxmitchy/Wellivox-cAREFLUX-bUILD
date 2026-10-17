@@ -302,29 +302,47 @@ class OperationsWorkspaceFoundationTest {
         }
         composeTestRule.waitForIdle()
 
+        // Room-backed StateFlow starts empty and emits the initial query asynchronously.
+        // Ensure the initial list is loaded before interacting with its filter controls.
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText("Reconcile Amoxicillin")
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+
         // 14. Filter bar exists
         composeTestRule.onNodeWithTag("task_queue_filter_bar").assertExists()
 
         // 15. Filter My Tasks
         composeTestRule.onNodeWithTag("task_queue_filter_bar_my_tasks").assertExists().performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Reconcile Amoxicillin")
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
+                    .fetchSemanticsNodes().isEmpty()
+        }
         composeTestRule.onNodeWithText("Reconcile Amoxicillin").assertExists()
         composeTestRule.onNodeWithText("Urgent Syringe Restock").assertDoesNotExist()
 
         // 16. Filter Unassigned
         composeTestRule.onNodeWithTag("task_queue_filter_bar_unassigned").assertExists().performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText("Reconcile Amoxicillin")
+                    .fetchSemanticsNodes().isEmpty()
+        }
         composeTestRule.onNodeWithText("Urgent Syringe Restock").assertExists()
         composeTestRule.onNodeWithText("Reconcile Amoxicillin").assertDoesNotExist()
 
         // 17. Resolved Filter Toggle
         composeTestRule.onNodeWithTag("filter_resolved_btn").assertExists().performClick()
-        composeTestRule.waitForIdle()
-        // The task list is backed by Room/Flow and may emit after Compose becomes idle.
-        // Wait for the completed task to arrive rather than asserting against an intermediate frame.
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithText("Cleaned Dispensing Bench")
-                .fetchSemanticsNodes().isNotEmpty()
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
+                    .fetchSemanticsNodes().isEmpty()
         }
         composeTestRule.onNodeWithText("Cleaned Dispensing Bench").assertExists()
     }
