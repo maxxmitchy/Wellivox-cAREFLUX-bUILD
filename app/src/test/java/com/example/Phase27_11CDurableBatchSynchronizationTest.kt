@@ -1294,4 +1294,43 @@ class Phase27_11CDurableBatchSynchronizationTest {
         val untouchedBatchA = dao.getBatchByBranchAndGlobalId(branchA, "GLOBAL-COLLISION-01")!!
         assertEquals("Branch A batch must remain untouched at 10", 10, untouchedBatchA.stockQuantity)
     }
+    @Test
+    fun testBlockedBatchOutboxRecoversOnlyOnMatchingBranchAndPersistsRemoteAck() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val branchB = "BRANCH_ABUJA_MAIN"
+        val userUid = "USER_PHARMACIST_01"
+        val now = System.currentTimeMillis()
+        val payloadA = """{"id":701,"inventoryItemId":70,"inventoryItemGlobalId":"ITEM-70","batchNumber":"LOT-A","stockQuantity":12,"expiryDate":${now + 86400000L},"status":"ACTIVE","branchId":"$branchA","version":1,"globalId":"BATCH-A","entityType":"INVENTORY_BATCH"}"""
+        val payloadB = """{"id":702,"inventoryItemId":70,"inventoryItemGlobalId":"ITEM-70","batchNumber":"LOT-B","stockQuantity":8,"expiryDate":${now + 86400000L},"status":"ACTIVE","branchId":"$branchB","version":1,"globalId":"BATCH-B","entityType":"INVENTORY_BATCH"}"""
+
+        dao.insertOutboxRecord(SyncOutboxRecord(
+            branchId=branchA,entityType="INVENTORY_BATCH",entityId="BATCH-A",operationType="UPSERT",payloadJson=payloadA,
+            clientTransactionId="TX_BLOCKED_A",originatingUserUid=userUid,status="BLOCKED",
+            errorMessage="User $userUid not authorized for branch $branchA"
+        ))
+        dao.insertOutboxRecord(SyncOutboxRecord(
+            branchId=branchB,entityType="INVENTORY_BATCH",entityId="BATCH-B",operationType="UPSERT",payloadJson=payloadB,
+            clientTransactionId="TX_BLOCKED_B",originatingUserUid=userUid,status="BLOCKED",
+            errorMessage="User $userUid not authorized for branch $branchB"
+        ))
+
+        assertTrue("Blocked uploads are excluded from the ordinary pending queue",
+            dao.getPendingOutboxRecords(now-300000L).isEmpty())
+        assertEquals(listOf("TX_BLOCKED_A"),
+            dao.getRecoverableBlockedOutboxRecords(branchA).map { it.clientTransactionId })
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        val recoveredA = dao.getOutboxRecordsForBranch(branchA).first().single { it.clientTransactionId=="TX_BLOCKED_A" }
+        assertEquals("SYNCED", recoveredA.status)
+        assertNull(recoveredA.errorMessage)
+        assertTrue(fakeRemoteDataSource.documents.containsKey("branch_inventory_${branchA}_batch_BATCH-A"))
+
+        val untouchedB = dao.getOutboxRecordsForBranch(branchB).first().single { it.clientTransactionId=="TX_BLOCKED_B" }
+        assertEquals("BLOCKED", untouchedB.status)
+        assertFalse(fakeRemoteDataSource.documents.containsKey("branch_inventory_${branchB}_batch_BATCH-B"))
+    }
+
 }
