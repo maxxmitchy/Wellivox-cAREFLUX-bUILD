@@ -18,6 +18,11 @@ import com.example.ui.procurement.ProcurementWorkspace
 import com.example.ui.procurement.PurchaseOrderDetailSheet
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.After
@@ -67,6 +72,8 @@ class ProcurementSlice1ValidationTest {
     private lateinit var viewModel: PharmacyViewModel
     private lateinit var viewModelStore: ViewModelStore
     private lateinit var remote: RecordingRemoteDataSource
+    // Keeps WhileSubscribed branch-scoped StateFlows active during Robolectric assertions.
+    private var outboxObserverScope: CoroutineScope? = null
 
     private val testBranchId = "BRANCH_LAGOS_CENTRAL"
     private val testBranchName = "Lagos Central Pharmacy"
@@ -150,6 +157,8 @@ class ProcurementSlice1ValidationTest {
 
     @After
     fun tearDown() {
+        outboxObserverScope?.cancel()
+        outboxObserverScope = null
         composeTestRule.waitForIdle()
         viewModelStore.clear()
         repeat(3) {
@@ -903,6 +912,15 @@ class ProcurementSlice1ValidationTest {
         // use getActiveBranchId() here because its preference fallback can report
         // the expected branch even while the ViewModel flow is unconfigured.
         viewModel.setActiveBranchIdForTesting(testBranchId)
+        // outboxRecords uses SharingStarted.WhileSubscribed. Robolectric's
+        // lifecycle-aware Compose collection can be stopped while the test thread
+        // drives waitUntil, leaving the StateFlow at its initial empty value.
+        // Hold an explicit collector for this test so the Room Flow remains active.
+        outboxObserverScope?.cancel()
+        outboxObserverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        outboxObserverScope?.launch {
+            viewModel.outboxRecords.collect { /* keep the shared Room flow subscribed */ }
+        }
         // Verify the persisted fixture outside Compose's synchronous wait loop.
         // Blocking collection of a Room Flow inside waitUntil can starve the same
         // test thread that Compose/Room needs to publish state.
