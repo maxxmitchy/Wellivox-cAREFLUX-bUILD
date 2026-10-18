@@ -12,6 +12,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.data.CarefluxAIEngine
+import com.example.util.InventoryNotificationPolicy
 import com.example.data.PharmacyDatabase
 import com.example.util.RefillNotificationSchedule
 import java.util.Calendar
@@ -64,6 +65,29 @@ class AIOperationsWorker(
             e.printStackTrace()
             return Result.retry()
         }
+
+        val branchBatches = try {
+            dao.getAllInventoryBatches().first().filter { it.branchId == branchId }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            return Result.retry()
+        }
+        fun belongsToItem(batch: com.example.data.InventoryBatch, item: com.example.data.InventoryItem): Boolean =
+            batch.inventoryItemGlobalId == item.globalId ||
+                (batch.inventoryItemGlobalId.isBlank() &&
+                    batch.inventoryItemId == item.id && batch.branchId == item.branchId)
+        fun hasBatchHistory(item: com.example.data.InventoryItem): Boolean =
+            branchBatches.any { belongsToItem(it, item) }
+        fun activeBatchQuantity(item: com.example.data.InventoryItem): Int =
+            branchBatches.filter {
+                belongsToItem(it, item) && it.status == com.example.data.BatchStatus.ACTIVE
+            }.sumOf { it.stockQuantity.coerceAtLeast(0) }
+        fun hasPhysicalStock(item: com.example.data.InventoryItem): Boolean =
+            InventoryNotificationPolicy.shouldCountForReconciliation(
+                item.stockQuantity,
+                activeBatchQuantity(item)
+            )
+        val countableInventory = inventory.filter(::hasPhysicalStock)
 
         val now = System.currentTimeMillis()
         val isOvernight = RefillNotificationSchedule.isOvernightQuietWindow(now)
@@ -129,12 +153,24 @@ class AIOperationsWorker(
         // Filter products expiring within 90 days or already expired
         val ninetyDaysMs = 90L * 24 * 60 * 60 * 1000
         val expiringItems = inventory
-            .filter { it.expiryDate > 0L && it.expiryDate <= now + ninetyDaysMs }
+            .filter {
+                hasPhysicalStock(it) &&
+                    it.expiryDate > 0L &&
+                    it.expiryDate <= now + ninetyDaysMs
+            }
             .sortedBy { it.expiryDate }
 
-        // Filter low stock items requiring restock
+        // Catalogue membership at zero with no receipt/batch history is not a restock
+        // event. A depleted product with batch history remains eligible for a reorder alert.
         val lowStockItems = inventory
-            .filter { it.isLowStock || it.stockQuantity <= it.minRequiredStock }
+            .filter {
+                InventoryNotificationPolicy.shouldRecommendRestock(
+                    stockQuantity = it.stockQuantity,
+                    minRequiredStock = it.minRequiredStock,
+                    hasBatchHistory = hasBatchHistory(it),
+                    isLowStock = it.isLowStock
+                )
+            }
             .sortedBy { it.stockQuantity }
 
         // Compute today's start timestamp
@@ -249,26 +285,26 @@ class AIOperationsWorker(
         }
 
         // 3. Morning Stock Reconciliation Audit Window (9:00 AM – 10:59 AM)
-        if (isMorningReconcile && inventory.isNotEmpty()) {
+        if (isMorningReconcile && countableInventory.isNotEmpty()) {
             val lastSent = prefs.getString("last_morning_reconcile_date", "")
             if (lastSent != todayStr) {
                 val cutoff14Days = System.currentTimeMillis() - (14L * 24 * 60 * 60 * 1000L)
-                val overdueCount = inventory.count { it.lastReconciledAt < cutoff14Days }
-                val reconciledCount = inventory.size - overdueCount
-                val cycleRatio = (reconciledCount).toFloat() / inventory.size.toFloat()
+                val overdueCount = countableInventory.count { it.lastReconciledAt < cutoff14Days }
+                val reconciledCount = countableInventory.size - overdueCount
+                val cycleRatio = reconciledCount.toFloat() / countableInventory.size.toFloat()
                 val cycleRatioPctFormatted = String.format(java.util.Locale.US, "%.1f", cycleRatio * 100)
 
                 val title: String
                 val text: String
                 if (cycleRatio < 0.80f) {
-                    title = "Rolling Cycle Count Alert: $reconciledCount/${inventory.size} Reconciled ($cycleRatioPctFormatted%)"
-                    text = "$reconciledCount of ${inventory.size} items reconciled in last 14 days ($overdueCount overdue). Tap to conduct physical count."
+                    title = "Rolling Cycle Count Alert: $reconciledCount/${countableInventory.size} Reconciled ($cycleRatioPctFormatted%)"
+                    text = "$reconciledCount of ${countableInventory.size} stocked items reconciled in last 14 days ($overdueCount overdue). Tap to conduct physical count."
                 } else {
                     val lastIdx = prefs.getInt("last_reconcile_notification_index", -1)
-                    val currIdx = (lastIdx + 1) % inventory.size
+                    val currIdx = (lastIdx + 1) % countableInventory.size
                     prefs.edit().putInt("last_reconcile_notification_index", currIdx).apply()
 
-                    val targetItem = inventory[currIdx]
+                    val targetItem = countableInventory[currIdx]
                     title = RefillNotificationSchedule.formatStockReconciliationTitle(targetItem.name)
                     text = RefillNotificationSchedule.formatStockReconciliationMessage(
                         medicationName = targetItem.name,
@@ -314,23 +350,30 @@ class AIOperationsWorker(
         if (isAfternoonRestock && lowStockItems.isNotEmpty()) {
             val lastSent = prefs.getString("last_afternoon_restock_date", "")
             if (lastSent != todayStr) {
-                val lastRestockIndex = prefs.getInt("last_restock_notification_index", -1)
-                val currentRestockIndex = (lastRestockIndex + 1) % lowStockItems.size
-                prefs.edit().putInt("last_restock_notification_index", currentRestockIndex).apply()
-
-                val targetItem = lowStockItems[currentRestockIndex]
-                val title = RefillNotificationSchedule.formatRestockTitle(targetItem.name)
-                val text = RefillNotificationSchedule.formatRestockMessage(
-                    medicationName = targetItem.name,
-                    dosage = targetItem.dosage,
-                    currentQty = targetItem.stockQuantity,
-                    minQty = targetItem.minRequiredStock
-                )
+                // A useful digest is more actionable than rotating through only one
+                // low-stock product per day while other shortages remain unseen.
+                val outOfStockCount = lowStockItems.count { it.stockQuantity <= 0 }
+                val title = if (outOfStockCount > 0) {
+                    "Restock review: ${lowStockItems.size} products ($outOfStockCount out of stock)"
+                } else {
+                    "Restock review: ${lowStockItems.size} products need attention"
+                }
+                val preview = lowStockItems.take(3).joinToString("; ") { item ->
+                    val dosage = item.dosage.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                    "${item.name}$dosage: ${item.stockQuantity} units (minimum ${item.minRequiredStock})"
+                }
+                val remainingCount = (lowStockItems.size - 3).coerceAtLeast(0)
+                val text = buildString {
+                    append("Review stock and create purchase orders where needed. ")
+                    append(preview)
+                    if (remainingCount > 0) append("; plus $remainingCount more product(s)")
+                    append(". Tap to review inventory and restock priorities.")
+                }
                 val dispatched = showNotification(
-                    context, title, text, 
-                    targetTab = "operations", targetSubTab = "task_queue",
-                    urgency = com.example.util.NotificationUrgency.STANDARD,
-                    dedupKey = "lowstock_${todayStr}_${targetItem.id}"
+                    context, title, text,
+                    targetTab = "inventory", targetSubTab = "stock",
+                    urgency = if (outOfStockCount > 0) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
+                    dedupKey = "lowstock_digest_$todayStr"
                 )
                 if (dispatched) {
                     prefs.edit().putString("last_afternoon_restock_date", todayStr).apply()

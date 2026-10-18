@@ -531,7 +531,8 @@ fun InventoryWorkspace(
                                             Toast.makeText(context, "Added " + item.name + " to dispense", Toast.LENGTH_SHORT).show()
                                         }
                                     },
-                                    onQuickAdjust = { itemForAdjustDialog = item }
+                                    onQuickAdjust = { itemForAdjustDialog = item },
+                                    onQuickReceive = { itemForReceiveDialog = item }
                                 )
                             }
                         }

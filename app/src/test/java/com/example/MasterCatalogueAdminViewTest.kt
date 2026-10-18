@@ -141,8 +141,15 @@ class MasterCatalogueAdminViewTest {
         // Verify active count chip
         composeTestRule.onNodeWithText("2 active").assertIsDisplayed()
 
-        // Both products are present in the catalogue list
+        // Verify both products, scrolling the lazy list to off-screen items as needed.
+        composeTestRule
+            .onNodeWithTag("catalogue_product_list")
+            .performScrollToNode(hasText("Paracetamol"))
         composeTestRule.onNodeWithText("Paracetamol").assertExists()
+
+        composeTestRule
+            .onNodeWithTag("catalogue_product_list")
+            .performScrollToNode(hasText("Amoxicillin"))
         composeTestRule.onNodeWithText("Amoxicillin").assertExists()
 
         // Filter by typing into search
