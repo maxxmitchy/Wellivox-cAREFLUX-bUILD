@@ -375,9 +375,9 @@ class AIOperationsWorker(
         }
 
         // 6a. Morning Short-Dated & Expiry Warning (10:00 AM – 10:59 AM)
-        android.util.Log.e(
-            "ExpiryDebug",
-            "now=$now today=$todayStr morning=$isMorningExpiry candidates=${expiringBatches.size}"
+        System.err.println(
+            "ExpiryDebug now=$now today=$todayStr morning=$isMorningExpiry candidates=${expiringBatches.size} " +
+                "branch=$branchId timezone=${java.util.TimeZone.getDefault().id}"
         )
         if (isMorningExpiry && expiringBatches.isNotEmpty()) {
             val lastSent = prefs.getString("last_morning_expiry_date", "")
@@ -405,7 +405,7 @@ class AIOperationsWorker(
                     targetRole = "Pharmacist",
                     dedupKey = "morning_expiry_${todayStr}_${batch.globalId.ifBlank { batch.batchNumber }}"
                 )
-                android.util.Log.e("ExpiryDebug", "dispatched=$dispatched title=$title")
+                System.err.println("ExpiryDebug dispatched=$dispatched title=$title")
                 if (dispatched) {
                     prefs.edit().putString("last_morning_expiry_date", todayStr).apply()
                 }
