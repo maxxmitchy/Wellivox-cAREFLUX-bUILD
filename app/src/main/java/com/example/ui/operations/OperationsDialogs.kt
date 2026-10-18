@@ -56,6 +56,8 @@ fun OperationsComplianceDialog(
     var isSavingCompliance by remember { mutableStateOf(false) }
     var reconciliationError by remember { mutableStateOf<String?>(null) }
     var auditCountedQuantityString by remember { mutableStateOf("") }
+    var selectedLowStockBatchGlobalId by remember(task.id) { mutableStateOf(task.inventoryBatchGlobalId.orEmpty()) }
+    var lowStockBatchMenuExpanded by remember { mutableStateOf(false) }
     var selectedFollowUpOutcome by remember { mutableStateOf("Follow-up completed") }
     var transferReceivedQuantityString by remember { mutableStateOf("") }
     val transferRequestedQuantity = remember(task.description) {
@@ -96,12 +98,14 @@ fun OperationsComplianceDialog(
                 it.status == com.example.data.BatchStatus.ACTIVE
         }
     }
-    val lowStockTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, lowStockActiveBatches) {
-        when {
+    val lowStockTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, selectedLowStockBatchGlobalId, lowStockActiveBatches) {
+        val taskBatch = when {
             !task.inventoryBatchGlobalId.isNullOrBlank() -> lowStockActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
             task.inventoryBatchId != null && task.inventoryBatchId > 0 -> lowStockActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
             else -> null
         }
+        taskBatch ?: selectedLowStockBatchGlobalId.takeIf { it.isNotBlank() }
+            ?.let { selectedId -> lowStockActiveBatches.firstOrNull { it.globalId == selectedId } }
     }
     val lowStockUsesBatchQuantity = isLowStockVerification && lowStockTargetBatch != null
     val lowStockSystemQuantity = lowStockTargetBatch?.stockQuantity ?: lowStockItem?.stockQuantity
@@ -414,6 +418,31 @@ fun OperationsComplianceDialog(
                                         fontWeight = FontWeight.SemiBold,
                                         color = AppThemeManager.pendingOrange
                                     )
+                                }
+                            }
+                        }
+
+                        if (isLowStockVerification && lowStockItem != null && lowStockTargetBatch == null && lowStockActiveBatches.isNotEmpty()) {
+                            Text("Select the exact batch physically counted", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
+                            Box {
+                                OutlinedButton(
+                                    onClick = { lowStockBatchMenuExpanded = true },
+                                    modifier = Modifier.fillMaxWidth().testTag("low_stock_batch_selector")
+                                ) {
+                                    Text("Choose batch / lot", modifier = Modifier.weight(1f))
+                                    Icon(Icons.Filled.SwapHoriz, contentDescription = "Choose batch")
+                                }
+                                DropdownMenu(expanded = lowStockBatchMenuExpanded, onDismissRequest = { lowStockBatchMenuExpanded = false }) {
+                                    lowStockActiveBatches.forEach { batch ->
+                                        DropdownMenuItem(
+                                            text = { Text("${batch.batchNumber} • ${batch.stockQuantity} units") },
+                                            onClick = {
+                                                selectedLowStockBatchGlobalId = batch.globalId
+                                                auditCountedQuantityString = ""
+                                                lowStockBatchMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1379,8 +1408,11 @@ fun OperationsComplianceDialog(
                                 return@Button
                             }
                             isSavingCompliance = true
+                            val taskForReconciliation = if (isLowStockVerification && lowStockTargetBatch != null) {
+                                task.copy(inventoryBatchId = lowStockTargetBatch.id, inventoryBatchGlobalId = lowStockTargetBatch.globalId)
+                            } else task
                             viewModel.verifiablyCompleteOperationTask(
-                                task = task,
+                                task = taskForReconciliation,
                                 notes = cleanNotes,
                                 channel = auditActionChannel,
                                 patientName = "Internal Stock Audit",
