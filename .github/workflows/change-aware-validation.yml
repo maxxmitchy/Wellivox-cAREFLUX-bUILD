@@ -47,7 +47,7 @@ permissions:
 
 concurrency:
   group: change-aware-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   GRADLE_VERSION: '9.3.1'
