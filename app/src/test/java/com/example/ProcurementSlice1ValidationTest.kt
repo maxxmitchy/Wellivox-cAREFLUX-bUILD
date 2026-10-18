@@ -934,20 +934,36 @@ class ProcurementSlice1ValidationTest {
         }
         assertTrue("Room must contain the seeded in-flight procurement record", seededInFlightRecord)
         assertEquals(testBranchId, viewModel.currentPharmacistBranchId.value)
-        composeTestRule.waitUntil(10_000L) {
-            // A late startup authorization emission may temporarily replace the
-            // fixture branch after the initial selection. Keep the branch pinned
-            // to the authorized test tenant while waiting for the observed Room flow.
-            if (viewModel.currentPharmacistBranchId.value != testBranchId) {
-                viewModel.setActiveBranchIdForTesting(testBranchId)
-            }
+        // This StateFlow is backed by Room and stateIn(WhileSubscribed) on
+        // viewModelScope's Main dispatcher. Compose waitUntil can keep Robolectric's
+        // main looper from draining queued flatMapLatest/Room emissions, so pump the
+        // main looper explicitly while waiting. Do not repeatedly flip the branch
+        // inside the predicate: that cancels/restarts flatMapLatest and can starve
+        // the very Room emission this assertion is waiting for.
+        val outboxDeadline = System.currentTimeMillis() + 10_000L
+        while (
+            !viewModel.outboxRecords.value.any {
+                it.branchId == testBranchId &&
+                    it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            } && System.currentTimeMillis() < outboxDeadline
+        ) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(20L)
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue(
+            "The branch-scoped Room outbox StateFlow did not publish the seeded record; " +
+                "activeBranch=${viewModel.currentPharmacistBranchId.value}, " +
+                "observedRecords=${viewModel.outboxRecords.value.map { it.entityType to it.status }}",
             viewModel.outboxRecords.value.any {
                 it.branchId == testBranchId &&
                     it.entityType == "PURCHASE_ORDER" &&
                     it.status == "IN_PROGRESS" &&
                     it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
             }
-        }
+        )
         composeTestRule.waitForIdle()
         assertTrue(
             "The ViewModel branch outbox flow must expose the seeded in-flight procurement record",
