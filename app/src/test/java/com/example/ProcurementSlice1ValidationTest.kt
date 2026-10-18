@@ -904,14 +904,27 @@ class ProcurementSlice1ValidationTest {
                 }
         }
         composeTestRule.waitUntil(10_000L) {
+            val flowContainsFixture = viewModel.outboxRecords.value.any {
+                it.branchId == testBranchId &&
+                    it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            }
+            // The workspace only collects this StateFlow while composed. Wait for
+            // the exact tokenized row to replay into the active branch flow; a Room
+            // existence check alone does not prove the UI has observed it.
+            flowContainsFixture
+        }
+        composeTestRule.waitForIdle()
+        assertTrue(
+            "The ViewModel branch outbox flow must expose the seeded in-flight procurement record",
             viewModel.outboxRecords.value.any {
                 it.branchId == testBranchId &&
                     it.entityType == "PURCHASE_ORDER" &&
                     it.status == "IN_PROGRESS" &&
                     it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
             }
-        }
-        composeTestRule.waitForIdle()
+        )
 
         // Banner appears showing pending outbox state
         composeTestRule.onNodeWithTag("procurement_connectivity_banner").assertExists().assertIsDisplayed()
