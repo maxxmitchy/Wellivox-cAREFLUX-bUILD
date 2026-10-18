@@ -73,6 +73,7 @@ fun InventoryItemCard(
     onSelect: () -> Unit,
     onAddToCart: () -> Unit,
     onQuickAdjust: () -> Unit,
+    onQuickReceive: () -> Unit = {},
     modifier: Modifier = Modifier,
     testTag: String = "inventory_item_card_${item.id}"
 ) {
@@ -370,6 +371,10 @@ fun InventoryItemCard(
                             text = { Text("Dispense") },
                             onClick = { actionMenuExpanded = false; onAddToCart() },
                             enabled = item.stockQuantity > 0
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add New Batch") },
+                            onClick = { actionMenuExpanded = false; onQuickReceive() }
                         )
                         DropdownMenuItem(
                             text = { Text("Adjust Stock") },
