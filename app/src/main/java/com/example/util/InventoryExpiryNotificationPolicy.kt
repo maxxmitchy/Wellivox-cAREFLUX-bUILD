@@ -22,7 +22,8 @@ object InventoryExpiryNotificationPolicy {
                     batch.stockQuantity > 0 &&
                     batch.expiryDate > 0L &&
                     batch.expiryDate <= nowMs + horizonMs &&
-                    batch.status in setOf(BatchStatus.ACTIVE, BatchStatus.EXPIRED)
+                    (batch.status == BatchStatus.ACTIVE ||
+                        (batch.status == BatchStatus.EXPIRED && batch.expiryDate <= nowMs))
             }
             .mapNotNull { batch ->
                 val item = branchItems.firstOrNull { candidate ->
