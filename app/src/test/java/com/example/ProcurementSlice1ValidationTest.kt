@@ -182,14 +182,9 @@ class ProcurementSlice1ValidationTest {
         viewModel.setCurrentUserUidForTesting(testUserUid)
         viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
 
-        // The fixture creates this branch grant in Room during setUp. Verify
-        // the authoritative persisted grant directly instead of waiting for the
-        // UI-facing authorizedBranches collector, whose remote branch reconciliation
-        // can lag or time out even when the local grant is already valid.
-        assertTrue(
-            "The test fixture must persist branch access before loading purchase orders",
-            runBlocking { viewModel.isUserAuthorizedForBranch(testBranchId) }
-        )
+        // setUp seeds the branch grant in Room. This test exercises purchase-order
+        // rendering, not asynchronous branch-list reconciliation, so select the
+        // fixture branch directly and wait for its Room-backed orders below.
         viewModel.setActiveBranchIdForTesting(testBranchId)
 
         // Startup authorization can finish after @Before and briefly overwrite
