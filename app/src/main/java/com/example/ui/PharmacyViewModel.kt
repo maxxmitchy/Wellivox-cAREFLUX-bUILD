@@ -2717,9 +2717,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             repository.updateInventoryItemAndOutbox(updated, outboxRecord)
             updated.id
         }
-        val finalItem = updated.copy(id = finalId)
-        syncEntityToFirestore("branch_inventory", finalItem.id.toString(), map)
-        return finalItem.id
+        // Inventory mutations are synchronized exclusively through the durable outbox.
+        // Writing directly here used a second Firestore document key (the local numeric ID,
+        // or "0" for a newly inserted item) and could race the branch-scoped outbox write.
+        // That dual-write path is especially unsafe for master-catalogue memberships, whose
+        // Room ID is assigned only after the transaction.
+        return finalId
     }
 
 
@@ -2905,6 +2908,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "supplier" to item.supplier,
                         "unitForm" to item.unitForm,
                         "brand" to item.brand,
+                        "globalId" to item.globalId,
                         "canonicalProductId" to item.canonicalProductId,
                         "branchId" to branchId,
                         "originatingUserUid" to userUid,
