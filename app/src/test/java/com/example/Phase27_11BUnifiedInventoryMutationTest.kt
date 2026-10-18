@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
+import com.example.work.resolveLegacyLowStockInventoryItem
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,6 +52,66 @@ class Phase27_11BUnifiedInventoryMutationTest {
             dao.clearAllData()
             dao.clearSyncOutbox()
         }
+    }
+
+    @Test
+    fun legacyLowStockTaskRepairsStaleNumericItemIdUsingUniqueStableIdentity() {
+        val item = InventoryItem(
+            id = 7,
+            name = "Paracetamol Syrup",
+            dosage = "120mg/5ml",
+            unitForm = "Oral Suspension",
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid",
+            globalId = "stable-paracetamol-syrup"
+        )
+
+        val resolved = resolveLegacyLowStockInventoryItem(
+            taskType = "LOW_STOCK_VERIFICATION",
+            title = "Inventory Verification: Paracetamol Syrup (120mg/5ml) [Item #81]",
+            description = "Verify shelf count for Paracetamol Syrup (120mg/5ml) [Item ID: 81] [Oral Suspension].",
+            branchId = "branch-main",
+            inventoryItems = listOf(item)
+        )
+
+        assertNotNull("A unique branch-local medicine identity should repair the legacy link", resolved)
+        assertEquals(7, resolved!!.id)
+        assertEquals("stable-paracetamol-syrup", resolved.globalId)
+    }
+
+    @Test
+    fun legacyLowStockTaskDoesNotGuessAcrossAmbiguousOrWrongBranchItems() {
+        val first = InventoryItem(
+            id = 7,
+            name = "Paracetamol Syrup",
+            dosage = "120mg/5ml",
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid",
+            globalId = "stable-paracetamol-a"
+        )
+        val duplicate = first.copy(id = 8, globalId = "stable-paracetamol-b")
+        val otherBranch = first.copy(id = 9, branchId = "branch-abuja", globalId = "stable-paracetamol-c")
+        val title = "Inventory Verification: Paracetamol Syrup (120mg/5ml) [Item #81]"
+        val description = "Verify shelf count for Paracetamol Syrup (120mg/5ml) [Item ID: 81]."
+
+        assertNull(
+            resolveLegacyLowStockInventoryItem(
+                taskType = "LOW_STOCK_VERIFICATION",
+                title = title,
+                description = description,
+                branchId = "branch-main",
+                inventoryItems = listOf(first, duplicate, otherBranch)
+            )
+        )
+        assertNull(
+            resolveLegacyLowStockInventoryItem(
+                taskType = "LOW_STOCK_VERIFICATION",
+                title = title,
+                description = description,
+                branchId = "branch-main",
+                inventoryItems = listOf(otherBranch)
+            )
+        )
     }
 
     @Test
