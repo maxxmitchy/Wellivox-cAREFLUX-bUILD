@@ -1897,6 +1897,10 @@ class CloudSyncWorker(
                         "branchId",
                         branchId
                     ).getOrDefault(emptyList())
+                    // Inventory is hydrated earlier in this worker. Keep the branch-local
+                    // catalogue available for safely repairing legacy low-stock task links
+                    // that predate inventoryItemGlobalId.
+                    val branchInventoryForTaskResolution = dao.getInventoryForBranchDirect(branchId)
                     // Detect duplicate remote identities before ingestion. Otherwise two
                     // Firestore documents with the same stable key could overwrite one local
                     // task in query-order-dependent fashion.
@@ -1951,6 +1955,7 @@ class CloudSyncWorker(
                         val description = doc["description"] as? String ?: ""
                         val urgency = doc["urgency"] as? String ?: "Normal"
                         val category = doc["category"] as? String ?: "General"
+                        val taskType = doc["taskType"] as? String
                         val isCompleted = doc["isCompleted"] as? Boolean ?: false
                         val createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
 
@@ -1988,7 +1993,14 @@ class CloudSyncWorker(
 
                         val remoteInventoryItemGlobalId = (doc["inventoryItemGlobalId"] as? String)
                             ?.takeIf { it.isNotBlank() }
-                            ?: localTask?.inventoryItemGlobalId
+                            ?: localTask?.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
+                            ?: resolveLegacyLowStockInventoryItem(
+                                taskType = taskType,
+                                title = title,
+                                description = description,
+                                branchId = docBranchId,
+                                inventoryItems = branchInventoryForTaskResolution
+                            )?.globalId
                         val remoteInventoryItem = when {
                             !remoteInventoryItemGlobalId.isNullOrBlank() -> {
                                 val matches = dao.getInventoryItemCountByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
@@ -2042,7 +2054,7 @@ class CloudSyncWorker(
                             approvalNotes = doc["approvalNotes"] as? String,
                             inventoryItemId = resolvedInventoryItemId,
                             inventoryItemGlobalId = remoteInventoryItemGlobalId,
-                            taskType = doc["taskType"] as? String,
+                            taskType = taskType,
                             dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
                             inventoryBatchId = resolvedInventoryBatchId,
                             inventoryBatchGlobalId = remoteInventoryBatchGlobalId
@@ -2508,3 +2520,31 @@ internal fun resolveRemoteOperationTaskId(doc: Map<String, Any?>): Int? {
     }
 }
 
+/**
+ * Repairs a legacy low-stock task's missing distributed inventory identity only when
+ * its own text uniquely identifies one item in the same branch. Never infer identity
+ * from a sender device's numeric Room ID; ambiguous or weak matches remain unresolved.
+ */
+internal fun resolveLegacyLowStockInventoryItem(
+    taskType: String?,
+    title: String,
+    description: String,
+    branchId: String,
+    inventoryItems: List<com.example.data.InventoryItem>
+): com.example.data.InventoryItem? {
+    val isLowStockTask = taskType == "LOW_STOCK_VERIFICATION" ||
+        title.contains("low stock", ignoreCase = true) ||
+        title.contains("inventory verification", ignoreCase = true)
+    if (!isLowStockTask || branchId.isBlank()) return null
+
+    val taskText = "$title $description"
+    val candidates = inventoryItems.filter { item ->
+        item.branchId == branchId &&
+            item.globalId.isNotBlank() &&
+            item.name.isNotBlank() &&
+            taskText.contains(item.name, ignoreCase = true) &&
+            (item.dosage.isBlank() || taskText.contains(item.dosage, ignoreCase = true)) &&
+            (item.unitForm.isBlank() || taskText.contains(item.unitForm, ignoreCase = true))
+    }
+    return candidates.singleOrNull()
+}
