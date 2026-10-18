@@ -29,6 +29,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -67,7 +68,7 @@ class AIOperationsWorkerExpiryTest {
         AuthRepository.clearTestOverrides()
         PharmacyDatabase.setTestInstance(null)
         database.close()
-        ShadowSystemClock.setCurrentTimeMillis(originalClock)
+        ShadowSystemClock.reset()
     }
 
     @Test
@@ -78,8 +79,10 @@ class AIOperationsWorkerExpiryTest {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
+        // Choose tomorrow so advancing the Robolectric clock is always forward in time.
+        calendar.add(Calendar.DAY_OF_YEAR, 1)
         val now = calendar.timeInMillis
-        ShadowSystemClock.setCurrentTimeMillis(now)
+        ShadowSystemClock.advanceBy(now - ShadowSystemClock.currentTimeMillis(), TimeUnit.MILLISECONDS)
         val dayMs = 24L * 60 * 60 * 1000L
         val branchId = "branch-expiry-test"
         val uniqueSuffix = java.util.UUID.randomUUID().toString()
