@@ -142,12 +142,12 @@ fun InventoryItemCard(
             // Row 1: Product identity + image + stock figure.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f))
                         .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(10.dp)),
@@ -226,45 +226,38 @@ fun InventoryItemCard(
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.End
+            }
+
+            // Keep stock and status on their own full-width line. Placing these
+            // beside the product name leaves too little room in a two-column card.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${item.stockQuantity} ${if (item.stockQuantity == 1) "unit" else "units"}",
+                    style = CarefluxTheme.typography.kpiNumber,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.onSurface
+                )
+                Surface(
+                    color = statusBg,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, statusBorder)
                 ) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = "${item.stockQuantity}",
-                            style = CarefluxTheme.typography.kpiNumber,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = if (item.stockQuantity == 1) "unit" else "units",
-                            style = CarefluxTheme.typography.metadata,
-                            fontSize = 11.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(3.dp))
-
-                    Surface(
-                        color = statusBg,
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, statusBorder)
-                    ) {
-                        Text(
-                            text = status.label,
-                            color = statusFg,
-                            style = CarefluxTheme.typography.metadata,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
+                    Text(
+                        text = status.label,
+                        color = statusFg,
+                        style = CarefluxTheme.typography.metadata,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
                 }
             }
 
