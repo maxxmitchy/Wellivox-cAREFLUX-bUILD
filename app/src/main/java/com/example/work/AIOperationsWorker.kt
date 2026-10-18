@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.data.CarefluxAIEngine
 import com.example.util.InventoryNotificationPolicy
+import com.example.util.InventoryExpiryNotificationPolicy
 import com.example.data.PharmacyDatabase
 import com.example.util.RefillNotificationSchedule
 import java.util.Calendar
@@ -22,6 +23,11 @@ class AIOperationsWorker(
     private val context: Context,
     workerParams: WorkerParameters
 ) : CoroutineWorker(context, workerParams) {
+
+    internal companion object {
+        /** Test seam for deterministic schedule-window coverage; production uses the wall clock. */
+        var currentTimeMillisProvider: () -> Long = System::currentTimeMillis
+    }
 
     override suspend fun doWork(): Result {
         return try {
@@ -76,20 +82,31 @@ class AIOperationsWorker(
             batch.inventoryItemGlobalId == item.globalId ||
                 (batch.inventoryItemGlobalId.isBlank() &&
                     batch.inventoryItemId == item.id && batch.branchId == item.branchId)
-        fun hasBatchHistory(item: com.example.data.InventoryItem): Boolean =
-            branchBatches.any { belongsToItem(it, item) }
-        fun activeBatchQuantity(item: com.example.data.InventoryItem): Int =
-            branchBatches.filter {
-                belongsToItem(it, item) && it.status == com.example.data.BatchStatus.ACTIVE
-            }.sumOf { it.stockQuantity.coerceAtLeast(0) }
+        val now = currentTimeMillisProvider()
+        fun matchingBatches(item: com.example.data.InventoryItem): List<com.example.data.InventoryBatch> =
+            branchBatches.filter { belongsToItem(it, item) }
+        fun hasBatchRecords(item: com.example.data.InventoryItem): Boolean =
+            matchingBatches(item).isNotEmpty()
+        fun saleableBatchQuantity(item: com.example.data.InventoryItem): Int =
+            matchingBatches(item).filter {
+                it.status == com.example.data.BatchStatus.ACTIVE &&
+                    it.stockQuantity > 0 &&
+                    com.example.data.InventoryExpiryRules.isSaleable(it.expiryDate, now)
+            }.sumOf { it.stockQuantity }
+        fun hasDepletedBatchHistory(item: com.example.data.InventoryItem): Boolean =
+            matchingBatches(item).any {
+                (it.status == com.example.data.BatchStatus.DEPLETED ||
+                    (it.status == com.example.data.BatchStatus.ACTIVE && it.stockQuantity <= 0)) &&
+                    com.example.data.InventoryExpiryRules.isSaleable(it.expiryDate, now)
+            }
         fun hasPhysicalStock(item: com.example.data.InventoryItem): Boolean =
             InventoryNotificationPolicy.shouldCountForReconciliation(
-                item.stockQuantity,
-                activeBatchQuantity(item)
+                if (!hasBatchRecords(item) &&
+                    com.example.data.InventoryExpiryRules.isSaleable(item.expiryDate, now)
+                ) item.stockQuantity else 0,
+                saleableBatchQuantity(item)
             )
         val countableInventory = inventory.filter(::hasPhysicalStock)
-
-        val now = System.currentTimeMillis()
         val isOvernight = RefillNotificationSchedule.isOvernightQuietWindow(now)
         val isMorningOpening = RefillNotificationSchedule.isMorningOpeningWindow(now)
         val isMorningRefillOutbound = RefillNotificationSchedule.isMorningRefillOutboundWindow(now)
@@ -136,28 +153,23 @@ class AIOperationsWorker(
             .filter { it.cycleDays > 0 && it.nextRefillDate <= now + sevenDaysMs }
             .sortedBy { it.nextRefillDate }
 
-        // Filter products expiring within 90 days or already expired
         val ninetyDaysMs = 90L * 24 * 60 * 60 * 1000
-        val expiringItems = inventory
-            .filter {
-                hasPhysicalStock(it) &&
-                    it.expiryDate > 0L &&
-                    it.expiryDate <= now + ninetyDaysMs
-            }
-            .sortedBy { it.expiryDate }
-
-        // Catalogue membership at zero with no receipt/batch history is not a restock
-        // event. A depleted product with batch history remains eligible for a reorder alert.
+        val expiringBatches = InventoryExpiryNotificationPolicy.selectCandidates(
+            inventory = inventory, batches = branchBatches, branchId = branchId,
+            nowMs = now, horizonMs = ninetyDaysMs
+        )
         val lowStockItems = inventory
             .filter {
                 InventoryNotificationPolicy.shouldRecommendRestock(
                     stockQuantity = it.stockQuantity,
                     minRequiredStock = it.minRequiredStock,
-                    hasBatchHistory = hasBatchHistory(it),
+                    hasBatchRecords = hasBatchRecords(it),
+                    saleableBatchQuantity = saleableBatchQuantity(it),
+                    hasDepletedBatchHistory = hasDepletedBatchHistory(it),
                     isLowStock = it.isLowStock
                 )
             }
-            .sortedBy { it.stockQuantity }
+            .sortedBy { if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity }
 
         // Compute today's start timestamp
         val startOfDayCal = Calendar.getInstance().apply {
@@ -368,29 +380,31 @@ class AIOperationsWorker(
         }
 
         // 6a. Morning Short-Dated & Expiry Warning (10:00 AM – 10:59 AM)
-        if (isMorningExpiry && expiringItems.isNotEmpty()) {
+        if (isMorningExpiry && expiringBatches.isNotEmpty()) {
             val lastSent = prefs.getString("last_morning_expiry_date", "")
             if (lastSent != todayStr) {
                 val lastExpiryIndex = prefs.getInt("last_expiry_notification_index", -1)
-                val currentExpiryIndex = (lastExpiryIndex + 1) % expiringItems.size
+                val currentExpiryIndex = (lastExpiryIndex + 1) % expiringBatches.size
                 prefs.edit().putInt("last_expiry_notification_index", currentExpiryIndex).apply()
 
-                val targetItem = expiringItems[currentExpiryIndex]
-                val isExpired = targetItem.expiryDate in 1L..System.currentTimeMillis()
-                val title = "🌅 Morning " + RefillNotificationSchedule.formatExpiryTitle(targetItem.name, targetItem.expiryDate)
+                val targetBatch = expiringBatches[currentExpiryIndex]
+                val targetItem = targetBatch.item
+                val batch = targetBatch.batch
+                val isExpired = batch.expiryDate in 1L..now
+                val title = "🌅 Morning " + RefillNotificationSchedule.formatExpiryTitle(targetItem.name, batch.expiryDate)
                 val text = RefillNotificationSchedule.formatExpiryMessage(
                     medicationName = targetItem.name,
                     dosage = targetItem.dosage,
-                    batchNo = targetItem.batchNumber,
-                    expiryDateMs = targetItem.expiryDate,
-                    qtyLeft = targetItem.stockQuantity
+                    batchNo = batch.batchNumber,
+                    expiryDateMs = batch.expiryDate,
+                    qtyLeft = batch.stockQuantity
                 )
                 val dispatched = showNotification(
                     context, title, text, 
                     targetTab = "operations", targetSubTab = "exceptions",
                     urgency = if (isExpired) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
                     targetRole = "Pharmacist",
-                    dedupKey = "morning_expiry_${todayStr}_${targetItem.batchNumber}"
+                    dedupKey = "morning_expiry_${todayStr}_${batch.globalId.ifBlank { batch.batchNumber }}"
                 )
                 if (dispatched) {
                     prefs.edit().putString("last_morning_expiry_date", todayStr).apply()
@@ -399,29 +413,31 @@ class AIOperationsWorker(
         }
 
         // 6b. Afternoon Short-Dated & Expiry Warning (4:00 PM – 5:59 PM)
-        if (isPriorityExpiry && expiringItems.isNotEmpty()) {
+        if (isPriorityExpiry && expiringBatches.isNotEmpty()) {
             val lastSent = prefs.getString("last_afternoon_expiry_date", "")
             if (lastSent != todayStr) {
                 val lastExpiryIndex = prefs.getInt("last_expiry_notification_index", -1)
-                val currentExpiryIndex = (lastExpiryIndex + 1) % expiringItems.size
+                val currentExpiryIndex = (lastExpiryIndex + 1) % expiringBatches.size
                 prefs.edit().putInt("last_expiry_notification_index", currentExpiryIndex).apply()
 
-                val targetItem = expiringItems[currentExpiryIndex]
-                val isExpired = targetItem.expiryDate in 1L..System.currentTimeMillis()
-                val title = "🌆 Afternoon " + RefillNotificationSchedule.formatExpiryTitle(targetItem.name, targetItem.expiryDate)
+                val targetBatch = expiringBatches[currentExpiryIndex]
+                val targetItem = targetBatch.item
+                val batch = targetBatch.batch
+                val isExpired = batch.expiryDate in 1L..now
+                val title = "🌆 Afternoon " + RefillNotificationSchedule.formatExpiryTitle(targetItem.name, batch.expiryDate)
                 val text = RefillNotificationSchedule.formatExpiryMessage(
                     medicationName = targetItem.name,
                     dosage = targetItem.dosage,
-                    batchNo = targetItem.batchNumber,
-                    expiryDateMs = targetItem.expiryDate,
-                    qtyLeft = targetItem.stockQuantity
+                    batchNo = batch.batchNumber,
+                    expiryDateMs = batch.expiryDate,
+                    qtyLeft = batch.stockQuantity
                 )
                 val dispatched = showNotification(
                     context, title, text, 
                     targetTab = "operations", targetSubTab = "exceptions",
                     urgency = if (isExpired) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
                     targetRole = "Pharmacist",
-                    dedupKey = "afternoon_expiry_${todayStr}_${targetItem.batchNumber}"
+                    dedupKey = "afternoon_expiry_${todayStr}_${batch.globalId.ifBlank { batch.batchNumber }}"
                 )
                 if (dispatched) {
                     prefs.edit().putString("last_afternoon_expiry_date", todayStr).apply()
