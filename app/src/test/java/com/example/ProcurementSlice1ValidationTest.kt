@@ -919,7 +919,9 @@ class ProcurementSlice1ValidationTest {
         // Hold an explicit collector for this test so the Room Flow remains active.
         outboxObserverScope?.cancel()
         outboxObserverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        outboxObserverScope?.launch {
+        // Start undispatched so the StateFlow subscription is established before
+        // the assertion loop begins pumping Robolectric's main looper.
+        outboxObserverScope?.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             viewModel.outboxRecords.collect { /* keep the shared Room flow subscribed */ }
         }
         // Verify the persisted fixture outside Compose's synchronous wait loop.
