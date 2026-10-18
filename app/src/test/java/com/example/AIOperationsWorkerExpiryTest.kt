@@ -74,13 +74,15 @@ class AIOperationsWorkerExpiryTest {
     @Test
     fun workerDispatchesExpiryNotificationFromBatchExpiryAndRemainingQuantity() = runBlocking {
         val calendar = Calendar.getInstance().apply {
+            timeInMillis = ShadowSystemClock.currentTimeMillis()
             set(Calendar.HOUR_OF_DAY, 10)
             set(Calendar.MINUTE, 15)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= ShadowSystemClock.currentTimeMillis()) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
         }
-        // Choose tomorrow so advancing the Robolectric clock is always forward in time.
-        calendar.add(Calendar.DAY_OF_YEAR, 1)
         val now = calendar.timeInMillis
         ShadowSystemClock.advanceBy(now - ShadowSystemClock.currentTimeMillis(), TimeUnit.MILLISECONDS)
         val dayMs = 24L * 60 * 60 * 1000L
