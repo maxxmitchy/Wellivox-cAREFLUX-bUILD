@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inventory2
@@ -360,7 +361,7 @@ fun InventoryWorkspace(
                         Text(selectedBulkItemIds.size.toString() + " selected", style = CarefluxTheme.typography.body, fontWeight = FontWeight.Medium)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = { selectedBulkItemIds = emptySet(); bulkSelectionMode = false }) { Text("Cancel") }
-                            OutlinedButton(
+                            Button(
                                 onClick = {
                                     val selected = inventory.filter { it.id in selectedBulkItemIds }
                                     viewModel.deleteInventoryItemsBulk(selected) { success, msg ->
@@ -369,8 +370,22 @@ fun InventoryWorkspace(
                                     }
                                 },
                                 enabled = selectedBulkItemIds.isNotEmpty(),
-                                contentPadding = PaddingValues(horizontal = 10.dp)
-                            ) { Text("Remove selected") }
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFB3261E),
+                                    contentColor = Color.White,
+                                    disabledContainerColor = Color(0xFFB3261E).copy(alpha = 0.38f),
+                                    disabledContentColor = Color.White.copy(alpha = 0.72f)
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Delete selected")
+                            }
                         }
                     }
                 }
