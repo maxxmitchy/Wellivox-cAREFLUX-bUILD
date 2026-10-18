@@ -890,19 +890,18 @@ class ProcurementSlice1ValidationTest {
         // use getActiveBranchId() here because its preference fallback can report
         // the expected branch even while the ViewModel flow is unconfigured.
         viewModel.setActiveBranchIdForTesting(testBranchId)
-        // Assert both the source of truth (Room) and the UI flow. The ViewModel
-        // flow is WhileSubscribed and may still be replaying its previous value
-        // immediately after branch changes; the DAO query confirms the seed exists.
-        composeTestRule.waitUntil(10_000L) {
-            viewModel.currentPharmacistBranchId.value == testBranchId &&
-                runBlocking {
-                    dao.getOutboxRecordsForBranch(testBranchId).first().any {
-                        it.entityType == "PURCHASE_ORDER" &&
-                            it.status == "IN_PROGRESS" &&
-                            it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
-                    }
-                }
+        // Verify the persisted fixture outside Compose's synchronous wait loop.
+        // Blocking collection of a Room Flow inside waitUntil can starve the same
+        // test thread that Compose/Room needs to publish state.
+        val seededInFlightRecord = runBlocking {
+            dao.getOutboxRecordsForBranch(testBranchId).first().any {
+                it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            }
         }
+        assertTrue("Room must contain the seeded in-flight procurement record", seededInFlightRecord)
+        assertEquals(testBranchId, viewModel.currentPharmacistBranchId.value)
         composeTestRule.waitUntil(10_000L) {
             val flowContainsFixture = viewModel.outboxRecords.value.any {
                 it.branchId == testBranchId &&
