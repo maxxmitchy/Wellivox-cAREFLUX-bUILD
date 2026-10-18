@@ -106,22 +106,12 @@ class AIOperationsWorker(
         val isEveningClosing = RefillNotificationSchedule.isEveningClosingWindow(now)
         val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date(now))
 
-        // Clean up any orphaned medications not attached to a valid customer (protected against SQLite/Room failures)
-        val validMeds: List<com.example.data.CustomerMedication>
-        try {
-            val validList = mutableListOf<com.example.data.CustomerMedication>()
-            for (med in meds) {
-                val customerExists = customers.any { it.id == med.customerId && it.name.isNotBlank() }
-                if (!customerExists) {
-                    dao.deleteCustomerMedication(med)
-                } else {
-                    validList.add(med)
-                }
-            }
-            validMeds = validList
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return Result.retry()
+        // A missing customer in this branch snapshot is not proof that a medication is orphaned.
+        // Do not mutate Room from a notification worker: a transient/incomplete customer snapshot
+        // must not cause a medication record to be deleted outside the transactional outbox path.
+        // Only use medications whose customer is present for this run's customer-facing insights.
+        val validMeds = meds.filter { med ->
+            customers.any { it.id == med.customerId && it.name.isNotBlank() }
         }
 
         // 1. Overnight Quiet Window (10 PM - 9 AM)
