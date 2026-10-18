@@ -46,8 +46,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: change-aware-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: change-aware-${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 env:
   GRADLE_VERSION: '9.3.1'
@@ -124,6 +124,7 @@ jobs:
     needs: select
     if: ${{ needs.select.outputs.has_tests == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # CI only needs a syntactically valid Firebase configuration to compile and run
     # unit tests. Prefer the repository secret when configured; never print the value.
     # The placeholder must not be used for a deployed or distributed application.

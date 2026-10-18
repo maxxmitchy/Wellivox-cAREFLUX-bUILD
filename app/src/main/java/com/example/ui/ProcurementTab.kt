@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +65,30 @@ fun ReorderTabContent(
     val rescueListings by viewModel.rescueListings.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            text = "Suggested Procurement Restocks",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .testTag("suggested_reorders_header")
+        )
+        val attentionCount = procurementList.size
+        val attentionLabel = if (attentionCount == 1) {
+            "1 medical item requiring attention"
+        } else {
+            "$attentionCount medical items requiring attention"
+        }
+        Text(
+            text = attentionLabel,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .testTag("suggested_reorders_count")
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,

@@ -148,6 +148,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             repository.observePendingOutboxCount()
                 .distinctUntilChanged()
+                .catch { e ->
+                    // Database teardown can race a final Room invalidation query in
+                    // tests. Keep observer failures from escaping as uncaught coroutine
+                    // exceptions; normal production database lifetime remains unchanged.
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "Automatic outbox observer stopped after database flow failure: ${e.localizedMessage}"
+                    )
+                }
                 .collect { pendingCount ->
                     if (pendingCount > 0) {
                         try {
@@ -2654,7 +2663,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             // Tenant authorization verification: non-admins cannot create items for arbitrary external branches
             val activeBranch = getActiveBranchId()
-            if (!isCurrentUserAdmin() && activeBranch.isNotBlank() && itemBranchId != activeBranch) {
+            if (!isCurrentUserAdmin() && (activeBranch.isBlank() || itemBranchId != activeBranch)) {
                 android.util.Log.e("PharmacyViewModel", "Tenant authorization breach attempt: User in branch $activeBranch tried creating inventory in branch $itemBranchId. Failing closed.")
                 return 0
             }
@@ -7931,7 +7940,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun setActiveBranchIdForTesting(branchId: String) {
         _currentPharmacistBranchId.value = branchId
-        prefs.edit().putString("cached_branch_id", branchId).apply()
+        // An empty test branch must represent an actually unconfigured session.
+        // Leaving the prior cached value would make getActiveBranchId() fall back
+        // to that old branch and invalidate fail-closed branch-isolation tests.
+        prefs.edit().apply {
+            if (branchId.isBlank()) remove("cached_branch_id")
+            else putString("cached_branch_id", branchId)
+        }.apply()
     }
 
     fun setCurrentPharmacistNameForTesting(name: String) {
@@ -10679,6 +10694,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val uid = getCurrentUserUid()
             val cleanBranchId = branchId.trim()
+            val pinnedBranchId = deviceRepository.getDeviceBranchId()?.trim().orEmpty()
+            if (deviceRepository.isPinnedBranch() &&
+                pinnedBranchId.isNotBlank() &&
+                cleanBranchId != pinnedBranchId
+            ) {
+                withContext(Dispatchers.Main) {
+                    onResult(
+                        false,
+                        "Terminal restricted: this device is pinned to branch $pinnedBranchId."
+                    )
+                }
+                return@launch
+            }
             val branchDoc = repository.getRemoteDocument("branches", cleanBranchId).getOrNull()
             val authoritativeName = (branchDoc?.get("name") as? String)?.trim()
                 ?.takeIf { it.isNotBlank() }
@@ -11359,6 +11387,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (!unitCost.isFinite() || unitCost <= 0.0) {
+                    withContext(Dispatchers.Main) {
+                        onResult(false, "Unit cost must be greater than zero.")
+                    }
+                    return@launch
+                }
                 val userUid = getCurrentUserUid()
                 val po = repository.getPurchaseOrderById(poId)
                 if (po == null) {

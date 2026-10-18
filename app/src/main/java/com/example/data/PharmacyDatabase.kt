@@ -1435,6 +1435,15 @@ abstract class PharmacyDatabase : RoomDatabase() {
             try {
                 db.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
                 db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
+                // Preserve this legacy, pre-Room table on fresh installs as well as migrations.
+                db.execSQL("""CREATE TABLE IF NOT EXISTS `ai_carousels` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `topicTitle` TEXT NOT NULL,
+                    `caption` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `slidesJson` TEXT NOT NULL,
+                    `visualTheme` TEXT NOT NULL
+                )""".trimIndent())
                 ensureSyncOutboxSchema(db)
                 ensureRescueListingsSchema(db)
                 ensureRescueCustodySchema(db)

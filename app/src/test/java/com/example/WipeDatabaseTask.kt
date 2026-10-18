@@ -1,9 +1,11 @@
 package com.example
 
 import android.content.Context
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.InventoryItem
 import com.example.data.PharmacyDatabase
-import com.example.data.remote.FirestoreRemoteDataSourceImpl
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,22 +18,30 @@ import org.robolectric.annotation.Config
 class WipeDatabaseTask {
 
     @Test
-    fun wipeAllLocalAndRemoteData() = runBlocking {
+    fun clearAllTablesEmptiesIsolatedLocalDatabase() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-
-        // 1. Wipe local Room Database tables
-        val db = PharmacyDatabase.getDatabase(context)
-        db.clearAllTables()
-
-        // 2. Clear all SharedPreferences
-        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences("device_id_pref", Context.MODE_PRIVATE).edit().clear().commit()
-
-        // 3. Remote wipe execution
-        val remoteDataSource = FirestoreRemoteDataSourceImpl()
-        val result = remoteDataSource.wipeAllFirestoreData()
-
-        assertTrue(result.isSuccess || result.isFailure)
+        // Never wipe the persistent app database or invoke a remote wipe from a unit test.
+        val db = Room.inMemoryDatabaseBuilder(context, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.pharmacyDao()
+            dao.insertInventoryItem(
+                InventoryItem(
+                    name = "Wipe Test Item",
+                    dosage = "test",
+                    stockQuantity = 3,
+                    minRequiredStock = 1,
+                    category = "Test",
+                    branchId = "WIPE_TEST_BRANCH",
+                    originatingUserUid = "WIPE_TEST_USER"
+                )
+            )
+            assertTrue(dao.getInventoryForBranch("WIPE_TEST_BRANCH").first().isNotEmpty())
+            db.clearAllTables()
+            assertTrue(dao.getInventoryForBranch("WIPE_TEST_BRANCH").first().isEmpty())
+        } finally {
+            db.close()
+        }
     }
 }

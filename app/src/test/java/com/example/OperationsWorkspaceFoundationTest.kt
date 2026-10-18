@@ -2,6 +2,8 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -23,7 +25,11 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import org.robolectric.annotation.Config
@@ -40,13 +46,38 @@ import java.util.UUID
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [34])
 class OperationsWorkspaceFoundationTest {
 
+    private val composeTestRule = createComposeRule()
+
+    // ComposeTestRule disposes the composition after @After methods run. Keep
+    // the in-memory Room database alive until that disposal completes, then
+    // close it from an outer rule to avoid active collectors querying a closed DB.
+    private val databaseCleanupRule = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } finally {
+                    PharmacyRepository.setTestRemoteDataSource(null)
+                    if (::database.isInitialized) {
+                        PharmacyDatabase.setTestInstance(null)
+                        database.close()
+                    }
+                }
+            }
+        }
+    }
+
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val testRule: TestRule = RuleChain
+        .outerRule(databaseCleanupRule)
+        .around(composeTestRule)
 
     private lateinit var application: Application
     private lateinit var database: PharmacyDatabase
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: ViewModelStore
+    private lateinit var remote: RecordingRemoteDataSource
 
     private val testBranchId = "BRANCH_TEST_OPS_01"
     private val otherBranchId = "BRANCH_OTHER_99"
@@ -57,23 +88,55 @@ class OperationsWorkspaceFoundationTest {
     fun setUp() {
         application = ApplicationProvider.getApplicationContext()
         val prefs = application.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        // Remove global auth test overrides left by other test classes, then seed
+        // this test's matching user before PharmacyViewModel performs startup checks.
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        com.example.data.auth.AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = activeStaffUid,
+                email = "$activeStaffUid@careflux.internal",
+                displayName = activeStaffName,
+                isEmailVerified = true
+            )
+        )
+        com.example.data.auth.AuthRepository.setSessionTokenProvider {
+            "TEST_BEARER_TOKEN_$activeStaffUid"
+        }
+
         prefs.edit()
             .putString("cached_branch_id", testBranchId)
             .putString("cached_uid", activeStaffUid)
-            .putString("cached_role", "Manager")
+            .putString("cached_role", "Branch Manager")
             .putString("cached_name", activeStaffName)
             .commit()
 
         val carefluxPrefs = application.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
-        carefluxPrefs.edit().clear().commit()
+        carefluxPrefs.edit()
+            .clear()
+            .putString("device_owner_branch_id", testBranchId)
+            .putBoolean("is_pinned_branch", true)
+            .commit()
 
-        database = PharmacyDatabase.getDatabase(application)
+        // Keep this UI test isolated from the app-wide persistent database and
+        // other ViewModels that may still be observing it in the full test suite.
+        remote = RecordingRemoteDataSource()
+        remote.remoteBranchAccess[activeStaffUid] = mutableMapOf(
+            testBranchId to mutableMapOf<String, Any>(
+                "branchId" to testBranchId,
+                "uid" to activeStaffUid,
+                "role" to "Branch Manager",
+                "isApproved" to true,
+                "isPrimary" to true
+            )
+        )
+        PharmacyRepository.setTestRemoteDataSource(remote)
+        database = androidx.room.Room.inMemoryDatabaseBuilder(application, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
 
         runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
-
             // Seed the same local authorization lineage that production startup
             // requires before it can accept the cached branch as authoritative.
             // This must exist before PharmacyViewModel construction because its
@@ -82,7 +145,7 @@ class OperationsWorkspaceFoundationTest {
             val localUser = testRepository.getOrCreateLocalUser(
                 globalId = activeStaffUid,
                 fullName = activeStaffName,
-                role = "Manager"
+                role = "Branch Manager"
             )
             testRepository.ensureUserBranchAccess(
                 userId = localUser.id,
@@ -91,20 +154,39 @@ class OperationsWorkspaceFoundationTest {
             )
         }
 
-        viewModel = PharmacyViewModel(application)
-        viewModel.setActiveBranchIdForTesting(testBranchId)
+        viewModelStore = ViewModelStore()
+        viewModel = ViewModelProvider(
+            viewModelStore,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(application)
+        ).get(PharmacyViewModel::class.java)
         viewModel.setCurrentPharmacistNameForTesting(activeStaffName)
         viewModel.setCurrentUserUidForTesting(activeStaffUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        // Wait for startup's authorization/terminal check to settle, then set
+        // the pinned test branch last. Subsequent assertions also wait for the
+        // branch-scoped Room flows rather than assuming they emitted immediately.
+        repeat(5) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(25L)
+        }
+        viewModel.setActiveBranchIdForTesting(testBranchId)
         ShadowLooper.idleMainLooper()
     }
 
     @After
     fun tearDown() {
-        runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
+        // ComposeTestRule only permits setContent once per test. Do not replace
+        // the content here; cancel the ViewModel and let the rule dispose the
+        // composition as part of its normal teardown.
+        composeTestRule.waitForIdle()
+        viewModelStore.clear()
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(50)
         }
-        ShadowLooper.idleMainLooper()
+        // Database cleanup is owned by databaseCleanupRule, which runs only
+        // after Compose has disposed the content and its Flow collectors.
+        com.example.data.auth.AuthRepository.clearTestOverrides()
     }
 
     private fun createTestTask(
@@ -292,6 +374,8 @@ class OperationsWorkspaceFoundationTest {
         }
         ShadowLooper.idleMainLooper()
 
+        // Compose owns the WhileSubscribed collector. Do not assert on task cards
+        // until the branch-scoped Room flow has emitted the seeded fixture rows.
         composeTestRule.setContent {
             MyApplicationTheme {
                 OperationsWorkspace(
@@ -300,26 +384,40 @@ class OperationsWorkspaceFoundationTest {
                 )
             }
         }
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.getActiveBranchId() == testBranchId &&
+                viewModel.getCurrentUserUid() == activeStaffUid &&
+                viewModel.operationTasks.value.map { it.title }.containsAll(
+                    listOf("Urgent Syringe Restock", "Reconcile Amoxicillin", "Cleaned Dispensing Bench")
+                )
+        }
         composeTestRule.waitForIdle()
 
         // 14. Filter bar exists
         composeTestRule.onNodeWithTag("task_queue_filter_bar").assertExists()
 
-        // 15. Filter My Tasks
+        // 15. Filter My Tasks. Scroll the LazyColumn to the expected card so the
+        // assertion does not depend on whether that row was initially composed.
         composeTestRule.onNodeWithTag("task_queue_filter_bar_my_tasks").assertExists().performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("operations_task_queue_view")
+            .performScrollToNode(hasText("Reconcile Amoxicillin"))
         composeTestRule.onNodeWithText("Reconcile Amoxicillin").assertExists()
         composeTestRule.onNodeWithText("Urgent Syringe Restock").assertDoesNotExist()
 
         // 16. Filter Unassigned
         composeTestRule.onNodeWithTag("task_queue_filter_bar_unassigned").assertExists().performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("operations_task_queue_view")
+            .performScrollToNode(hasText("Urgent Syringe Restock"))
         composeTestRule.onNodeWithText("Urgent Syringe Restock").assertExists()
         composeTestRule.onNodeWithText("Reconcile Amoxicillin").assertDoesNotExist()
 
         // 17. Resolved Filter Toggle
         composeTestRule.onNodeWithTag("filter_resolved_btn").assertExists().performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("operations_task_queue_view")
+            .performScrollToNode(hasText("Cleaned Dispensing Bench"))
         composeTestRule.onNodeWithText("Cleaned Dispensing Bench").assertExists()
     }
 
@@ -450,7 +548,16 @@ class OperationsWorkspaceFoundationTest {
         ShadowLooper.idleMainLooper()
 
         runBlocking {
-            val deleted = dao.getOperationTaskById(302)
+            // deleteOperationTask runs in viewModelScope, so Compose idleness alone
+            // does not guarantee the Room transaction has completed. Observe the DB
+            // result with a bounded wait instead of racing the asynchronous action.
+            var deleted = dao.getOperationTaskById(302)
+            repeat(40) {
+                if (deleted == null) return@repeat
+                kotlinx.coroutines.delay(25)
+                ShadowLooper.idleMainLooper()
+                deleted = dao.getOperationTaskById(302)
+            }
             assertNull("Deleted task must be removed from active DB", deleted)
         }
     }

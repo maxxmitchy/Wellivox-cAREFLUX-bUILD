@@ -67,6 +67,10 @@ import com.example.data.InventoryBatch
 import com.example.data.InventoryItem
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxSearchField
+import com.example.ui.components.operations.BannerType
+import com.example.ui.components.operations.CarefluxBanner
+import com.example.ui.components.status.ConnectivityMode
+import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.CarefluxTheme
 
 /**
@@ -93,6 +97,35 @@ fun InventoryWorkspace(
     val ledgerEntries by viewModel.inventoryLedgerEntries.collectAsStateWithLifecycle()
     val destinationBranches by viewModel.allBranches.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
+    val activeBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val pendingSyncCount = remember(outboxRecords, activeBranchId) {
+        outboxRecords.count {
+            it.branchId == activeBranchId && (it.status == "PENDING" || it.status == "IN_PROGRESS")
+        }
+    }
+    val failedSyncCount = remember(outboxRecords, activeBranchId) {
+        outboxRecords.count {
+            it.branchId == activeBranchId && (it.status == "FAILED" || it.status == "BLOCKED")
+        }
+    }
+    val connectivityMode = resolveConnectivityMode(
+        isOnline = isOnline,
+        isSyncing = syncState == PharmacyViewModel.SyncState.Syncing,
+        hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+        pendingCount = pendingSyncCount,
+        failedCount = failedSyncCount
+    )
+    val connectivityBanner = when (connectivityMode) {
+        ConnectivityMode.SYNCED -> null
+        ConnectivityMode.SYNCING -> "Inventory changes are syncing." to BannerType.INFO
+        ConnectivityMode.OFFLINE -> "Working offline. Changes will queue on this device." to BannerType.WARNING
+        ConnectivityMode.SYNC_DELAYED -> "Inventory synchronization is delayed." to BannerType.WARNING
+        ConnectivityMode.SYNC_ERROR -> "Inventory sync issue ($failedSyncCount failed). Tap Sync Now to retry." to BannerType.ERROR
+        ConnectivityMode.PENDING_UPLOAD -> "$pendingSyncCount changes queued for cloud synchronization." to BannerType.INFO
+    }
     val canonicalProducts by viewModel.activeRemoteCanonicalProductCatalog.collectAsStateWithLifecycle()
 
     // Local workspace filters and search state (persisted across navigation)
@@ -245,7 +278,7 @@ fun InventoryWorkspace(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "STOCK",
+                        text = "INVENTORY & STOCK",
                         style = CarefluxTheme.typography.taskStatus,
                         color = CarefluxTheme.colors.primary,
                         fontWeight = FontWeight.Medium
@@ -258,7 +291,7 @@ fun InventoryWorkspace(
                     )
                     val displayBranch = branchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Branch"
                     Text(
-                        text = inventory.size.toString() + " " + if (inventory.size == 1) "product" else "products" + " in " + displayBranch,
+                        text = "${inventory.size} ${if (inventory.size == 1) "item" else "items"} in $displayBranch",
                         style = CarefluxTheme.typography.metadata,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -292,6 +325,16 @@ fun InventoryWorkspace(
                         }
                     }
                 }
+            }
+            connectivityBanner?.let { (message, type) ->
+                CarefluxBanner(
+                    message = message,
+                    type = type,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    testTag = "inventory_connectivity_banner"
+                )
             }
             Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 CarefluxSearchField(

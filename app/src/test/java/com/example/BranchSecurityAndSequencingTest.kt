@@ -16,6 +16,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
+private fun appSourceFile(relativePath: String): File {
+    val candidates = listOf(
+        File("src/main/java/$relativePath"),
+        File("app/src/main/java/$relativePath"),
+        File("../app/src/main/java/$relativePath"),
+        File("../main/java/$relativePath")
+    )
+    return candidates.firstOrNull { it.isFile } ?: candidates.first()
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class BranchSecurityAndSequencingTest {
@@ -661,11 +671,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     @Test
     fun testJoinBranchClientDoesNotActivateMembershipBeforeApproval() {
-        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
-            File("../main/java/com/example/ui/PharmacyViewModel.kt")
-        } else {
-            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
-        }
+        val viewModelFile = appSourceFile("com/example/ui/PharmacyViewModel.kt")
         assertTrue(viewModelFile.exists())
         val source = viewModelFile.readText()
         // Keep this source-level guard aligned with the multiline ViewModel signature.
@@ -686,11 +692,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     @Test
     fun testJoinBranchForwardsRequestedRoleExplicitly() {
-        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
-            File("../main/java/com/example/ui/PharmacyViewModel.kt")
-        } else {
-            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
-        }
+        val viewModelFile = appSourceFile("com/example/ui/PharmacyViewModel.kt")
         assertTrue(viewModelFile.exists())
         val viewModel = viewModelFile.readText()
         val joinStart = viewModel.indexOf("fun joinBranch(")
@@ -700,11 +702,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
         assertTrue("Join must forward the selected role to the repository", joinBlock.contains("requestedRole = cleanRequestedRole"))
 
-        val uiFile = if (File("../main/java/com/example/ui/BranchTeamTab.kt").exists()) {
-            File("../main/java/com/example/ui/BranchTeamTab.kt")
-        } else {
-            File("app/src/main/java/com/example/ui/BranchTeamTab.kt")
-        }
+        val uiFile = appSourceFile("com/example/ui/BranchTeamTab.kt")
         assertTrue(uiFile.exists())
         val ui = uiFile.readText()
         assertTrue("Join UI must pass the selected role as requestedRole", ui.contains("viewModel.joinBranch(inputBranchCode.trim(), requestedRole = selectedRole)"))
@@ -712,11 +710,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     @Test
     fun testJoinBranchPreservesExistingApprovedOrPendingAccess() {
-        val implFile = if (File("../main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt").exists()) {
-            File("../main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt")
-        } else {
-            File("app/src/main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt")
-        }
+        val implFile = appSourceFile("com/example/data/remote/FirestoreRemoteDataSourceImpl.kt")
         assertTrue(implFile.exists())
         val source = implFile.readText()
 
@@ -733,11 +727,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     @Test
     fun testJoinBranchOutcomeIsExplicitAtTheRemoteBoundary() {
-        val outcomeFile = if (File("../main/java/com/example/data/remote/BranchJoinOutcome.kt").exists()) {
-            File("../main/java/com/example/data/remote/BranchJoinOutcome.kt")
-        } else {
-            File("app/src/main/java/com/example/data/remote/BranchJoinOutcome.kt")
-        }
+        val outcomeFile = appSourceFile("com/example/data/remote/BranchJoinOutcome.kt")
         assertTrue(outcomeFile.exists())
         val source = outcomeFile.readText()
         assertTrue(source.contains("ALREADY_MEMBER"))
@@ -747,11 +737,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     @Test
     fun testPendingRemoteBranchAccessIsNotMirroredIntoLocalAuthorization() {
-        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
-            File("../main/java/com/example/ui/PharmacyViewModel.kt")
-        } else {
-            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
-        }
+        val viewModelFile = appSourceFile("com/example/ui/PharmacyViewModel.kt")
         assertTrue(viewModelFile.exists())
         val source = viewModelFile.readText()
 

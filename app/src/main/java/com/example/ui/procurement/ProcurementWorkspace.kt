@@ -306,7 +306,8 @@ fun ProcurementWorkspace(
                             onCreatePoClick = {
                                 preselectedSupplierIdForPo = null
                                 showCreatePoDialog = true
-                            }
+                            },
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                     ProcurementSubTab.SUPPLIERS -> {
@@ -315,15 +316,18 @@ fun ProcurementWorkspace(
                             isLoading = false,
                             branchName = displayBranch,
                             onSelectSupplier = { supplier -> selectedSupplierForDetail = supplier },
-                            onCreateSupplierClick = { showCreateSupplierDialog = true }
+                            onCreateSupplierClick = { showCreateSupplierDialog = true },
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                     ProcurementSubTab.SUGGESTED_REORDERS -> {
-                        ReorderTabContent(
-                            procurementList = reordersList,
-                            onExportCsv = { exportProcurementListHelper(context, reordersList) },
-                            viewModel = viewModel
-                        )
+                        Box(modifier = Modifier.fillMaxSize().testTag("suggested_reorders_view")) {
+                            ReorderTabContent(
+                                procurementList = reordersList,
+                                onExportCsv = { exportProcurementListHelper(context, reordersList) },
+                                viewModel = viewModel
+                            )
+                        }
                     }
                     ProcurementSubTab.TRANSFERS -> {
                         BulkTransferTabContent(

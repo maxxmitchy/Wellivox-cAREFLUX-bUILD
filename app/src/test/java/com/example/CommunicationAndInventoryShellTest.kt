@@ -4,6 +4,12 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import org.robolectric.shadows.ShadowLooper
+import org.junit.runners.model.Statement
+import org.junit.rules.TestRule
+import org.junit.rules.RuleChain
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
@@ -33,31 +39,107 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [34])
 class CommunicationAndInventoryShellTest {
 
+    private val composeTestRule = createComposeRule()
+
+    private val databaseCleanupRule: TestRule = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } finally {
+                    PharmacyRepository.setTestRemoteDataSource(null)
+                    com.example.data.auth.AuthRepository.clearTestOverrides()
+                    if (::database.isInitialized) {
+                        PharmacyDatabase.setTestInstance(null)
+                        database.close()
+                    }
+                }
+            }
+        }
+    }
+
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val testRule: TestRule = RuleChain.outerRule(databaseCleanupRule).around(composeTestRule)
 
     private lateinit var context: Context
     private lateinit var database: PharmacyDatabase
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: ViewModelStore
+    private lateinit var remote: RecordingRemoteDataSource
+
+    private val testBranchId = "BRANCH_TEST_COMM_01"
+    private val testUserUid = "TEST_COMM_USER_01"
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext<Application>()
-        database = PharmacyDatabase.getDatabase(context as Application)
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        com.example.data.auth.AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = testUserUid,
+                email = "${testUserUid}@careflux.internal",
+                displayName = "Test Workspace Manager",
+                isEmailVerified = true
+            )
+        )
+        com.example.data.auth.AuthRepository.setSessionTokenProvider { "TEST_BEARER_TOKEN_${testUserUid}" }
+        val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        prefs.edit()
+            .clear()
+            .putString("cached_branch_id", testBranchId)
+            .putString("cached_branch_name", "Communications Test Branch")
+            .putString("cached_uid", testUserUid)
+            .putString("cached_role", "Branch Manager")
+            .putString("cached_name", "Test Workspace Manager")
+            .commit()
+        context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        remote = RecordingRemoteDataSource()
+        remote.remoteBranchAccess[testUserUid] = mutableMapOf(
+            testBranchId to mutableMapOf<String, Any>(
+                "branchId" to testBranchId,
+                "uid" to testUserUid,
+                "role" to "Branch Manager",
+                "isApproved" to true,
+                "isPrimary" to true
+            )
+        )
+        PharmacyRepository.setTestRemoteDataSource(remote)
+
+        database = androidx.room.Room.inMemoryDatabaseBuilder(context as Application, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
         runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
+            val testRepository = PharmacyRepository(dao)
+            val user = testRepository.getOrCreateLocalUser(
+                globalId = testUserUid,
+                fullName = "Test Workspace Manager",
+                role = "Branch Manager"
+            )
+            testRepository.ensureUserBranchAccess(userId = user.id, branchId = testBranchId, isPrimary = true)
         }
-        viewModel = PharmacyViewModel(context as Application)
+        viewModelStore = ViewModelStore()
+        viewModel = ViewModelProvider(
+            viewModelStore,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(context as Application)
+        ).get(PharmacyViewModel::class.java)
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        viewModel.setCurrentPharmacistNameForTesting("Test Workspace Manager")
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        ShadowLooper.idleMainLooper()
     }
 
     @After
     fun tearDown() {
-        runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
+        composeTestRule.waitForIdle()
+        viewModelStore.clear()
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(50L)
         }
     }
 
@@ -123,6 +205,10 @@ class CommunicationAndInventoryShellTest {
             InventoryItem(id = 1, name = "Paracetamol 500mg", dosage = "500mg", minRequiredStock = 10, category = "Analgesics", stockQuantity = 100, price = 500.0),
             InventoryItem(id = 2, name = "Amoxicillin 250mg", dosage = "250mg", minRequiredStock = 5, category = "Antibiotics", stockQuantity = 40, price = 1200.0)
         )
+        // Await branch-scoped ViewModel startup observers before checking a branch-aware UI.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        ShadowLooper.idleMainLooper()
 
         composeTestRule.setContent {
             MyApplicationTheme {
@@ -144,11 +230,18 @@ class CommunicationAndInventoryShellTest {
         composeTestRule.onNodeWithText("Stock Inventory").assertExists()
         composeTestRule.onNodeWithText("2 items in", substring = true).assertExists()
 
-        // Primary action button exists with proper test tag and invokes callback
+        // The header action opens the stock-entry choice; choosing manual entry
+        // invokes the parent workflow that creates a pharmacy-specific product.
         val addButton = composeTestRule.onNodeWithTag("add_medicine_button")
-        addButton.assertExists()
+        addButton.assertExists().assertHasClickAction()
         addButton.performClick()
-        assertTrue("Add Product button must invoke onAddNewProduct callback", addProductClicked)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(
+            "Choose how this product should be added to this pharmacy's stock."
+        ).assertExists().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add manually").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue("Manual product entry must invoke onAddNewProduct", addProductClicked)
     }
 
     // -------------------------------------------------------------
@@ -221,7 +314,13 @@ class CommunicationAndInventoryShellTest {
 
     @Test
     fun inventoryDisplaysQueuedChangesBannerWhenOnlineWithPendingRecords() {
-        val testBranch = "TEST_BRANCH_INV"
+        // Use the branch seeded with local user authorization in setUp().
+        // A made-up branch is correctly rejected by branch-scoped observers and
+        // would make this UI fixture lose its pending outbox count.
+        val testBranch = testBranchId
+        // Establish the test identity before selecting its branch, because setting
+        // the user starts asynchronous branch-authorization observers.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
         viewModel.setActiveBranchIdForTesting(testBranch)
         viewModel.setOnlineForTesting(true)
 
@@ -233,10 +332,17 @@ class CommunicationAndInventoryShellTest {
                     entityType = "INVENTORY",
                     entityId = "item_123",
                     operationType = "UPSERT",
-                    payloadJson = "{}"
+                    payloadJson = "{}",
+                    // IN_PROGRESS remains visibly queued but will not trigger the
+                    // automatic worker that starts for PENDING records.
+                    status = "IN_PROGRESS"
                 )
             )
         }
+        // Startup authorization/profile jobs can complete after setUp. Reassert
+        // the test branch after the write so its outbox StateFlow observes this row.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setActiveBranchIdForTesting(testBranch)
 
         composeTestRule.setContent {
             MyApplicationTheme {
@@ -249,6 +355,14 @@ class CommunicationAndInventoryShellTest {
                     onEditMedicine = {},
                     onDeleteMedicine = { _, _ -> }
                 )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.outboxRecords.value.any {
+                it.branchId == testBranch &&
+                    it.entityType == "INVENTORY" &&
+                    it.status == "IN_PROGRESS"
             }
         }
         composeTestRule.waitForIdle()

@@ -15,6 +15,17 @@ class ChangeAwareSelectorTest(unittest.TestCase):
         suites = select_suites(["app/src/main/java/com/example/data/CustomerMedication.kt"])
         self.assertEqual(suites, set(DOMAIN_SUITES["PATIENTS_CLINICAL"]))
 
+    def test_operations_workspace_tests_select_inventory_and_task_identity_contract(self):
+        for path in (
+            "app/src/test/java/com/example/OperationsWorkspaceFoundationTest.kt",
+            "app/src/test/java/com/example/OperationsSlice5ProductionTruthRegressionTest.kt",
+            "app/src/test/java/com/example/OperationsSlice7HardeningTest.kt",
+            "app/src/test/java/com/example/PharmacyHomeScreenCertificationTest.kt",
+        ):
+            with self.subTest(path=path):
+                suites = select_suites([path])
+                self.assertEqual(suites, set(DOMAIN_SUITES["INVENTORY"]))
+
     def test_ui_change_selects_ui_only(self):
         suites = select_suites(["app/src/main/java/com/example/ui/HomeScreen.kt"])
         self.assertEqual(suites, set(DOMAIN_SUITES["UI"]))

@@ -28,10 +28,12 @@ class RosterSlice5IntegrationAndHardeningTest {
     private lateinit var db: PharmacyDatabase
     private lateinit var repository: PharmacyRepository
     private lateinit var dao: PharmacyDao
+    private lateinit var remote: RecordingRemoteDataSource
 
     @Before
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
+        AuthRepository.clearTestOverrides()
         app.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit().clear().commit()
         app.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
@@ -43,8 +45,12 @@ class RosterSlice5IntegrationAndHardeningTest {
         PharmacyDatabase.setTestInstance(inMemoryDb)
         db = inMemoryDb
         dao = db.pharmacyDao()
+        // Install the deterministic remote fake before constructing the repository;
+        // the constructor captures its data source, so setting the global afterward
+        // leaves this repository bound to the real Firebase adapter.
+        remote = RecordingRemoteDataSource()
+        PharmacyRepository.setTestRemoteDataSource(remote)
         repository = PharmacyRepository(dao)
-        PharmacyRepository.setTestRemoteDataSource(null)
     }
 
     @After
@@ -76,23 +82,50 @@ class RosterSlice5IntegrationAndHardeningTest {
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_1"))
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_2"))
 
+        // The ViewModel reconciles Room membership against remote membership.
+        // Seed the fake remote with the same authoritative approvals so the test
+        // exercises branch-1 revocation, not accidental deletion from an empty fake.
+        remote.remoteBranchAccess["user_revoked"] = mutableMapOf(
+            "BRANCH_1" to mutableMapOf<String, Any>(
+                "branchId" to "BRANCH_1",
+                "uid" to "user_revoked",
+                "isApproved" to true,
+                "isPrimary" to true
+            ),
+            "BRANCH_2" to mutableMapOf<String, Any>(
+                "branchId" to "BRANCH_2",
+                "uid" to "user_revoked",
+                "isApproved" to true,
+                "isPrimary" to false
+            )
+        )
+        // Model the authoritative remote revocation before ViewModel startup.
+        // If branch 1 remains in the fake during startup reconciliation, an
+        // in-flight stale snapshot can restore the membership after local deletion.
+        remote.remoteBranchAccess["user_revoked"]?.remove("BRANCH_1")
         AuthRepository.setTestCurrentUser(
             AuthUser("user_revoked", "revoked@careflux.internal", "Revocation Test Pharmacist", true)
         )
 
         val viewModel = PharmacyViewModel(app)
-        viewModel.switchActiveBranch("BRANCH_1", "Branch 1")
-        for (i in 0 until 20) {
-            ShadowLooper.idleMainLooper()
-            delay(50)
-            if (viewModel.getActiveBranchId() == "BRANCH_1") break
-        }
+        // This test verifies revocation, not the asynchronous happy-path branch
+        // switch. Establish the already-authorized starting session explicitly so
+        // Firebase startup/profile hydration cannot race the local revocation setup.
+        viewModel.setActiveBranchIdForTesting("BRANCH_1")
         assertEquals("BRANCH_1", viewModel.getActiveBranchId())
 
-        // Remote revocation: branch 1 membership is revoked remotely
+        // Remove the local grant after the remote source has revoked it.
         repository.deleteUserBranchAccess(user.id, "BRANCH_1")
         assertFalse(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_1"))
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_2"))
+
+        // The still-authorized secondary branch should become the active fallback.
+        for (i in 0 until 40) {
+            ShadowLooper.idleMainLooper()
+            delay(25)
+            if (viewModel.getActiveBranchId() == "BRANCH_2") break
+        }
+        assertEquals("BRANCH_2", viewModel.getActiveBranchId())
 
         // Attempting to switch to revoked branch fails closed
         var switchSuccess: Boolean? = null
@@ -107,8 +140,12 @@ class RosterSlice5IntegrationAndHardeningTest {
             if (switchSuccess != null) break
         }
 
-        assertFalse(switchSuccess ?: true)
-        assertTrue(switchMsg?.contains("Unauthorized", ignoreCase = true) == true)
+        assertFalse("Switching to a revoked branch must fail closed", switchSuccess ?: true)
+        assertTrue(
+            "Revoked membership must be rejected as unauthorized, not merely by terminal pinning",
+            switchMsg?.contains("Unauthorized", ignoreCase = true) == true
+        )
+        assertEquals("BRANCH_2", viewModel.getActiveBranchId())
     }
 
     // 2. Terminal Pinning Enforcement
@@ -187,16 +224,21 @@ class RosterSlice5IntegrationAndHardeningTest {
             .commit()
 
         val viewModel = PharmacyViewModel(app)
-        viewModel.switchActiveBranch("BRANCH_PINNED", "Branch Pinned")
-        for (i in 0 until 20) {
-            ShadowLooper.idleMainLooper()
-            delay(50)
-            if (viewModel.getActiveBranchId() == "BRANCH_PINNED") break
-        }
+        // Set up the authenticated branch session synchronously; this scenario
+        // exercises logout cleanup and terminal-pin preservation, not branch switching.
+        viewModel.setActiveBranchIdForTesting("BRANCH_PINNED")
         assertEquals("BRANCH_PINNED", viewModel.getActiveBranchId())
 
         // Execute logout
         viewModel.handleUserLoggedOut()
+        // Session state clears synchronously in the ViewModel; DeviceRepository clears its
+        // cached device session asynchronously, while the pinned owner branch must remain.
+        for (i in 0 until 40) {
+            ShadowLooper.idleMainLooper()
+            delay(25)
+            if (devicePrefs.getString("cached_uid", null) == null &&
+                !devicePrefs.getBoolean("is_device_active", false)) break
+        }
         ShadowLooper.idleMainLooper()
 
         // User session in ViewModel and prefs must be cleared

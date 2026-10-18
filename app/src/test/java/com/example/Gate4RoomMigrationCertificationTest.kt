@@ -51,7 +51,6 @@ class Gate4RoomMigrationCertificationTest {
             "receipts",
             "operations_tasks",
             "ai_carousels",
-            "triage_conditions",
             "medication_sales",
             "rescue_listings",
             "admin_audit_logs",

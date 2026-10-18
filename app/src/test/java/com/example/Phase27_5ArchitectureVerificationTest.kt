@@ -26,7 +26,12 @@ class Phase27_5ArchitectureVerificationTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        com.example.data.auth.AuthRepository.clearTestOverrides()
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()
@@ -70,6 +75,29 @@ class Phase27_5ArchitectureVerificationTest {
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
     }
 
+    private suspend fun seedAuthorizedPharmacist(uid: String, branchId: String) {
+        val repository = com.example.data.PharmacyRepository(db.pharmacyDao())
+        val localUser = repository.getOrCreateLocalUser(
+            globalId = uid,
+            fullName = "Test Pharmacist",
+            role = "Pharmacist"
+        )
+        repository.ensureUserBranchAccess(
+            userId = localUser.id,
+            branchId = branchId,
+            isPrimary = true
+        )
+        com.example.data.auth.AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = uid,
+                email = "$uid@careflux.internal",
+                displayName = "Test Pharmacist",
+                isEmailVerified = true
+            )
+        )
+        com.example.data.auth.AuthRepository.setSessionTokenProvider { "TEST_BEARER_TOKEN_$uid" }
+    }
+
     @Test
     fun testExistingInventoryItemMissingLineageFailsClosed() = runBlocking {
         val dao = db.pharmacyDao()
@@ -109,7 +137,11 @@ class Phase27_5ArchitectureVerificationTest {
             .putString("cached_role", "Pharmacist")
             .putString("cached_uid", "USER_1")
             .commit()
+        seedAuthorizedPharmacist(uid = "USER_1", branchId = "BRANCH_A")
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
+        vm.setCurrentUserUidForTesting("USER_1")
+        vm.setCurrentPharmacistRoleForTesting("Pharmacist")
+        vm.setActiveBranchIdForTesting("BRANCH_A")
         val newItemForOtherBranch = InventoryItem(
             id = 0,
             name = "Ibuprofen 400mg",
@@ -121,7 +153,10 @@ class Phase27_5ArchitectureVerificationTest {
             originatingUserUid = "USER_1"
         )
         vm.insertAndSyncInventoryItem(newItemForOtherBranch)
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        repeat(10) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            delay(20L)
+        }
         val itemsInBranchB = dao.getInventoryForBranch("BRANCH_B").first()
         assertTrue("Creation across tenant boundary by non-admin must fail closed", itemsInBranchB.isEmpty())
     }
@@ -135,7 +170,11 @@ class Phase27_5ArchitectureVerificationTest {
             .putString("cached_role", "Pharmacist")
             .putString("cached_uid", "USER_100")
             .commit()
+        seedAuthorizedPharmacist(uid = "USER_100", branchId = "BRANCH_A")
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
+        vm.setCurrentUserUidForTesting("USER_100")
+        vm.setCurrentPharmacistRoleForTesting("Pharmacist")
+        vm.setActiveBranchIdForTesting("BRANCH_A")
         val newItem = InventoryItem(
             id = 0,
             name = "Amoxicillin 250mg",
@@ -153,12 +192,18 @@ class Phase27_5ArchitectureVerificationTest {
         assertEquals(1, matchingItems.size)
         val created = matchingItems.single()
         assertEquals("Amoxicillin 250mg", created.name)
+        // Other ViewModel observers may enqueue unrelated work during startup.
+        // Verify the durable record for this exact inventory mutation rather than
+        // assuming the entire branch outbox contains no other records.
         val outboxRecords = dao.getOutboxRecordsForBranch("BRANCH_A").first()
-        assertEquals(1, outboxRecords.size)
-        val outbox = outboxRecords.single()
-        assertEquals("INVENTORY", outbox.entityType)
-        assertEquals(created.globalId, outbox.entityId)
-        assertEquals("PENDING", outbox.status)
+        val outbox = outboxRecords.singleOrNull {
+            it.entityType == "INVENTORY" &&
+                it.entityId == created.globalId &&
+                it.branchId == "BRANCH_A" &&
+                it.originatingUserUid == "USER_100"
+        }
+        assertNotNull("Inventory mutation must persist its own outbox record", outbox)
+        assertEquals("PENDING", outbox!!.status)
         assertEquals("BRANCH_A", outbox.branchId)
         assertEquals("USER_100", outbox.originatingUserUid)
     }

@@ -4,6 +4,12 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import org.robolectric.shadows.ShadowLooper
+import org.junit.runners.model.Statement
+import org.junit.rules.TestRule
+import org.junit.rules.RuleChain
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
@@ -12,7 +18,14 @@ import com.example.ui.procurement.ProcurementWorkspace
 import com.example.ui.procurement.PurchaseOrderDetailSheet
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -32,13 +45,36 @@ import java.util.UUID
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [34])
 class ProcurementSlice1ValidationTest {
 
+    private val composeTestRule = createComposeRule()
+
+    private val databaseCleanupRule: TestRule = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } finally {
+                    PharmacyRepository.setTestRemoteDataSource(null)
+                    com.example.data.auth.AuthRepository.clearTestOverrides()
+                    if (::database.isInitialized) {
+                        PharmacyDatabase.setTestInstance(null)
+                        database.close()
+                    }
+                }
+            }
+        }
+    }
+
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val testRule: TestRule = RuleChain.outerRule(databaseCleanupRule).around(composeTestRule)
 
     private lateinit var context: Context
     private lateinit var database: PharmacyDatabase
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: ViewModelStore
+    private lateinit var remote: RecordingRemoteDataSource
+    // Keeps WhileSubscribed branch-scoped StateFlows active during Robolectric assertions.
+    private var outboxObserverScope: CoroutineScope? = null
 
     private val testBranchId = "BRANCH_LAGOS_CENTRAL"
     private val testBranchName = "Lagos Central Pharmacy"
@@ -57,35 +93,124 @@ class ProcurementSlice1ValidationTest {
             // WorkManager already initialized or testing helper not required
         }
 
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        com.example.data.auth.AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = testUserUid,
+                email = "${testUserUid}@careflux.internal",
+                displayName = "Test Workspace Manager",
+                isEmailVerified = true
+            )
+        )
+        com.example.data.auth.AuthRepository.setSessionTokenProvider { "TEST_BEARER_TOKEN_${testUserUid}" }
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
         prefs.edit()
+            .clear()
             .putString("cached_branch_id", testBranchId)
             .putString("cached_branch_name", testBranchName)
             .putString("cached_uid", testUserUid)
+            .putString("cached_role", "Branch Manager")
+            .putString("cached_name", "Test Workspace Manager")
             .commit()
+        context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        remote = RecordingRemoteDataSource()
+        remote.remoteBranchAccess[testUserUid] = mutableMapOf(
+            testBranchId to mutableMapOf<String, Any>(
+                "branchId" to testBranchId,
+                "uid" to testUserUid,
+                "role" to "Branch Manager",
+                "isApproved" to true,
+                "isPrimary" to true
+            )
+        )
+        PharmacyRepository.setTestRemoteDataSource(remote)
 
-        database = PharmacyDatabase.getDatabase(context as Application)
+        database = androidx.room.Room.inMemoryDatabaseBuilder(context as Application, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
-
         runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
-            dao.clearSaleTransactions()
-            dao.clearSaleLineItems()
-            dao.clearSaleLineBatchAllocations()
-            dao.clearPaymentTransactions()
-            dao.clearReceipts()
+            val testRepository = PharmacyRepository(dao)
+            val user = testRepository.getOrCreateLocalUser(
+                globalId = testUserUid,
+                fullName = "Test Workspace Manager",
+                role = "Branch Manager"
+            )
+            testRepository.ensureUserBranchAccess(userId = user.id, branchId = testBranchId, isPrimary = true)
         }
-
-        viewModel = PharmacyViewModel(context as Application)
-        viewModel.switchActiveBranch(testBranchId, testBranchName)
+        viewModelStore = ViewModelStore()
+        viewModel = ViewModelProvider(
+            viewModelStore,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(context as Application)
+        ).get(PharmacyViewModel::class.java)
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        viewModel.setCurrentPharmacistNameForTesting("Test Workspace Manager")
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        // Let branch authorization and branch-scoped StateFlows settle before Compose subscribes.
+        repeat(5) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(25L)
+        }
     }
 
     @After
     fun tearDown() {
-        runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
+        outboxObserverScope?.cancel()
+        outboxObserverScope = null
+        composeTestRule.waitForIdle()
+        viewModelStore.clear()
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(50L)
+        }
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        PharmacyRepository.setTestRemoteDataSource(null)
+        PharmacyDatabase.setTestInstance(null)
+        if (::database.isInitialized && database.isOpen) database.close()
+    }
+
+    private fun awaitTestCondition(description: String, condition: () -> Boolean) {
+        composeTestRule.waitUntil(10_000L) { condition() }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun awaitPurchaseOrders(vararg ids: Long) {
+        val expectedIds = ids.toSet()
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+
+        // Do not select the test branch until the ViewModel's asynchronous
+        // membership reconciliation has loaded the authoritative local grant.
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.authorizedBranches.value.any { branch ->
+                (branch["id"] as? String ?: branch["code"] as? String) == testBranchId
+            }
+        }
+
+        // Startup authorization can finish after @Before and briefly overwrite
+        // the cached branch. Reassert the fixture branch while waiting for the
+        // Room-backed StateFlow to deliver the seeded purchase orders.
+        composeTestRule.waitUntil(10_000L) {
+            if (viewModel.currentPharmacistBranchId.value != testBranchId) {
+                viewModel.setActiveBranchIdForTesting(testBranchId)
+            }
+            viewModel.currentPharmacistBranchId.value == testBranchId &&
+                viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds)
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun awaitSuppliers(vararg ids: Long) {
+        val expectedIds = ids.toSet()
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        awaitTestCondition("suppliers from Room") {
+            viewModel.getActiveBranchId() == testBranchId &&
+                viewModel.suppliers.value.map { it.id }.containsAll(expectedIds)
         }
     }
 
@@ -240,6 +365,7 @@ class ProcurementSlice1ValidationTest {
             }
         }
         composeTestRule.waitForIdle()
+        awaitPurchaseOrders(po1Id, po2Id)
 
         // Both PO cards initially visible
         composeTestRule.onNodeWithTag("po_card_$po1Id").assertExists().assertIsDisplayed()
@@ -345,9 +471,16 @@ class ProcurementSlice1ValidationTest {
             }
         }
         composeTestRule.waitForIdle()
+        awaitPurchaseOrders(poId)
 
-        // Click the PO card to drill down into detail
-        composeTestRule.onNodeWithTag("po_card_$poId").performClick()
+        // Wait for the exact card to enter the semantics tree before interacting.
+        // A StateFlow can publish the seeded Room snapshot after the first Compose
+        // idle point, particularly when branch authorization was still settling.
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.purchaseOrders.value.any { it.id == poId } &&
+                composeTestRule.onAllNodesWithTag("po_card_$poId").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("po_card_$poId").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         // Detail sheet opened
@@ -639,6 +772,7 @@ class ProcurementSlice1ValidationTest {
         // Switch to Suppliers tab
         composeTestRule.onNodeWithTag("procurement_tab_suppliers").performClick()
         composeTestRule.waitForIdle()
+        awaitSuppliers(supplierId1, supplierId2)
 
         // Suppliers directory view renders
         composeTestRule.onNodeWithTag("suppliers_view").assertExists().assertIsDisplayed()
@@ -718,7 +852,7 @@ class ProcurementSlice1ValidationTest {
 
         // Truthful header text
         composeTestRule.onNodeWithText("Suggested Procurement Restocks").assertExists().assertIsDisplayed()
-        composeTestRule.onNodeWithText("1 medical items requiring attention").assertExists().assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 medical item requiring attention").assertExists().assertIsDisplayed()
 
         // Metformin (below min stock) is suggested
         composeTestRule.onNodeWithText("Metformin 500mg").assertExists().assertIsDisplayed()
@@ -743,8 +877,20 @@ class ProcurementSlice1ValidationTest {
         }
         composeTestRule.waitForIdle()
 
-        // When outbox is empty, verify workspace renders without pending/failed counts
-        // Insert pending procurement outbox record
+        // The ViewModel starts branch authorization asynchronously. Wait until
+        // the test user's authoritative membership is visible before relying on
+        // branch-scoped StateFlows; an early empty membership emission can clear
+        // the cached active branch while the fixture is still initializing.
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.authorizedBranches.value.any { branch ->
+                (branch["id"] as? String ?: branch["code"] as? String) == testBranchId
+            }
+        }
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        composeTestRule.waitForIdle()
+
+        // Seed an IN_PROGRESS row: it remains a queued item for display, but
+        // does not trigger the ViewModel's automatic worker (triggered by PENDING).
         runBlocking {
             dao.insertOutboxRecord(
                 SyncOutboxRecord(
@@ -753,13 +899,83 @@ class ProcurementSlice1ValidationTest {
                     entityId = UUID.randomUUID().toString(),
                     operationType = "UPSERT",
                     payloadJson = "{}",
-                    status = "PENDING",
+                    status = "IN_PROGRESS",
+                    // A recent attempt timestamp prevents the outbox worker from
+                    // reclaiming this intentionally in-flight fixture as stale.
+                    lastAttemptAt = System.currentTimeMillis(),
+                    processingToken = "TEST_ACTIVE_PURCHASE_ORDER",
                     clientTransactionId = UUID.randomUUID().toString(),
                     originatingUserUid = testUserUid
                 )
             )
         }
+        // Reassert the actual StateFlow branch after the async insert. Do not
+        // use getActiveBranchId() here because its preference fallback can report
+        // the expected branch even while the ViewModel flow is unconfigured.
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        // outboxRecords uses SharingStarted.WhileSubscribed. Robolectric's
+        // lifecycle-aware Compose collection can be stopped while the test thread
+        // drives waitUntil, leaving the StateFlow at its initial empty value.
+        // Hold an explicit collector for this test so the Room Flow remains active.
+        outboxObserverScope?.cancel()
+        outboxObserverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // Start undispatched so the StateFlow subscription is established before
+        // the assertion loop begins pumping Robolectric's main looper.
+        outboxObserverScope?.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            viewModel.outboxRecords.collect { /* keep the shared Room flow subscribed */ }
+        }
+        // Verify the persisted fixture outside Compose's synchronous wait loop.
+        // Blocking collection of a Room Flow inside waitUntil can starve the same
+        // test thread that Compose/Room needs to publish state.
+        val seededInFlightRecord = runBlocking {
+            dao.getOutboxRecordsForBranch(testBranchId).first().any {
+                it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            }
+        }
+        assertTrue("Room must contain the seeded in-flight procurement record", seededInFlightRecord)
+        assertEquals(testBranchId, viewModel.currentPharmacistBranchId.value)
+        // This StateFlow is backed by Room and stateIn(WhileSubscribed) on
+        // viewModelScope's Main dispatcher. Compose waitUntil can keep Robolectric's
+        // main looper from draining queued flatMapLatest/Room emissions, so pump the
+        // main looper explicitly while waiting. Do not repeatedly flip the branch
+        // inside the predicate: that cancels/restarts flatMapLatest and can starve
+        // the very Room emission this assertion is waiting for.
+        val outboxDeadline = System.currentTimeMillis() + 10_000L
+        while (
+            !viewModel.outboxRecords.value.any {
+                it.branchId == testBranchId &&
+                    it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            } && System.currentTimeMillis() < outboxDeadline
+        ) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(20L)
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue(
+            "The branch-scoped Room outbox StateFlow did not publish the seeded record; " +
+                "activeBranch=${viewModel.currentPharmacistBranchId.value}, " +
+                "observedRecords=${viewModel.outboxRecords.value.map { it.entityType to it.status }}",
+            viewModel.outboxRecords.value.any {
+                it.branchId == testBranchId &&
+                    it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            }
+        )
         composeTestRule.waitForIdle()
+        assertTrue(
+            "The ViewModel branch outbox flow must expose the seeded in-flight procurement record",
+            viewModel.outboxRecords.value.any {
+                it.branchId == testBranchId &&
+                    it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            }
+        )
 
         // Banner appears showing pending outbox state
         composeTestRule.onNodeWithTag("procurement_connectivity_banner").assertExists().assertIsDisplayed()

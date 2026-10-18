@@ -134,59 +134,72 @@ class OperationsSlice5ProductionTruthRegressionTest {
         ShadowLooper.idleMainLooper()
 
         // 1. Claim must fail closed
+        viewModel.setActiveBranchIdForTesting("")
         viewModel.claimOperationTask(task, testUserName)
         ShadowLooper.idleMainLooper()
         val afterClaim = dao.getOperationTaskById(task.id)
         assertNull("Claiming with unassigned branch must not modify assignee", afterClaim?.assignedToName)
 
-        // 2. Reassign must fail closed
-        var reassignSuccess = true
-        viewModel.reassignOperationTask(task, "New Staff", "STAFF_02") { success, _ ->
-            reassignSuccess = success
+        // These ViewModel actions execute asynchronously. Await their callbacks so
+        // this regression asserts the actual fail-closed result rather than the
+        // initial sentinel value racing Dispatchers.IO/Main dispatch.
+        suspend fun awaitActionResult(
+            action: (callback: (Boolean, String?) -> Unit) -> Unit
+        ): Boolean? {
+            var result: Boolean? = null
+            action { success, _ -> result = success }
+            for (i in 0 until 40) {
+                if (result != null) break
+                ShadowLooper.idleMainLooper()
+                kotlinx.coroutines.delay(25)
+            }
+            return result
         }
-        ShadowLooper.idleMainLooper()
-        assertFalse("Reassign with unassigned branch must report failure", reassignSuccess)
+
+        // 2. Reassign must fail closed
+        viewModel.setActiveBranchIdForTesting("")
+        val reassignSuccess = awaitActionResult { callback ->
+            viewModel.reassignOperationTask(task, "New Staff", "STAFF_02", callback)
+        }
+        assertEquals("Reassign with unassigned branch must report failure", false, reassignSuccess)
         val afterReassign = dao.getOperationTaskById(task.id)
         assertNull("Task assignee must remain unchanged", afterReassign?.assignedToName)
 
         // 3. Complete must fail closed
-        var completeSuccess = true
-        viewModel.verifiablyCompleteOperationTask(
-            task = task,
-            notes = "Completed without branch",
-            channel = "SENSOR",
-            patientName = "Fridge 1"
-        ) { success, _ ->
-            completeSuccess = success
+        viewModel.setActiveBranchIdForTesting("")
+        val completeSuccess = awaitActionResult { callback ->
+            viewModel.verifiablyCompleteOperationTask(
+                task = task,
+                notes = "Completed without branch",
+                channel = "SENSOR",
+                patientName = "Fridge 1",
+                onFinished = callback
+            )
         }
-        ShadowLooper.idleMainLooper()
-        assertFalse("Completion with unassigned branch must report failure", completeSuccess)
+        assertEquals("Completion with unassigned branch must report failure", false, completeSuccess)
         val afterComplete = dao.getOperationTaskById(task.id)
         assertFalse("Task must not be marked completed", afterComplete?.isCompleted ?: true)
 
         // 4. Escalate must fail closed
-        var escalateSuccess = true
-        viewModel.escalateOperationTask(task) { success, _ ->
-            escalateSuccess = success
+        viewModel.setActiveBranchIdForTesting("")
+        val escalateSuccess = awaitActionResult { callback ->
+            viewModel.escalateOperationTask(task, callback)
         }
-        ShadowLooper.idleMainLooper()
-        assertFalse("Escalate with unassigned branch must fail closed", escalateSuccess)
+        assertEquals("Escalate with unassigned branch must fail closed", false, escalateSuccess)
 
         // 5. Approve must fail closed
-        var approveSuccess = true
-        viewModel.approveOperationTask(task, "Approved without branch") { success, _ ->
-            approveSuccess = success
+        viewModel.setActiveBranchIdForTesting("")
+        val approveSuccess = awaitActionResult { callback ->
+            viewModel.approveOperationTask(task, "Approved without branch", callback)
         }
-        ShadowLooper.idleMainLooper()
-        assertFalse("Approve with unassigned branch must fail closed", approveSuccess)
+        assertEquals("Approve with unassigned branch must fail closed", false, approveSuccess)
 
         // 6. Reject must fail closed
-        var rejectSuccess = true
-        viewModel.rejectOperationTaskApproval(task, "Reject reason") { success, _ ->
-            rejectSuccess = success
+        viewModel.setActiveBranchIdForTesting("")
+        val rejectSuccess = awaitActionResult { callback ->
+            viewModel.rejectOperationTaskApproval(task, "Reject reason", callback)
         }
-        ShadowLooper.idleMainLooper()
-        assertFalse("Reject with unassigned branch must fail closed", rejectSuccess)
+        assertEquals("Reject with unassigned branch must fail closed", false, rejectSuccess)
     }
 
     @Test
@@ -199,12 +212,14 @@ class OperationsSlice5ProductionTruthRegressionTest {
         ShadowLooper.idleMainLooper()
 
         // 1. Claim across branches must fail closed
+        viewModel.setActiveBranchIdForTesting(branchLagos)
         viewModel.claimOperationTask(crossBranchTask, testUserName)
         ShadowLooper.idleMainLooper()
         val afterClaim = dao.getOperationTaskById(crossBranchTask.id)
         assertNull("Cross-branch claim must fail closed", afterClaim?.assignedToName)
 
         // 2. Complete across branches must fail closed
+        viewModel.setActiveBranchIdForTesting(branchLagos)
         var completeSuccess = true
         viewModel.verifiablyCompleteOperationTask(
             task = crossBranchTask,
@@ -218,6 +233,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
         assertFalse("Cross-branch complete must fail closed", completeSuccess)
 
         // 3. Escalate across branches must fail closed
+        viewModel.setActiveBranchIdForTesting(branchLagos)
         var escalateSuccess = true
         viewModel.escalateOperationTask(crossBranchTask) { success, _ ->
             escalateSuccess = success
