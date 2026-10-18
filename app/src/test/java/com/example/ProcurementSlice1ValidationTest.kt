@@ -169,16 +169,28 @@ class ProcurementSlice1ValidationTest {
 
     private fun awaitPurchaseOrders(vararg ids: Long) {
         val expectedIds = ids.toSet()
-        // The ViewModel's startup authorization reconciliation may finish after
-        // @Before's initial branch selection. Reassert the fixture tenant at the
-        // point of use so these tests exercise the seeded branch-scoped Room data.
         viewModel.setCurrentUserUidForTesting(testUserUid)
         viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
-        viewModel.setActiveBranchIdForTesting(testBranchId)
-        awaitTestCondition("purchase orders from Room") {
-            viewModel.getActiveBranchId() == testBranchId &&
+
+        // Do not select the test branch until the ViewModel's asynchronous
+        // membership reconciliation has loaded the authoritative local grant.
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.authorizedBranches.value.any { branch ->
+                (branch["id"] as? String ?: branch["code"] as? String) == testBranchId
+            }
+        }
+
+        // Startup authorization can finish after @Before and briefly overwrite
+        // the cached branch. Reassert the fixture branch while waiting for the
+        // Room-backed StateFlow to deliver the seeded purchase orders.
+        composeTestRule.waitUntil(10_000L) {
+            if (viewModel.currentPharmacistBranchId.value != testBranchId) {
+                viewModel.setActiveBranchIdForTesting(testBranchId)
+            }
+            viewModel.currentPharmacistBranchId.value == testBranchId &&
                 viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds)
         }
+        composeTestRule.waitForIdle()
     }
 
     private fun awaitSuppliers(vararg ids: Long) {
@@ -904,16 +916,18 @@ class ProcurementSlice1ValidationTest {
         assertTrue("Room must contain the seeded in-flight procurement record", seededInFlightRecord)
         assertEquals(testBranchId, viewModel.currentPharmacistBranchId.value)
         composeTestRule.waitUntil(10_000L) {
-            val flowContainsFixture = viewModel.outboxRecords.value.any {
+            // A late startup authorization emission may temporarily replace the
+            // fixture branch after the initial selection. Keep the branch pinned
+            // to the authorized test tenant while waiting for the observed Room flow.
+            if (viewModel.currentPharmacistBranchId.value != testBranchId) {
+                viewModel.setActiveBranchIdForTesting(testBranchId)
+            }
+            viewModel.outboxRecords.value.any {
                 it.branchId == testBranchId &&
                     it.entityType == "PURCHASE_ORDER" &&
                     it.status == "IN_PROGRESS" &&
                     it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
             }
-            // The workspace only collects this StateFlow while composed. Wait for
-            // the exact tokenized row to replay into the active branch flow; a Room
-            // existence check alone does not prove the UI has observed it.
-            flowContainsFixture
         }
         composeTestRule.waitForIdle()
         assertTrue(
