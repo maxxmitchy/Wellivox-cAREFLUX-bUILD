@@ -178,7 +178,7 @@ fun InventoryItemCard(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
 
@@ -191,7 +191,7 @@ fun InventoryItemCard(
                             style = CarefluxTheme.typography.body,
                             fontSize = 12.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
