@@ -1,11 +1,5 @@
 package com.example.util
 
-/**
- * Keeps operational prompts aligned with physical inventory state.
- * A zero-stock catalogue membership without batch history is not a shelf-count
- * task or an immediate replenishment event; once a product has been received,
- * a depleted balance can legitimately trigger a reorder recommendation.
- */
 object InventoryNotificationPolicy {
     fun shouldCountForReconciliation(
         aggregateStockQuantity: Int,
@@ -15,11 +9,23 @@ object InventoryNotificationPolicy {
     fun shouldRecommendRestock(
         stockQuantity: Int,
         minRequiredStock: Int,
-        hasBatchHistory: Boolean,
-        isLowStock: Boolean = false
+        hasBatchHistory: Boolean = false,
+        isLowStock: Boolean = false,
+        hasBatchRecords: Boolean = hasBatchHistory,
+        saleableBatchQuantity: Int = if (hasBatchRecords) 0 else stockQuantity,
+        hasDepletedBatchHistory: Boolean = hasBatchHistory
     ): Boolean {
-        val belowThreshold = isLowStock || stockQuantity <= minRequiredStock
-        val hasBeenStockedOrHasStock = stockQuantity > 0 || hasBatchHistory
-        return belowThreshold && hasBeenStockedOrHasStock
+        val aggregateQuantity = stockQuantity.coerceAtLeast(0)
+        val saleableQuantity = if (hasBatchRecords) {
+            saleableBatchQuantity.coerceAtLeast(0)
+        } else {
+            aggregateQuantity
+        }
+        val belowThreshold = saleableQuantity <= minRequiredStock ||
+            (isLowStock && !hasBatchRecords)
+        val hasRestockEvidence = saleableQuantity > 0 ||
+            hasDepletedBatchHistory ||
+            (!hasBatchRecords && aggregateQuantity > 0)
+        return belowThreshold && hasRestockEvidence
     }
 }
