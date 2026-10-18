@@ -123,6 +123,7 @@ fun InventoryItemCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .fillMaxHeight()
             .testTag(testTag)
             .clickable(onClickLabel = "View details for ${item.name}", onClick = onSelect),
         shape = RoundedCornerShape(12.dp),
@@ -135,6 +136,7 @@ fun InventoryItemCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
             // Row 1: Product identity + image + stock figure.
@@ -337,6 +339,7 @@ fun InventoryItemCard(
                 }
             }
 
+            Spacer(modifier = Modifier.weight(1f, fill = true))
             Spacer(modifier = Modifier.height(10.dp))
 
             // Compact secondary actions. The card itself remains the primary target.
