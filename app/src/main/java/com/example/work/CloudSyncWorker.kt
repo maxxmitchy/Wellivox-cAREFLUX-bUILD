@@ -1108,17 +1108,33 @@ class CloudSyncWorker(
                                                 emptyList()
                                             }
 
+                                            val expectedRemoteDocumentId =
+                                                (inventoryPayload["remoteDocumentId"] as? String)
+                                                    ?.takeIf { it.isNotBlank() }
+                                                    ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
+
+                                            // Older versions could publish the same branch inventory
+                                            // identity through more than one document key. Do not let
+                                            // that historical duplication permanently block every
+                                            // subsequent stock mutation. Prefer the expected stable
+                                            // document key when it exists; otherwise deterministically
+                                            // reuse an existing document. The local outbox payload is
+                                            // authoritative for this write. Inbound sync also collapses
+                                            // duplicates deterministically, so stale copies cannot
+                                            // repeatedly overwrite the local record.
                                             if (existingRemoteDocumentIds.size > 1) {
-                                                throw IllegalStateException(
-                                                    "Multiple remote inventory documents share globalId=$canonicalGlobalId " +
-                                                        "within branch ${inProgressRecord.branchId}"
+                                                android.util.Log.e(
+                                                    "CloudSyncWorker",
+                                                    "Duplicate remote inventory documents for globalId=$canonicalGlobalId " +
+                                                        "in branch ${inProgressRecord.branchId}; reusing one canonical document and " +
+                                                        "ignoring duplicates during inbound hydration."
                                                 )
                                             }
-
-                                            val docId = existingRemoteDocumentIds.singleOrNull()
-                                                ?: (inventoryPayload["remoteDocumentId"] as? String)
-                                                    ?.takeIf { it.isNotBlank() }
-                                                ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
+                                            val docId = when {
+                                                expectedRemoteDocumentId in existingRemoteDocumentIds -> expectedRemoteDocumentId
+                                                existingRemoteDocumentIds.isNotEmpty() -> existingRemoteDocumentIds.sorted().first()
+                                                else -> expectedRemoteDocumentId
+                                            }
 
                                             val lastUpdated = (inventoryPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
                                             uploadResult = if (lastUpdated > 0L) {
@@ -1537,9 +1553,52 @@ class CloudSyncWorker(
                     val batchDocs = remoteInvDocs.filter { doc ->
                         isRemoteInventoryBatchDocument(doc, branchId)
                     }
-                    val productDocs = remoteInvDocs.filterNot { doc ->
+                    val rawProductDocs = remoteInvDocs.filterNot { doc ->
                         isRemoteInventoryBatchDocument(doc, branchId)
                     }
+
+                    // Older clients could publish one branch product under multiple
+                    // Firestore document keys. Hydrate each stable product identity once,
+                    // preferring the legacy branch-local key when present, otherwise the
+                    // most recently updated copy with a deterministic document-ID tie break.
+                    val productDocs = rawProductDocs
+                        .groupBy { doc ->
+                            val globalId = (doc["globalId"] as? String).orEmpty()
+                            if (globalId.isNotBlank()) {
+                                "global:$branchId:$globalId"
+                            } else {
+                                "document:${doc["firestoreDocumentId"] ?: doc["remoteDocumentId"] ?: doc["id"]}"
+                            }
+                        }
+                        .values
+                        .map { duplicates ->
+                            if (duplicates.size == 1) {
+                                duplicates.single()
+                            } else {
+                                val canonical = duplicates.maxWithOrNull(
+                                    compareBy<Map<String, Any>> {
+                                        val numericId = (it["inventoryItemId"] as? Number)?.toInt()
+                                            ?: (it["legacyInventoryItemId"] as? Number)?.toInt()
+                                            ?: (it["id"] as? Number)?.toInt()
+                                        val expectedId = numericId?.let { id -> "${branchId}_$id" }
+                                        val actualId = (it["firestoreDocumentId"] as? String)
+                                            ?: (it["remoteDocumentId"] as? String)
+                                        if (expectedId != null && actualId == expectedId) 1 else 0
+                                    }.thenBy {
+                                        (it["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                    }.thenBy {
+                                        ((it["firestoreDocumentId"] as? String)
+                                            ?: (it["remoteDocumentId"] as? String)
+                                            ?: (it["id"]?.toString()).orEmpty())
+                                    }
+                                ) ?: duplicates.first()
+                                android.util.Log.e(
+                                    "CloudSyncWorker",
+                                    "Found ${duplicates.size} remote inventory documents for one stable identity in branch $branchId; hydrating one deterministic canonical copy."
+                                )
+                                canonical
+                            }
+                        }
 
                     // Phase 1: products first. A remote Firestore document id is a
                     // transport key; it is never used as InventoryItem.globalId.
@@ -1553,31 +1612,28 @@ class CloudSyncWorker(
                             continue
                         }
 
+                        val remoteGlobalId = (doc["globalId"] as? String).orEmpty()
                         val legacyId = (doc["inventoryItemId"] as? Number)?.toInt()
                             ?: (doc["legacyInventoryItemId"] as? Number)?.toInt()
-                            ?: (doc["id"] as? String)?.substringAfterLast("_")?.toIntOrNull()
-                        if (legacyId == null || legacyId <= 0) {
-                            android.util.Log.w("CloudSyncWorker", "Skipping inventory product without a stable legacy numeric id")
+                            ?: (doc["id"] as? Number)?.toInt()
+                            ?: (doc["firestoreDocumentId"] as? String)?.substringAfterLast("_")?.toIntOrNull()
+                            ?: (doc["remoteDocumentId"] as? String)?.substringAfterLast("_")?.toIntOrNull()
+
+                        // Stable global identity is sufficient to hydrate a product. The
+                        // sender's Room ID is not portable and must not be required or used
+                        // to attach a remote product to an unrelated local row.
+                        if (remoteGlobalId.isBlank() && (legacyId == null || legacyId <= 0)) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping legacy inventory product without a stable global identity or usable legacy ID")
                             continue
                         }
 
-                        val remoteGlobalId = (doc["globalId"] as? String).orEmpty()
                         val localByGlobal = remoteGlobalId.takeIf { it.isNotBlank() }?.let {
                             dao.getInventoryItemByGlobalIdAndBranch(it, branchId)
                         }
-                        val localById = dao.getInventoryItemByIdAndBranch(legacyId, branchId)
-
-                        if (
-                            remoteGlobalId.isNotBlank() &&
-                            localByGlobal == null &&
-                            localById != null &&
-                            localById.globalId.isNotBlank() &&
-                            localById.globalId != remoteGlobalId
-                        ) {
-                            throw IllegalStateException(
-                                "Inventory identity collision in branch $branchId for legacy id $legacyId: " +
-                                    "local globalId=${localById.globalId}, remote globalId=$remoteGlobalId"
-                            )
+                        val localById = if (remoteGlobalId.isBlank() && legacyId != null && legacyId > 0) {
+                            dao.getInventoryItemByIdAndBranch(legacyId, branchId)
+                        } else {
+                            null
                         }
 
                         val canonicalGlobalId = remoteGlobalId.ifBlank {
@@ -1725,8 +1781,13 @@ class CloudSyncWorker(
                             val remoteDocId = (doc["firestoreDocumentId"] as? String).orEmpty()
                             if (remoteDocId.isNotBlank()) {
                                 val backfillPayload = doc.toMutableMap()
-                                backfillPayload["id"] = legacyId
-                                backfillPayload["inventoryItemId"] = legacyId
+                                // Kotlin's Map<String, Any> cannot accept nullable legacy IDs.
+                                // Preserve the numeric compatibility fields only when present;
+                                // globalId is the canonical identity used for future sync.
+                                legacyId?.let { resolvedLegacyId ->
+                                    backfillPayload["id"] = resolvedLegacyId
+                                    backfillPayload["inventoryItemId"] = resolvedLegacyId
+                                }
                                 backfillPayload["globalId"] = canonicalGlobalId
                                 val backfillTimestamp = lastUpdated.takeIf { it > 0L } ?: syncTime
                                 repository.upsertInventoryWithTimestampCheck(
@@ -1836,6 +1897,10 @@ class CloudSyncWorker(
                         "branchId",
                         branchId
                     ).getOrDefault(emptyList())
+                    // Inventory is hydrated earlier in this worker. Keep the branch-local
+                    // catalogue available for safely repairing legacy low-stock task links
+                    // that predate inventoryItemGlobalId.
+                    val branchInventoryForTaskResolution = dao.getInventoryForBranchDirect(branchId)
                     // Detect duplicate remote identities before ingestion. Otherwise two
                     // Firestore documents with the same stable key could overwrite one local
                     // task in query-order-dependent fashion.
@@ -1890,6 +1955,7 @@ class CloudSyncWorker(
                         val description = doc["description"] as? String ?: ""
                         val urgency = doc["urgency"] as? String ?: "Normal"
                         val category = doc["category"] as? String ?: "General"
+                        val taskType = doc["taskType"] as? String
                         val isCompleted = doc["isCompleted"] as? Boolean ?: false
                         val createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
 
@@ -1927,7 +1993,14 @@ class CloudSyncWorker(
 
                         val remoteInventoryItemGlobalId = (doc["inventoryItemGlobalId"] as? String)
                             ?.takeIf { it.isNotBlank() }
-                            ?: localTask?.inventoryItemGlobalId
+                            ?: localTask?.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
+                            ?: resolveLegacyLowStockInventoryItem(
+                                taskType = taskType,
+                                title = title,
+                                description = description,
+                                branchId = docBranchId,
+                                inventoryItems = branchInventoryForTaskResolution
+                            )?.globalId
                         val remoteInventoryItem = when {
                             !remoteInventoryItemGlobalId.isNullOrBlank() -> {
                                 val matches = dao.getInventoryItemCountByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
@@ -1981,7 +2054,7 @@ class CloudSyncWorker(
                             approvalNotes = doc["approvalNotes"] as? String,
                             inventoryItemId = resolvedInventoryItemId,
                             inventoryItemGlobalId = remoteInventoryItemGlobalId,
-                            taskType = doc["taskType"] as? String,
+                            taskType = taskType,
                             dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
                             inventoryBatchId = resolvedInventoryBatchId,
                             inventoryBatchGlobalId = remoteInventoryBatchGlobalId
@@ -2447,3 +2520,31 @@ internal fun resolveRemoteOperationTaskId(doc: Map<String, Any?>): Int? {
     }
 }
 
+/**
+ * Repairs a legacy low-stock task's missing distributed inventory identity only when
+ * its own text uniquely identifies one item in the same branch. Never infer identity
+ * from a sender device's numeric Room ID; ambiguous or weak matches remain unresolved.
+ */
+internal fun resolveLegacyLowStockInventoryItem(
+    taskType: String?,
+    title: String,
+    description: String,
+    branchId: String,
+    inventoryItems: List<com.example.data.InventoryItem>
+): com.example.data.InventoryItem? {
+    val isLowStockTask = taskType == "LOW_STOCK_VERIFICATION" ||
+        title.contains("low stock", ignoreCase = true) ||
+        title.contains("inventory verification", ignoreCase = true)
+    if (!isLowStockTask || branchId.isBlank()) return null
+
+    val taskText = "$title $description"
+    val candidates = inventoryItems.filter { item ->
+        item.branchId == branchId &&
+            item.globalId.isNotBlank() &&
+            item.name.isNotBlank() &&
+            taskText.contains(item.name, ignoreCase = true) &&
+            (item.dosage.isBlank() || taskText.contains(item.dosage, ignoreCase = true)) &&
+            (item.unitForm.isBlank() || taskText.contains(item.unitForm, ignoreCase = true))
+    }
+    return candidates.singleOrNull()
+}

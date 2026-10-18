@@ -2717,9 +2717,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             repository.updateInventoryItemAndOutbox(updated, outboxRecord)
             updated.id
         }
-        val finalItem = updated.copy(id = finalId)
-        syncEntityToFirestore("branch_inventory", finalItem.id.toString(), map)
-        return finalItem.id
+        // Inventory mutations are synchronized exclusively through the durable outbox.
+        // Writing directly here used a second Firestore document key (the local numeric ID,
+        // or "0" for a newly inserted item) and could race the branch-scoped outbox write.
+        // That dual-write path is especially unsafe for master-catalogue memberships, whose
+        // Room ID is assigned only after the transaction.
+        return finalId
     }
 
 
@@ -2905,6 +2908,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "supplier" to item.supplier,
                         "unitForm" to item.unitForm,
                         "brand" to item.brand,
+                        "globalId" to item.globalId,
                         "canonicalProductId" to item.canonicalProductId,
                         "branchId" to branchId,
                         "originatingUserUid" to userUid,
@@ -3189,7 +3193,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         originatingUserUid = itemUserUid
                     )
                     finalSavedId = repository.executeInitialStockIntakeTransaction(newItem, initialBatch, ledgerEntry, outboxRecord).toInt()
-                    syncEntityToFirestore("branch_inventory", finalSavedId.toString(), map + ("id" to finalSavedId))
                 } else {
                     finalSavedId = saveAndSyncInventoryItemDirectly(newItem)
                 }
@@ -3317,7 +3320,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
 
                     repository.executeInventoryBatchMutationTransaction(updatedItem, listOf(targetBatch), ledgerEntry, outboxRecord)
-                    syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
                     finalSavedId = updatedItem.id
                 }
             }
@@ -3474,7 +3476,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "branchId" to updatedItem.branchId,
                 "originatingUserUid" to updatedItem.originatingUserUid
             )
-            syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -3722,7 +3723,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                     return@launch
                 }
-                syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
                 
                 val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
                 val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
@@ -3923,7 +3923,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
 
                 repository.executeInventoryBatchMutationTransaction(updatedItem, listOf(batchToPersist), ledgerEntry, outboxRecord)
-                syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
 
                 logAuditTrail("STOCK_INTAKE", "Received $quantity units for ${item.name} (${item.dosage}) Batch: $cleanBatchNum. Total stock: $newTotalStock")
                 withContext(Dispatchers.Main) {
@@ -4080,7 +4079,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 originatingUserUid = itemUserUid
             )
             repository.executeInventoryBatchMutationTransaction(updated, listOf(mutatedBatch), ledgerEntry, outboxRecord)
-            syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
 
             val auditMap = hashMapOf(
                 "branchId" to branchId,
@@ -5823,7 +5821,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     taskToUpdate = taskToUpdate,
                     taskOutboxRecord = taskOutboxRecord
                 )
-                syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
             }
 
             logAuditTrail(

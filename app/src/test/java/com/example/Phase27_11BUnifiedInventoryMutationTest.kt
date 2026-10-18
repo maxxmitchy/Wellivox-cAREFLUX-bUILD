@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
+import com.example.work.resolveLegacyLowStockInventoryItem
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,6 +52,123 @@ class Phase27_11BUnifiedInventoryMutationTest {
             dao.clearAllData()
             dao.clearSyncOutbox()
         }
+    }
+
+    @Test
+    fun legacyLowStockTaskRepairsStaleNumericItemIdUsingUniqueStableIdentity() {
+        val item = InventoryItem(
+            id = 7,
+            name = "Paracetamol Syrup",
+            dosage = "120mg/5ml",
+            stockQuantity = 12,
+            minRequiredStock = 5,
+            category = "Analgesic",
+            unitForm = "Oral Suspension",
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid",
+            globalId = "stable-paracetamol-syrup"
+        )
+
+        val resolved = resolveLegacyLowStockInventoryItem(
+            taskType = "LOW_STOCK_VERIFICATION",
+            title = "Inventory Verification: Paracetamol Syrup (120mg/5ml) [Item #81]",
+            description = "Verify shelf count for Paracetamol Syrup (120mg/5ml) [Item ID: 81] [Oral Suspension].",
+            branchId = "branch-main",
+            inventoryItems = listOf(item)
+        )
+
+        assertNotNull("A unique branch-local medicine identity should repair the legacy link", resolved)
+        assertEquals(7, resolved!!.id)
+        assertEquals("stable-paracetamol-syrup", resolved.globalId)
+    }
+
+    @Test
+    fun legacyLowStockTaskDoesNotGuessAcrossAmbiguousOrWrongBranchItems() {
+        val first = InventoryItem(
+            id = 7,
+            name = "Paracetamol Syrup",
+            dosage = "120mg/5ml",
+            stockQuantity = 12,
+            minRequiredStock = 5,
+            category = "Analgesic",
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid",
+            globalId = "stable-paracetamol-a"
+        )
+        val duplicate = first.copy(id = 8, globalId = "stable-paracetamol-b")
+        val otherBranch = first.copy(id = 9, branchId = "branch-abuja", globalId = "stable-paracetamol-c")
+        val title = "Inventory Verification: Paracetamol Syrup (120mg/5ml) [Item #81]"
+        val description = "Verify shelf count for Paracetamol Syrup (120mg/5ml) [Item ID: 81]."
+
+        assertNull(
+            resolveLegacyLowStockInventoryItem(
+                taskType = "LOW_STOCK_VERIFICATION",
+                title = title,
+                description = description,
+                branchId = "branch-main",
+                inventoryItems = listOf(first, duplicate, otherBranch)
+            )
+        )
+        assertNull(
+            resolveLegacyLowStockInventoryItem(
+                taskType = "LOW_STOCK_VERIFICATION",
+                title = title,
+                description = description,
+                branchId = "branch-main",
+                inventoryItems = listOf(otherBranch)
+            )
+        )
+    }
+
+    @Test
+    fun masterCatalogueImportOutboxUsesPersistedBranchInventoryIdentity() = runBlocking {
+        val canonicalId = "canonical-paracetamol-syrup-test"
+        val item = InventoryItem(
+            name = "Paracetamol Syrup",
+            dosage = "120mg/5ml",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "Analgesic",
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid",
+            canonicalProductId = canonicalId,
+            globalId = "inventory-membership-stable-global-id"
+        )
+        val outbox = SyncOutboxRecord(
+            branchId = item.branchId,
+            entityType = "INVENTORY",
+            entityId = item.globalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(
+                mapOf(
+                    "id" to 0,
+                    "name" to item.name,
+                    "dosage" to item.dosage,
+                    "stockQuantity" to 0,
+                    "canonicalProductId" to canonicalId,
+                    "branchId" to item.branchId,
+                    "originatingUserUid" to item.originatingUserUid
+                )
+            ).toString(),
+            originatingUserUid = item.originatingUserUid
+        )
+
+        val insertedIds = repository.importCanonicalProductsTransaction(listOf(item), listOf(outbox))
+        assertEquals(1, insertedIds.size)
+        val persisted = database.pharmacyDao()
+            .getInventoryItemByCanonicalProductIdAndBranch(canonicalId, item.branchId)
+        assertNotNull(persisted)
+        val syncedOutbox = database.pharmacyDao()
+            .getOutboxRecordsForBranch(item.branchId)
+            .first()
+            .single { it.entityType == "INVENTORY" }
+        val payload = org.json.JSONObject(syncedOutbox.payloadJson)
+
+        assertEquals(persisted!!.id, payload.getInt("id"))
+        assertEquals(persisted.globalId, payload.getString("globalId"))
+        assertEquals("${item.branchId}_${persisted.id}", payload.getString("remoteDocumentId"))
+        assertEquals(canonicalId, payload.getString("canonicalProductId"))
+        assertEquals(persisted.globalId, syncedOutbox.entityId)
     }
 
     @Test
