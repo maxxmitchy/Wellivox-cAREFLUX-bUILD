@@ -3147,10 +3147,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
 
                 if (currentStock > 0) {
+                    if (itemBatch.isBlank() || itemExpiry <= now ||
+                        itemBatch.startsWith("MIGRATED-LEGACY-") ||
+                        itemBatch.startsWith("LOT-") ||
+                        itemBatch.equals("N/A", ignoreCase = true) ||
+                        itemBatch.equals("None", ignoreCase = true)
+                    ) {
+                        val message = "To receive stock, enter the actual batch number and a future expiry date."
+                        android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     val initialBatch = com.example.data.InventoryBatch(
                         id = 0,
                         inventoryItemId = 0,
-                        batchNumber = itemBatch.ifBlank { "LOT-${System.currentTimeMillis() % 100000}" },
+                        batchNumber = itemBatch,
                         stockQuantity = currentStock,
                         expiryDate = itemExpiry,
                         price = price,
