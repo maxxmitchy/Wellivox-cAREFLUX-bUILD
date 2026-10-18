@@ -69,6 +69,7 @@ class AIOperationsWorkerExpiryTest {
         PharmacyDatabase.setTestInstance(null)
         database.close()
         ShadowSystemClock.reset()
+        AIOperationsWorker.currentTimeMillisProvider = System::currentTimeMillis
     }
 
     @Test
@@ -84,6 +85,7 @@ class AIOperationsWorkerExpiryTest {
             }
         }
         val now = calendar.timeInMillis
+        AIOperationsWorker.currentTimeMillisProvider = { now }
         ShadowSystemClock.advanceBy(now - ShadowSystemClock.currentTimeMillis(), TimeUnit.MILLISECONDS)
         val dayMs = 24L * 60 * 60 * 1000L
         val branchId = "branch-expiry-test"
