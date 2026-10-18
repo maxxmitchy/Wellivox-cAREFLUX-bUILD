@@ -24,6 +24,11 @@ class AIOperationsWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(context, workerParams) {
 
+    internal companion object {
+        /** Test seam for deterministic schedule-window coverage; production uses the wall clock. */
+        var currentTimeMillisProvider: () -> Long = System::currentTimeMillis
+    }
+
     override suspend fun doWork(): Result {
         return try {
             val dao = PharmacyDatabase.getDatabase(context).pharmacyDao()
@@ -77,7 +82,7 @@ class AIOperationsWorker(
             batch.inventoryItemGlobalId == item.globalId ||
                 (batch.inventoryItemGlobalId.isBlank() &&
                     batch.inventoryItemId == item.id && batch.branchId == item.branchId)
-        val now = System.currentTimeMillis()
+        val now = currentTimeMillisProvider()
         fun matchingBatches(item: com.example.data.InventoryItem): List<com.example.data.InventoryBatch> =
             branchBatches.filter { belongsToItem(it, item) }
         fun hasBatchRecords(item: com.example.data.InventoryItem): Boolean =
