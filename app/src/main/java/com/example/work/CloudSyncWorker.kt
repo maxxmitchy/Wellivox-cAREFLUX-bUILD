@@ -1108,17 +1108,33 @@ class CloudSyncWorker(
                                                 emptyList()
                                             }
 
+                                            val expectedRemoteDocumentId =
+                                                (inventoryPayload["remoteDocumentId"] as? String)
+                                                    ?.takeIf { it.isNotBlank() }
+                                                    ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
+
+                                            // Older versions could publish the same branch inventory
+                                            // identity through more than one document key. Do not let
+                                            // that historical duplication permanently block every
+                                            // subsequent stock mutation. Prefer the expected stable
+                                            // document key when it exists; otherwise deterministically
+                                            // reuse an existing document. The local outbox payload is
+                                            // authoritative for this write. Inbound sync also collapses
+                                            // duplicates deterministically, so stale copies cannot
+                                            // repeatedly overwrite the local record.
                                             if (existingRemoteDocumentIds.size > 1) {
-                                                throw IllegalStateException(
-                                                    "Multiple remote inventory documents share globalId=$canonicalGlobalId " +
-                                                        "within branch ${inProgressRecord.branchId}"
+                                                android.util.Log.e(
+                                                    "CloudSyncWorker",
+                                                    "Duplicate remote inventory documents for globalId=$canonicalGlobalId " +
+                                                        "in branch ${inProgressRecord.branchId}; reusing one canonical document and " +
+                                                        "ignoring duplicates during inbound hydration."
                                                 )
                                             }
-
-                                            val docId = existingRemoteDocumentIds.singleOrNull()
-                                                ?: (inventoryPayload["remoteDocumentId"] as? String)
-                                                    ?.takeIf { it.isNotBlank() }
-                                                ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
+                                            val docId = when {
+                                                expectedRemoteDocumentId in existingRemoteDocumentIds -> expectedRemoteDocumentId
+                                                existingRemoteDocumentIds.isNotEmpty() -> existingRemoteDocumentIds.sorted().first()
+                                                else -> expectedRemoteDocumentId
+                                            }
 
                                             val lastUpdated = (inventoryPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
                                             uploadResult = if (lastUpdated > 0L) {
