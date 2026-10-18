@@ -450,7 +450,13 @@ class ProcurementSlice1ValidationTest {
         composeTestRule.waitForIdle()
         awaitPurchaseOrders(poId)
 
-        // Click the PO card to drill down into detail
+        // Wait for the exact card to enter the semantics tree before interacting.
+        // A StateFlow can publish the seeded Room snapshot after the first Compose
+        // idle point, particularly when branch authorization was still settling.
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.purchaseOrders.value.any { it.id == poId } &&
+                composeTestRule.onAllNodesWithTag("po_card_$poId").fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithTag("po_card_$poId").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
@@ -884,13 +890,26 @@ class ProcurementSlice1ValidationTest {
         // use getActiveBranchId() here because its preference fallback can report
         // the expected branch even while the ViewModel flow is unconfigured.
         viewModel.setActiveBranchIdForTesting(testBranchId)
+        // Assert both the source of truth (Room) and the UI flow. The ViewModel
+        // flow is WhileSubscribed and may still be replaying its previous value
+        // immediately after branch changes; the DAO query confirms the seed exists.
         composeTestRule.waitUntil(10_000L) {
             viewModel.currentPharmacistBranchId.value == testBranchId &&
-                viewModel.outboxRecords.value.any {
-                    it.branchId == testBranchId &&
+                runBlocking {
+                    dao.getOutboxRecordsForBranch(testBranchId).first().any {
                         it.entityType == "PURCHASE_ORDER" &&
-                        it.status == "IN_PROGRESS"
+                            it.status == "IN_PROGRESS" &&
+                            it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+                    }
                 }
+        }
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.outboxRecords.value.any {
+                it.branchId == testBranchId &&
+                    it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS" &&
+                    it.processingToken == "TEST_ACTIVE_PURCHASE_ORDER"
+            }
         }
         composeTestRule.waitForIdle()
 
