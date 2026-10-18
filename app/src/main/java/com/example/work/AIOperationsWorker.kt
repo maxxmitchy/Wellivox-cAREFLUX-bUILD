@@ -106,13 +106,9 @@ class AIOperationsWorker(
         val isEveningClosing = RefillNotificationSchedule.isEveningClosingWindow(now)
         val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date(now))
 
-        // A missing customer in this branch snapshot is not proof that a medication is orphaned.
-        // Do not mutate Room from a notification worker: a transient/incomplete customer snapshot
-        // must not cause a medication record to be deleted outside the transactional outbox path.
-        // Only use medications whose customer is present for this run's customer-facing insights.
-        val validMeds = meds.filter { med ->
-            customers.any { it.id == med.customerId && it.name.isNotBlank() }
-        }
+        // Snapshot filtering is for notification/insight input only; it never deletes Room rows.
+        val validMeds = com.example.util.CustomerMedicationSnapshotPolicy
+            .visibleForCurrentSnapshot(meds, customers)
 
         // 1. Overnight Quiet Window (10 PM - 9 AM)
         if (isOvernight) {
