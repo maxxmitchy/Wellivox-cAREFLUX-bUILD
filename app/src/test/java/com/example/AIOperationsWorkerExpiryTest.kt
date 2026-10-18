@@ -82,10 +82,13 @@ class AIOperationsWorkerExpiryTest {
         ShadowSystemClock.setCurrentTimeMillis(now)
         val dayMs = 24L * 60 * 60 * 1000L
         val branchId = "branch-expiry-test"
+        val uniqueSuffix = java.util.UUID.randomUUID().toString()
+        val productName = "Worker Test Metformin $uniqueSuffix"
+        val batchNumber = "AUTHORITATIVE-BATCH-$uniqueSuffix"
 
         val itemId = database.pharmacyDao().insertInventoryItem(
             InventoryItem(
-                name = "Worker Test Metformin",
+                name = productName,
                 dosage = "500mg",
                 stockQuantity = 0,
                 minRequiredStock = 5,
@@ -101,13 +104,13 @@ class AIOperationsWorkerExpiryTest {
             InventoryBatch(
                 inventoryItemId = itemId,
                 inventoryItemGlobalId = "worker-expiry-item-global",
-                batchNumber = "AUTHORITATIVE-BATCH-EXP",
+                batchNumber = batchNumber,
                 stockQuantity = 7,
                 expiryDate = now + 10 * dayMs,
                 status = BatchStatus.ACTIVE,
                 branchId = branchId,
                 originatingUserUid = "worker-expiry-user",
-                globalId = "worker-expiry-batch-global"
+                globalId = "worker-expiry-batch-$uniqueSuffix"
             )
         )
 
@@ -126,13 +129,13 @@ class AIOperationsWorkerExpiryTest {
         val expiryNotification = shadowOf(notificationManager).allNotifications
             .firstOrNull { notification ->
                 notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)
-                    ?.toString()?.contains("Worker Test Metformin") == true
+                    ?.toString()?.contains(productName) == true
             }
         assertNotNull("Worker should dispatch an expiry notification for the physical batch", expiryNotification)
         val title = expiryNotification!!.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString()
         val text = expiryNotification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
-        assertTrue(title.contains("Worker Test Metformin"))
-        assertTrue(text.contains("AUTHORITATIVE-BATCH-EXP"))
+        assertTrue(title.contains(productName))
+        assertTrue(text.contains(batchNumber))
         assertTrue(text.contains("7"))
         assertTrue(!text.contains("STALE-CATALOGUE-BATCH"))
     }
