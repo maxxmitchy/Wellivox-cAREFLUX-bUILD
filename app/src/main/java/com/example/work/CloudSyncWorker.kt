@@ -1781,8 +1781,13 @@ class CloudSyncWorker(
                             val remoteDocId = (doc["firestoreDocumentId"] as? String).orEmpty()
                             if (remoteDocId.isNotBlank()) {
                                 val backfillPayload = doc.toMutableMap()
-                                backfillPayload["id"] = legacyId
-                                backfillPayload["inventoryItemId"] = legacyId
+                                // Kotlin's Map<String, Any> cannot accept nullable legacy IDs.
+                                // Preserve the numeric compatibility fields only when present;
+                                // globalId is the canonical identity used for future sync.
+                                legacyId?.let { resolvedLegacyId ->
+                                    backfillPayload["id"] = resolvedLegacyId
+                                    backfillPayload["inventoryItemId"] = resolvedLegacyId
+                                }
                                 backfillPayload["globalId"] = canonicalGlobalId
                                 val backfillTimestamp = lastUpdated.takeIf { it > 0L } ?: syncTime
                                 repository.upsertInventoryWithTimestampCheck(
