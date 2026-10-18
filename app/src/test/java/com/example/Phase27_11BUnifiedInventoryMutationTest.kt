@@ -54,6 +54,57 @@ class Phase27_11BUnifiedInventoryMutationTest {
     }
 
     @Test
+    fun masterCatalogueImportOutboxUsesPersistedBranchInventoryIdentity() = runBlocking {
+        val canonicalId = "canonical-paracetamol-syrup-test"
+        val item = InventoryItem(
+            name = "Paracetamol Syrup",
+            dosage = "120mg/5ml",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "Analgesic",
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid",
+            canonicalProductId = canonicalId,
+            globalId = "inventory-membership-stable-global-id"
+        )
+        val outbox = SyncOutboxRecord(
+            branchId = item.branchId,
+            entityType = "INVENTORY",
+            entityId = item.globalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(
+                mapOf(
+                    "id" to 0,
+                    "name" to item.name,
+                    "dosage" to item.dosage,
+                    "stockQuantity" to 0,
+                    "canonicalProductId" to canonicalId,
+                    "branchId" to item.branchId,
+                    "originatingUserUid" to item.originatingUserUid
+                )
+            ).toString(),
+            originatingUserUid = item.originatingUserUid
+        )
+
+        val insertedIds = repository.importCanonicalProductsTransaction(listOf(item), listOf(outbox))
+        assertEquals(1, insertedIds.size)
+        val persisted = database.pharmacyDao()
+            .getInventoryItemByCanonicalProductIdAndBranch(canonicalId, item.branchId)
+        assertNotNull(persisted)
+        val syncedOutbox = database.pharmacyDao()
+            .getOutboxRecordsForBranch(item.branchId)
+            .first()
+            .single { it.entityType == "INVENTORY" }
+        val payload = org.json.JSONObject(syncedOutbox.payloadJson)
+
+        assertEquals(persisted!!.id, payload.getInt("id"))
+        assertEquals(persisted.globalId, payload.getString("globalId"))
+        assertEquals("${item.branchId}_${persisted.id}", payload.getString("remoteDocumentId"))
+        assertEquals(canonicalId, payload.getString("canonicalProductId"))
+        assertEquals(persisted.globalId, syncedOutbox.entityId)
+    }
+
+    @Test
     fun testAtomicInventoryBatchMutationTransactionSuccess() = runBlocking {
         val now = System.currentTimeMillis()
         val item = InventoryItem(
