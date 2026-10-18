@@ -486,6 +486,14 @@ class ProcurementSlice1ValidationTest {
         // Detail sheet opened
         composeTestRule.onNodeWithTag("po_detail_back_button").assertExists().assertIsDisplayed()
         composeTestRule.onNodeWithTag("po_detail_status_badge").assertExists().assertIsDisplayed()
+
+        // The detail sheet and its header can render before the Room-backed order
+        // lines finish loading. Wait for the seeded line itself rather than assuming
+        // Compose idle also means the asynchronous line flow has emitted.
+        composeTestRule.waitUntil(10_000L) {
+            composeTestRule.onAllNodesWithText("Paracetamol Syrup")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("Paracetamol Syrup").assertExists().assertIsDisplayed()
 
         // Back button returns to list
