@@ -12,6 +12,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.data.CarefluxAIEngine
+import com.example.util.InventoryNotificationPolicy
 import com.example.data.PharmacyDatabase
 import com.example.util.RefillNotificationSchedule
 import java.util.Calendar
@@ -64,6 +65,28 @@ class AIOperationsWorker(
             e.printStackTrace()
             return Result.retry()
         }
+
+        val branchBatches = try {
+            dao.getAllInventoryBatches().first().filter { it.branchId == branchId }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            return Result.retry()
+        }
+        fun belongsToItem(batch: com.example.data.InventoryBatch, item: com.example.data.InventoryItem): Boolean =
+            batch.inventoryItemGlobalId == item.globalId ||
+                (batch.inventoryItemId == item.id && batch.branchId == item.branchId)
+        fun hasBatchHistory(item: com.example.data.InventoryItem): Boolean =
+            branchBatches.any { belongsToItem(it, item) }
+        fun activeBatchQuantity(item: com.example.data.InventoryItem): Int =
+            branchBatches.filter {
+                belongsToItem(it, item) && it.status == com.example.data.BatchStatus.ACTIVE
+            }.sumOf { it.stockQuantity.coerceAtLeast(0) }
+        fun hasPhysicalStock(item: com.example.data.InventoryItem): Boolean =
+            InventoryNotificationPolicy.shouldCountForReconciliation(
+                item.stockQuantity,
+                activeBatchQuantity(item)
+            )
+        val countableInventory = inventory.filter(::hasPhysicalStock)
 
         val now = System.currentTimeMillis()
         val isOvernight = RefillNotificationSchedule.isOvernightQuietWindow(now)
@@ -129,12 +152,24 @@ class AIOperationsWorker(
         // Filter products expiring within 90 days or already expired
         val ninetyDaysMs = 90L * 24 * 60 * 60 * 1000
         val expiringItems = inventory
-            .filter { it.expiryDate > 0L && it.expiryDate <= now + ninetyDaysMs }
+            .filter {
+                hasPhysicalStock(it) &&
+                    it.expiryDate > 0L &&
+                    it.expiryDate <= now + ninetyDaysMs
+            }
             .sortedBy { it.expiryDate }
 
-        // Filter low stock items requiring restock
+        // Catalogue membership at zero with no receipt/batch history is not a restock
+        // event. A depleted product with batch history remains eligible for a reorder alert.
         val lowStockItems = inventory
-            .filter { it.isLowStock || it.stockQuantity <= it.minRequiredStock }
+            .filter {
+                InventoryNotificationPolicy.shouldRecommendRestock(
+                    stockQuantity = it.stockQuantity,
+                    minRequiredStock = it.minRequiredStock,
+                    hasBatchHistory = hasBatchHistory(it),
+                    isLowStock = it.isLowStock
+                )
+            }
             .sortedBy { it.stockQuantity }
 
         // Compute today's start timestamp
@@ -249,26 +284,26 @@ class AIOperationsWorker(
         }
 
         // 3. Morning Stock Reconciliation Audit Window (9:00 AM – 10:59 AM)
-        if (isMorningReconcile && inventory.isNotEmpty()) {
+        if (isMorningReconcile && countableInventory.isNotEmpty()) {
             val lastSent = prefs.getString("last_morning_reconcile_date", "")
             if (lastSent != todayStr) {
                 val cutoff14Days = System.currentTimeMillis() - (14L * 24 * 60 * 60 * 1000L)
-                val overdueCount = inventory.count { it.lastReconciledAt < cutoff14Days }
-                val reconciledCount = inventory.size - overdueCount
-                val cycleRatio = (reconciledCount).toFloat() / inventory.size.toFloat()
+                val overdueCount = countableInventory.count { it.lastReconciledAt < cutoff14Days }
+                val reconciledCount = countableInventory.size - overdueCount
+                val cycleRatio = reconciledCount.toFloat() / countableInventory.size.toFloat()
                 val cycleRatioPctFormatted = String.format(java.util.Locale.US, "%.1f", cycleRatio * 100)
 
                 val title: String
                 val text: String
                 if (cycleRatio < 0.80f) {
-                    title = "Rolling Cycle Count Alert: $reconciledCount/${inventory.size} Reconciled ($cycleRatioPctFormatted%)"
-                    text = "$reconciledCount of ${inventory.size} items reconciled in last 14 days ($overdueCount overdue). Tap to conduct physical count."
+                    title = "Rolling Cycle Count Alert: $reconciledCount/${countableInventory.size} Reconciled ($cycleRatioPctFormatted%)"
+                    text = "$reconciledCount of ${countableInventory.size} stocked items reconciled in last 14 days ($overdueCount overdue). Tap to conduct physical count."
                 } else {
                     val lastIdx = prefs.getInt("last_reconcile_notification_index", -1)
-                    val currIdx = (lastIdx + 1) % inventory.size
+                    val currIdx = (lastIdx + 1) % countableInventory.size
                     prefs.edit().putInt("last_reconcile_notification_index", currIdx).apply()
 
-                    val targetItem = inventory[currIdx]
+                    val targetItem = countableInventory[currIdx]
                     title = RefillNotificationSchedule.formatStockReconciliationTitle(targetItem.name)
                     text = RefillNotificationSchedule.formatStockReconciliationMessage(
                         medicationName = targetItem.name,
