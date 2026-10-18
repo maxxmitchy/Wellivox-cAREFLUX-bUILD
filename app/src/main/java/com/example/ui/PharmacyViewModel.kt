@@ -3240,15 +3240,58 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: ambiguous batchNumber ($itemBatch) with multiple matching active lots.")
                             android.widget.Toast.makeText(getApplication(), "Multiple lots match batch number. Exact batch selection required.", android.widget.Toast.LENGTH_LONG).show()
                             return@launch
+                        } else if (delta > 0 && itemBatch.isNotBlank()) {
+                            // First receipt for a catalogue membership has no batch to
+                            // match yet. Create a real batch from receipt details; never
+                            // synthesize a lot number or expiry.
+                            if (itemExpiry <= now || itemBatch.startsWith("MIGRATED-LEGACY-") ||
+                                itemBatch.startsWith("LOT-") ||
+                                itemBatch.equals("N/A", ignoreCase = true) ||
+                                itemBatch.equals("None", ignoreCase = true)
+                            ) {
+                                val message = "To receive new stock, enter the actual batch number and a future expiry date."
+                                android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
+                            targetBatch = com.example.data.InventoryBatch(
+                                id = 0,
+                                inventoryItemId = actualId,
+                                inventoryItemGlobalId = previousExisting!!.globalId,
+                                batchNumber = itemBatch,
+                                expiryDate = itemExpiry,
+                                stockQuantity = delta,
+                                costPrice = 0.0,
+                                price = price,
+                                supplier = itemSupplier,
+                                receivedAt = now,
+                                dateReceived = now,
+                                branchId = itemBranchId,
+                                originatingUserUid = itemUserUid,
+                                globalId = java.util.UUID.randomUUID().toString(),
+                                status = com.example.data.BatchStatus.ACTIVE,
+                                version = 1L,
+                                updatedAt = now
+                            )
                         } else {
                             android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: no matching active batch for $itemBatch.")
-                            android.widget.Toast.makeText(getApplication(), "Stock adjustment requires specifying an existing matching batch.", android.widget.Toast.LENGTH_LONG).show()
+                            val message = if (delta > 0) {
+                                "No matching batch exists. For a new delivery, enter its actual batch number and expiry date to receive stock."
+                            } else {
+                                "No matching active batch exists for this stock correction."
+                            }
+                            android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
                             return@launch
                         }
                     } else {
-                        // Strict Authority: Missing or ambiguous batch target fails closed
+                        // Catalogue membership has no batch until its first goods receipt.
+                        // Never turn an ordinary stock adjustment into an untracked receipt.
+                        val message = if (delta > 0) {
+                            "To add new stock, enter the actual batch number and expiry date."
+                        } else {
+                            "Stock correction requires selecting a specific existing batch."
+                        }
                         android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: explicit batch matching required.")
-                        android.widget.Toast.makeText(getApplication(), "Stock adjustment requires specifying an existing matching batch.", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
                         return@launch
                     }
 
@@ -5276,8 +5319,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
             var dispatchedCount = 0
 
-            // 1. Low stock automatic verification tasks (with 7-day grace window check)
-            items.filter { it.stockQuantity <= it.minRequiredStock }.forEach { item ->
+            // 1. Low stock automatic verification tasks (with 7-day grace window check).
+            // Zero-stock catalogue membership without physical batch stock is valid and
+            // must not generate a shelf-count task before the first goods receipt.
+            for (item in items.filter { it.stockQuantity <= it.minRequiredStock }) {
+                val itemBatches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
+                val hasPhysicalBatchStock = itemBatches.any {
+                    it.status == com.example.data.BatchStatus.ACTIVE && it.stockQuantity > 0
+                }
+                if (item.stockQuantity <= 0 && !hasPhysicalBatchStock) continue
+
                 val variantDetails = listOfNotNull(
                     item.dosage.ifBlank { null },
                     item.unitForm.ifBlank { null }
