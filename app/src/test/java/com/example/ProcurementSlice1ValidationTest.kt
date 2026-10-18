@@ -75,6 +75,7 @@ class ProcurementSlice1ValidationTest {
     private lateinit var remote: RecordingRemoteDataSource
     // Keeps WhileSubscribed branch-scoped StateFlows active during Robolectric assertions.
     private var outboxObserverScope: CoroutineScope? = null
+    private var purchaseOrdersObserverScope: CoroutineScope? = null
 
     private val testBranchId = "BRANCH_LAGOS_CENTRAL"
     private val testBranchName = "Lagos Central Pharmacy"
@@ -160,6 +161,8 @@ class ProcurementSlice1ValidationTest {
     fun tearDown() {
         outboxObserverScope?.cancel()
         outboxObserverScope = null
+        purchaseOrdersObserverScope?.cancel()
+        purchaseOrdersObserverScope = null
         composeTestRule.waitForIdle()
         viewModelStore.clear()
         repeat(3) {
@@ -181,22 +184,35 @@ class ProcurementSlice1ValidationTest {
         val expectedIds = ids.toSet()
         viewModel.setCurrentUserUidForTesting(testUserUid)
         viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
-
-        // setUp seeds the branch grant in Room. This test exercises purchase-order
-        // rendering, not asynchronous branch-list reconciliation, so select the
-        // fixture branch directly and wait for its Room-backed orders below.
         viewModel.setActiveBranchIdForTesting(testBranchId)
 
-        // Startup authorization can finish after @Before and briefly overwrite
-        // the cached branch. Reassert the fixture branch while waiting for the
-        // Room-backed StateFlow to deliver the seeded purchase orders.
-        composeTestRule.waitUntil(10_000L) {
-            if (viewModel.currentPharmacistBranchId.value != testBranchId) {
-                viewModel.setActiveBranchIdForTesting(testBranchId)
-            }
-            viewModel.currentPharmacistBranchId.value == testBranchId &&
-                viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds)
+        // purchaseOrders is stateIn(WhileSubscribed). Compose's lifecycle-aware
+        // collector can be stopped while Robolectric's waitUntil loop pumps the
+        // test thread, leaving the flow at its initial empty value. Subscribe
+        // explicitly before waiting, as the procurement outbox regression does.
+        purchaseOrdersObserverScope?.cancel()
+        purchaseOrdersObserverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        purchaseOrdersObserverScope?.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            viewModel.purchaseOrders.collect { /* keep the branch-scoped Room flow active */ }
         }
+
+        // Do not flip the branch inside this loop: changing it repeatedly cancels
+        // and restarts flatMapLatest, starving the Room emission under test.
+        val deadline = System.currentTimeMillis() + 10_000L
+        while (
+            !viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds) &&
+            System.currentTimeMillis() < deadline
+        ) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(20L)
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue(
+            "The branch-scoped purchase-order StateFlow did not publish seeded IDs $expectedIds; " +
+                "activeBranch=${viewModel.currentPharmacistBranchId.value}, " +
+                "observedOrders=${viewModel.purchaseOrders.value.map { it.id to it.branchId }}",
+            viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds)
+        )
         composeTestRule.waitForIdle()
     }
 
