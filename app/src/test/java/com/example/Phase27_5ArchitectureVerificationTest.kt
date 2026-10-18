@@ -192,12 +192,18 @@ class Phase27_5ArchitectureVerificationTest {
         assertEquals(1, matchingItems.size)
         val created = matchingItems.single()
         assertEquals("Amoxicillin 250mg", created.name)
+        // Other ViewModel observers may enqueue unrelated work during startup.
+        // Verify the durable record for this exact inventory mutation rather than
+        // assuming the entire branch outbox contains no other records.
         val outboxRecords = dao.getOutboxRecordsForBranch("BRANCH_A").first()
-        assertEquals(1, outboxRecords.size)
-        val outbox = outboxRecords.single()
-        assertEquals("INVENTORY", outbox.entityType)
-        assertEquals(created.globalId, outbox.entityId)
-        assertEquals("PENDING", outbox.status)
+        val outbox = outboxRecords.singleOrNull {
+            it.entityType == "INVENTORY" &&
+                it.entityId == created.globalId &&
+                it.branchId == "BRANCH_A" &&
+                it.originatingUserUid == "USER_100"
+        }
+        assertNotNull("Inventory mutation must persist its own outbox record", outbox)
+        assertEquals("PENDING", outbox!!.status)
         assertEquals("BRANCH_A", outbox.branchId)
         assertEquals("USER_100", outbox.originatingUserUid)
     }
