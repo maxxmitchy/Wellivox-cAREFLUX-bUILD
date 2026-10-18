@@ -99,12 +99,13 @@ fun OperationsComplianceDialog(
         }
     }
     val lowStockTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, selectedLowStockBatchGlobalId, lowStockActiveBatches) {
-        when {
+        val taskBatch = when {
             !task.inventoryBatchGlobalId.isNullOrBlank() -> lowStockActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
             task.inventoryBatchId != null && task.inventoryBatchId > 0 -> lowStockActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
-            selectedLowStockBatchGlobalId.isNotBlank() -> lowStockActiveBatches.firstOrNull { it.globalId == selectedLowStockBatchGlobalId }
             else -> null
         }
+        taskBatch ?: selectedLowStockBatchGlobalId.takeIf { it.isNotBlank() }
+            ?.let { selectedId -> lowStockActiveBatches.firstOrNull { it.globalId == selectedId } }
     }
     val lowStockUsesBatchQuantity = isLowStockVerification && lowStockTargetBatch != null
     val lowStockSystemQuantity = lowStockTargetBatch?.stockQuantity ?: lowStockItem?.stockQuantity
