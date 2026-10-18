@@ -3685,29 +3685,37 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val itemBranchId = item.branchId
                 val itemUserUid = item.originatingUserUid
                 val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
+
+                // Resolve a selected lot by stable identity first. Local Room IDs can
+                // differ after catalogue membership repair/re-import; a stale numeric ID
+                // must not override a valid branch-scoped batch globalId.
                 val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-
-                if (targetBatchId != null && targetBatchId > 0 && !targetBatchGlobalId.isNullOrBlank()) {
-                    val byId = activeBatches.find { it.id == targetBatchId }
-                    val byGlobal = activeBatches.find { it.globalId == targetBatchGlobalId }
-                    if (byId == null || byGlobal == null || byId.id != byGlobal.id) {
-                        android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: conflicting batch ID ($targetBatchId) and global ID ($targetBatchGlobalId)")
-                        android.widget.Toast.makeText(getApplication(), "Conflicting batch identification", android.widget.Toast.LENGTH_LONG).show()
-                        withContext(Dispatchers.Main) {
-                            onComplete?.invoke(false, "Conflicting batch identification")
-                        }
-                        return@launch
+                val selectedByGlobalId = targetBatchGlobalId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { globalId ->
+                        repository.pharmacyDao.getBatchByBranchAndGlobalId(itemBranchId, globalId)
                     }
-                }
-
                 val targetBatch: com.example.data.InventoryBatch? = when {
-                    targetBatchId != null && targetBatchId > 0 -> activeBatches.find { it.id == targetBatchId }
-                    !targetBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == targetBatchGlobalId }
+                    selectedByGlobalId != null &&
+                        selectedByGlobalId.status == com.example.data.BatchStatus.ACTIVE &&
+                        selectedByGlobalId.inventoryItemGlobalId.isNotBlank() &&
+                        selectedByGlobalId.inventoryItemGlobalId == item.globalId ->
+                        selectedByGlobalId
+                    !targetBatchGlobalId.isNullOrBlank() -> null // supplied stable identity must never silently fall back
+                    targetBatchId != null && targetBatchId > 0 ->
+                        activeBatches.find { it.id == targetBatchId }
                     else -> null
                 }
 
-                if (targetBatch == null) {
+                if (targetBatch == null ||
+                    targetBatch.inventoryItemId != item.id ||
+                    targetBatch.branchId != itemBranchId ||
+                    (targetBatch.inventoryItemGlobalId.isNotBlank() &&
+                        targetBatch.inventoryItemGlobalId != item.globalId) ||
+                    (targetBatchGlobalId.isNullOrBlank() && targetBatchId != null &&
+                        targetBatch.id != targetBatchId)
+                ) {
                     android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: deterministic batch resolution required for item ${item.id}")
                     android.widget.Toast.makeText(getApplication(), "Stock adjustment requires selecting a specific matching batch.", android.widget.Toast.LENGTH_LONG).show()
                     withContext(Dispatchers.Main) {
