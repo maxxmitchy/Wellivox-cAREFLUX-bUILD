@@ -70,6 +70,16 @@ data class CsvProductDiscrepancy(
     val existingItem: InventoryItem
 )
 
+/**
+ * A physical verification task is meaningful when aggregate stock is positive
+ * or there is positive stock in an active batch that needs reconciliation.
+ * Zero-stock catalogue memberships with no physical batch are not shelf-count work.
+ */
+internal fun shouldCreatePhysicalLowStockVerification(
+    stockQuantity: Int,
+    hasActiveBatchStock: Boolean
+): Boolean = stockQuantity > 0 || hasActiveBatchStock
+
 enum class CsvDiscrepancyAction {
     REPLACE,
     UPDATE_ADD_QTY,
@@ -5327,7 +5337,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val hasPhysicalBatchStock = itemBatches.any {
                     it.status == com.example.data.BatchStatus.ACTIVE && it.stockQuantity > 0
                 }
-                if (item.stockQuantity <= 0 && !hasPhysicalBatchStock) continue
+                if (!shouldCreatePhysicalLowStockVerification(item.stockQuantity, hasPhysicalBatchStock)) continue
 
                 val variantDetails = listOfNotNull(
                     item.dosage.ifBlank { null },
