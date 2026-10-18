@@ -307,13 +307,14 @@ class CommunicationAndInventoryShellTest {
         }
         composeTestRule.waitForIdle()
 
-        // Truthful offline banner is displayed
-        composeTestRule.onNodeWithTag("inventory_connectivity_banner").assertExists()
-        composeTestRule.onNodeWithText("Working offline", substring = true).assertExists()
+        // Inventory deliberately omits the redundant connectivity banner;
+        // the workspace header remains the single place for sync status.
+        composeTestRule.onNodeWithTag("inventory_connectivity_banner").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Working offline", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun inventoryDisplaysQueuedChangesBannerWhenOnlineWithPendingRecords() {
+    fun inventoryOmitsRedundantQueuedChangesBannerWhenOnlineWithPendingRecords() {
         // Use the branch seeded with local user authorization in setUp().
         // A made-up branch is correctly rejected by branch-scoped observers and
         // would make this UI fixture lose its pending outbox count.
@@ -367,9 +368,10 @@ class CommunicationAndInventoryShellTest {
         }
         composeTestRule.waitForIdle()
 
-        // Banner shows queued changes, NOT "Working offline" and NOT collapsing to simple "Online"
-        composeTestRule.onNodeWithTag("inventory_connectivity_banner").assertExists()
-        composeTestRule.onNodeWithText("changes queued", substring = true).assertExists()
+        // Pending records remain in the outbox, but inventory does not repeat
+        // sync status in a separate banner; the header is the status indicator.
+        composeTestRule.onNodeWithTag("inventory_connectivity_banner").assertDoesNotExist()
+        composeTestRule.onNodeWithText("changes queued", substring = true).assertDoesNotExist()
     }
 
     // -------------------------------------------------------------
