@@ -1553,9 +1553,52 @@ class CloudSyncWorker(
                     val batchDocs = remoteInvDocs.filter { doc ->
                         isRemoteInventoryBatchDocument(doc, branchId)
                     }
-                    val productDocs = remoteInvDocs.filterNot { doc ->
+                    val rawProductDocs = remoteInvDocs.filterNot { doc ->
                         isRemoteInventoryBatchDocument(doc, branchId)
                     }
+
+                    // Older clients could publish one branch product under multiple
+                    // Firestore document keys. Hydrate each stable product identity once,
+                    // preferring the legacy branch-local key when present, otherwise the
+                    // most recently updated copy with a deterministic document-ID tie break.
+                    val productDocs = rawProductDocs
+                        .groupBy { doc ->
+                            val globalId = (doc["globalId"] as? String).orEmpty()
+                            if (globalId.isNotBlank()) {
+                                "global:$branchId:$globalId"
+                            } else {
+                                "document:${doc["firestoreDocumentId"] ?: doc["remoteDocumentId"] ?: doc["id"]}"
+                            }
+                        }
+                        .values
+                        .map { duplicates ->
+                            if (duplicates.size == 1) {
+                                duplicates.single()
+                            } else {
+                                val canonical = duplicates.maxWithOrNull(
+                                    compareBy<Map<String, Any>> {
+                                        val numericId = (it["inventoryItemId"] as? Number)?.toInt()
+                                            ?: (it["legacyInventoryItemId"] as? Number)?.toInt()
+                                            ?: (it["id"] as? Number)?.toInt()
+                                        val expectedId = numericId?.let { id -> "${branchId}_$id" }
+                                        val actualId = (it["firestoreDocumentId"] as? String)
+                                            ?: (it["remoteDocumentId"] as? String)
+                                        if (expectedId != null && actualId == expectedId) 1 else 0
+                                    }.thenBy {
+                                        (it["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                    }.thenBy {
+                                        ((it["firestoreDocumentId"] as? String)
+                                            ?: (it["remoteDocumentId"] as? String)
+                                            ?: (it["id"]?.toString()).orEmpty())
+                                    }
+                                ) ?: duplicates.first()
+                                android.util.Log.e(
+                                    "CloudSyncWorker",
+                                    "Found ${duplicates.size} remote inventory documents for one stable identity in branch $branchId; hydrating one deterministic canonical copy."
+                                )
+                                canonical
+                            }
+                        }
 
                     // Phase 1: products first. A remote Firestore document id is a
                     // transport key; it is never used as InventoryItem.globalId.
@@ -1569,31 +1612,28 @@ class CloudSyncWorker(
                             continue
                         }
 
+                        val remoteGlobalId = (doc["globalId"] as? String).orEmpty()
                         val legacyId = (doc["inventoryItemId"] as? Number)?.toInt()
                             ?: (doc["legacyInventoryItemId"] as? Number)?.toInt()
-                            ?: (doc["id"] as? String)?.substringAfterLast("_")?.toIntOrNull()
-                        if (legacyId == null || legacyId <= 0) {
-                            android.util.Log.w("CloudSyncWorker", "Skipping inventory product without a stable legacy numeric id")
+                            ?: (doc["id"] as? Number)?.toInt()
+                            ?: (doc["firestoreDocumentId"] as? String)?.substringAfterLast("_")?.toIntOrNull()
+                            ?: (doc["remoteDocumentId"] as? String)?.substringAfterLast("_")?.toIntOrNull()
+
+                        // Stable global identity is sufficient to hydrate a product. The
+                        // sender's Room ID is not portable and must not be required or used
+                        // to attach a remote product to an unrelated local row.
+                        if (remoteGlobalId.isBlank() && (legacyId == null || legacyId <= 0)) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping legacy inventory product without a stable global identity or usable legacy ID")
                             continue
                         }
 
-                        val remoteGlobalId = (doc["globalId"] as? String).orEmpty()
                         val localByGlobal = remoteGlobalId.takeIf { it.isNotBlank() }?.let {
                             dao.getInventoryItemByGlobalIdAndBranch(it, branchId)
                         }
-                        val localById = dao.getInventoryItemByIdAndBranch(legacyId, branchId)
-
-                        if (
-                            remoteGlobalId.isNotBlank() &&
-                            localByGlobal == null &&
-                            localById != null &&
-                            localById.globalId.isNotBlank() &&
-                            localById.globalId != remoteGlobalId
-                        ) {
-                            throw IllegalStateException(
-                                "Inventory identity collision in branch $branchId for legacy id $legacyId: " +
-                                    "local globalId=${localById.globalId}, remote globalId=$remoteGlobalId"
-                            )
+                        val localById = if (remoteGlobalId.isBlank() && legacyId != null && legacyId > 0) {
+                            dao.getInventoryItemByIdAndBranch(legacyId, branchId)
+                        } else {
+                            null
                         }
 
                         val canonicalGlobalId = remoteGlobalId.ifBlank {
