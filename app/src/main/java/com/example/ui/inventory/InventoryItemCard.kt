@@ -178,8 +178,6 @@ fun InventoryItemCard(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
                     )
 
                     val specParts = mutableListOf<String>()
@@ -191,8 +189,6 @@ fun InventoryItemCard(
                             style = CarefluxTheme.typography.body,
                             fontSize = 12.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
