@@ -3699,8 +3699,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val targetBatch: com.example.data.InventoryBatch? = when {
                     selectedByGlobalId != null &&
                         selectedByGlobalId.status == com.example.data.BatchStatus.ACTIVE &&
-                        selectedByGlobalId.inventoryItemGlobalId.isNotBlank() &&
-                        selectedByGlobalId.inventoryItemGlobalId == item.globalId ->
+                        (
+                            selectedByGlobalId.inventoryItemGlobalId == item.globalId ||
+                                (selectedByGlobalId.inventoryItemGlobalId.isBlank() &&
+                                    selectedByGlobalId.inventoryItemId == item.id)
+                        ) ->
                         selectedByGlobalId
                     !targetBatchGlobalId.isNullOrBlank() -> null // supplied stable identity must never silently fall back
                     targetBatchId != null && targetBatchId > 0 ->
