@@ -74,7 +74,8 @@ class AIOperationsWorker(
         }
         fun belongsToItem(batch: com.example.data.InventoryBatch, item: com.example.data.InventoryItem): Boolean =
             batch.inventoryItemGlobalId == item.globalId ||
-                (batch.inventoryItemId == item.id && batch.branchId == item.branchId)
+                (batch.inventoryItemGlobalId.isBlank() &&
+                    batch.inventoryItemId == item.id && batch.branchId == item.branchId)
         fun hasBatchHistory(item: com.example.data.InventoryItem): Boolean =
             branchBatches.any { belongsToItem(it, item) }
         fun activeBatchQuantity(item: com.example.data.InventoryItem): Int =
@@ -349,23 +350,30 @@ class AIOperationsWorker(
         if (isAfternoonRestock && lowStockItems.isNotEmpty()) {
             val lastSent = prefs.getString("last_afternoon_restock_date", "")
             if (lastSent != todayStr) {
-                val lastRestockIndex = prefs.getInt("last_restock_notification_index", -1)
-                val currentRestockIndex = (lastRestockIndex + 1) % lowStockItems.size
-                prefs.edit().putInt("last_restock_notification_index", currentRestockIndex).apply()
-
-                val targetItem = lowStockItems[currentRestockIndex]
-                val title = RefillNotificationSchedule.formatRestockTitle(targetItem.name)
-                val text = RefillNotificationSchedule.formatRestockMessage(
-                    medicationName = targetItem.name,
-                    dosage = targetItem.dosage,
-                    currentQty = targetItem.stockQuantity,
-                    minQty = targetItem.minRequiredStock
-                )
+                // A useful digest is more actionable than rotating through only one
+                // low-stock product per day while other shortages remain unseen.
+                val outOfStockCount = lowStockItems.count { it.stockQuantity <= 0 }
+                val title = if (outOfStockCount > 0) {
+                    "Restock review: ${lowStockItems.size} products ($outOfStockCount out of stock)"
+                } else {
+                    "Restock review: ${lowStockItems.size} products need attention"
+                }
+                val preview = lowStockItems.take(3).joinToString("; ") { item ->
+                    val dosage = item.dosage.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                    "${item.name}$dosage: ${item.stockQuantity} units (minimum ${item.minRequiredStock})"
+                }
+                val remainingCount = (lowStockItems.size - 3).coerceAtLeast(0)
+                val text = buildString {
+                    append("Review stock and create purchase orders where needed. ")
+                    append(preview)
+                    if (remainingCount > 0) append("; plus $remainingCount more product(s)")
+                    append(". Tap to review inventory and restock priorities.")
+                }
                 val dispatched = showNotification(
-                    context, title, text, 
-                    targetTab = "operations", targetSubTab = "task_queue",
-                    urgency = com.example.util.NotificationUrgency.STANDARD,
-                    dedupKey = "lowstock_${todayStr}_${targetItem.id}"
+                    context, title, text,
+                    targetTab = "inventory", targetSubTab = "stock",
+                    urgency = if (outOfStockCount > 0) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
+                    dedupKey = "lowstock_digest_$todayStr"
                 )
                 if (dispatched) {
                     prefs.edit().putString("last_afternoon_restock_date", todayStr).apply()
