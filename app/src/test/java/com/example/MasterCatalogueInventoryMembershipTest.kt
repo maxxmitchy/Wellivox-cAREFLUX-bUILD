@@ -48,6 +48,14 @@ class MasterCatalogueInventoryMembershipTest {
     }
 
     @Test
+    fun zeroStockCatalogueMembershipWithoutBatchDoesNotRequirePhysicalVerification() {
+        assertEquals(false, com.example.ui.shouldCreatePhysicalLowStockVerification(0, false))
+        assertEquals(true, com.example.ui.shouldCreatePhysicalLowStockVerification(0, true))
+        assertEquals(true, com.example.ui.shouldCreatePhysicalLowStockVerification(4, false))
+        assertEquals(true, com.example.ui.shouldCreatePhysicalLowStockVerification(4, true))
+    }
+
+    @Test
     fun importCreatesZeroStockMembershipAndIsIdempotent() = runBlocking {
         val product = CanonicalProduct(id = "CP-TEST-001", name = "Test Product", dosage = "10mg", category = "Test", unitForm = "Tablet", brand = "Test Brand")
         val item = InventoryItem(
