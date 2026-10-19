@@ -218,7 +218,7 @@ fun InventoryItemCard(
                     }
                     if (item.brand.isNotBlank() && !item.brand.equals(item.name, ignoreCase = true)) {
                         Text(
-                            text = "Brand: ${item.brand}",
+                            text = item.brand,
                             style = CarefluxTheme.typography.metadata,
                             fontSize = 11.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant
@@ -263,29 +263,21 @@ fun InventoryItemCard(
 
             Spacer(modifier = Modifier.height(5.dp))
 
-            // Row 2: Secondary Context Pills (Category, Expiry, Batch, Price)
-            FlowRow(
+            // Compact metadata: values are self-explanatory, so omit field labels.
+            // Missing values are not rendered as placeholders.
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Category
                 if (item.category.isNotBlank()) {
-                    Surface(
-                        color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
-                        Text(
-                            text = item.category,
-                            style = CarefluxTheme.typography.metadata,
-                            fontSize = 11.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+                    Text(
+                        text = item.category,
+                        style = CarefluxTheme.typography.metadata,
+                        fontSize = 11.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
                 }
 
-                // Selling Price
                 if (item.price > 0) {
                     Text(
                         text = "₦%,.2f".format(Locale.getDefault(), item.price),
@@ -295,7 +287,6 @@ fun InventoryItemCard(
                     )
                 }
 
-                // Batch Info
                 if (status.activeBatchCount > 1) {
                     Text(
                         text = "${status.activeBatchCount} batches",
@@ -304,25 +295,23 @@ fun InventoryItemCard(
                     )
                 } else if (item.batchNumber.isNotBlank()) {
                     Text(
-                        text = "Batch: ${item.batchNumber}",
+                        text = item.batchNumber,
                         style = CarefluxTheme.typography.metadata,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
 
-                // Expiry info
                 if (status.nearestExpiryDate != null && status.nearestExpiryDate > 0) {
                     val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                     val expiryStr = sdf.format(Date(status.nearestExpiryDate))
                     Text(
-                        text = if (status.isExpired) "Expired $expiryStr" else "Exp: $expiryStr",
+                        text = expiryStr,
                         style = CarefluxTheme.typography.metadata,
                         color = if (status.isExpired || status.isExpiringSoon || status.hasExpiredBatch || status.hasExpiringBatch) statusFg else CarefluxTheme.colors.onSurfaceVariant,
                         fontWeight = if (status.isExpired || status.isExpiringSoon || status.hasExpiredBatch || status.hasExpiringBatch) FontWeight.Medium else FontWeight.Normal
                     )
                 }
 
-                // Min required stock info when low
                 if (status.isLowStock) {
                     Text(
                         text = "Min threshold: ${item.minRequiredStock}",
@@ -341,13 +330,6 @@ fun InventoryItemCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Tap for stock details",
-                    style = CarefluxTheme.typography.metadata,
-                    fontSize = 10.sp,
-                    color = CarefluxTheme.colors.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.width(4.dp))
                 Box {
                     IconButton(
                         onClick = { actionMenuExpanded = true },
