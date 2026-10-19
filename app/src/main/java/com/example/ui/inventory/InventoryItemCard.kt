@@ -213,14 +213,6 @@ fun InventoryItemCard(
                             )
                         }
                     }
-                    if (item.brand.isNotBlank() && !item.brand.equals(item.name, ignoreCase = true)) {
-                        Text(
-                            text = item.brand,
-                            style = CarefluxTheme.typography.metadata,
-                            fontSize = 11.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant
-                        )
-                    }
                 }
 
             }
@@ -266,6 +258,15 @@ fun InventoryItemCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (item.brand.isNotBlank() && !item.brand.equals(item.name, ignoreCase = true)) {
+                    Text(
+                        text = item.brand,
+                        style = CarefluxTheme.typography.metadata,
+                        fontSize = 11.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+
                 if (item.category.isNotBlank()) {
                     Text(
                         text = item.category,
