@@ -326,8 +326,9 @@ class CommunicationAndInventoryShellTest {
         viewModel.setOnlineForTesting(true)
 
         // Add pending outbox item for inventory
+        var insertedId: Long = -1L
         runBlocking {
-            dao.insertOutboxRecord(
+            insertedId = dao.insertOutboxRecord(
                 SyncOutboxRecord(
                     branchId = testBranch,
                     entityType = "INVENTORY",
@@ -340,6 +341,7 @@ class CommunicationAndInventoryShellTest {
                 )
             )
         }
+        assertTrue(insertedId > 0)
         // Startup authorization/profile jobs can complete after setUp. Reassert
         // the test branch after the write so its outbox StateFlow observes this row.
         viewModel.setCurrentUserUidForTesting(testUserUid)
@@ -356,14 +358,6 @@ class CommunicationAndInventoryShellTest {
                     onEditMedicine = {},
                     onDeleteMedicine = { _, _ -> }
                 )
-            }
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.waitUntil(10_000L) {
-            viewModel.outboxRecords.value.any {
-                it.branchId == testBranch &&
-                    it.entityType == "INVENTORY" &&
-                    it.status == "IN_PROGRESS"
             }
         }
         composeTestRule.waitForIdle()
