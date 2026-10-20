@@ -1,6 +1,9 @@
 package com.example.ui
 
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -137,6 +140,8 @@ private fun LabReportEditor(
         }
     }
     var sourceText by remember { mutableStateOf("") }
+    var showCsvImport by remember { mutableStateOf(false) }
+    var csvText by remember { mutableStateOf("") }
     var analytes by remember { mutableStateOf(listOf(LabAnalyteDraft())) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
