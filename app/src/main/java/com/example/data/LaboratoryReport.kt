@@ -66,7 +66,7 @@ data class LaboratoryResult(
     val customerId: Int,
     val customerGlobalId: String,
     val branchId: String,
-    val analyte,
+    val analyte: String,
     val originalValue: String,
     val numericValue: Double? = null,
     val unit: String = "",
