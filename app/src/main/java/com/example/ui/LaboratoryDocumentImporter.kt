@@ -1,0 +1,120 @@
+package com.example.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
+import org.xml.sax.InputSource
+import javax.xml.parsers.DocumentBuilderFactory
+
+internal data class LaboratoryDocumentExtraction(val text: String, val format: String, val warnings: List<String> = emptyList())
+
+/** Best-effort on-device transcription only; callers must present output for human review. */
+internal object LaboratoryDocumentImporter {
+    fun extract(context: Context, uri: Uri): LaboratoryDocumentExtraction {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri).orEmpty().lowercase()
+        val name = runCatching {
+            resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0).orEmpty() else "" }.orEmpty()
+        }.getOrDefault("")
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val result = when {
+            ext == "csv" || ext == "txt" || mime.startsWith("text/") ->
+                LaboratoryDocumentExtraction(resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty(), "CSV/Text")
+            ext == "pdf" || mime == "application/pdf" -> extractPdf(context, uri)
+            mime.startsWith("image/") || ext in setOf("png", "jpg", "jpeg", "webp", "bmp") ->
+                ocr(context, InputImage.fromFilePath(context, uri), "Image OCR")
+            ext in setOf("xlsx", "docx", "pptx") ->
+                LaboratoryDocumentExtraction(extractOfficeXml(resolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf(), ext), ext.uppercase())
+            ext in setOf("xls", "doc", "ppt") ->
+                throw IllegalArgumentException("Legacy .$ext is not supported. Convert it to a modern Office format or CSV and retry.")
+            else -> throw IllegalArgumentException("Supported formats: PDF, image, CSV, XLSX, DOCX and PPTX.")
+        }
+        require(result.text.isNotBlank()) { "No readable text found. Try a clearer scan or enter results manually." }
+        return result
+    }
+
+    private fun extractPdf(context: Context, uri: Uri): LaboratoryDocumentExtraction {
+        val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IllegalArgumentException("The PDF could not be opened.")
+        descriptor.use { pfd ->
+            PdfRenderer(pfd).use { pdf ->
+                require(pdf.pageCount in 1..80) { "PDF must contain between 1 and 80 pages." }
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                try {
+                    val output = StringBuilder()
+                    for (index in 0 until pdf.pageCount) {
+                        pdf.openPage(index).use { page ->
+                            val scale = (1800f / page.width).coerceAtMost(3f)
+                            val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                            bitmap.eraseColor(Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val text = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text
+                            output.append("\n--- Page ").append(index + 1).append(" ---\n").append(text).append('\n')
+                            bitmap.recycle()
+                        }
+                    }
+                    return LaboratoryDocumentExtraction(output.toString().trim(), "PDF OCR", listOf("OCR can misread values; compare all results with the original."))
+                } finally { recognizer.close() }
+            }
+        }
+    }
+
+    private fun ocr(context: Context, image: InputImage, format: String): LaboratoryDocumentExtraction {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        return try {
+            LaboratoryDocumentExtraction(Tasks.await(recognizer.process(image)).text, format, listOf("OCR can misread values; compare all results with the original."))
+        } finally { recognizer.close() }
+    }
+
+    private fun extractOfficeXml(bytes: ByteArray, ext: String): String {
+        require(bytes.isNotEmpty()) { "Selected document is empty or unavailable." }
+        val entries = linkedMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory && entry.name.endsWith(".xml")) entries[entry.name] = zip.readBytes()
+                zip.closeEntry()
+            }
+        }
+        fun xmlText(path: String): String {
+            val raw = entries[path]?.toString(Charsets.UTF_8) ?: return ""
+            val factory = DocumentBuilderFactory.newInstance()
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            return factory.newDocumentBuilder().parse(InputSource(java.io.StringReader(raw))).documentElement.textContent.orEmpty()
+        }
+        return when (ext) {
+            "docx" -> xmlText("word/document.xml")
+            "pptx" -> entries.keys.filter { it.matches(Regex("ppt/slides/slide[0-9]+\\.xml")) }.sorted().joinToString("\n") { xmlText(it) }
+            "xlsx" -> {
+                val shared = entries["xl/sharedStrings.xml"]?.toString(Charsets.UTF_8)?.let { raw ->
+                    Regex("<si(?:\\s[^>]*)?>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(raw).map { m ->
+                        Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL).findAll(m.groupValues[1]).joinToString("") { unescape(it.groupValues[1]) }
+                    }.toList()
+                }.orEmpty()
+                val sheet = entries["xl/worksheets/sheet1.xml"]?.toString(Charsets.UTF_8).orEmpty()
+                Regex("<row(?:\\s[^>]*)?>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(sheet).joinToString("\n") { row ->
+                    Regex("<c([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1]).joinToString(", ") { cell ->
+                        val body = cell.groupValues[2]
+                        val value = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1).orEmpty()
+                        if (cell.groupValues[1].contains("t=\"s\"")) shared.getOrNull(value.toIntOrNull() ?: -1).orEmpty()
+                        else Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1)?.let(::unescape) ?: value
+                    }
+                }
+            }
+            else -> ""
+        }.trim()
+    }
+
+    private fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+}
