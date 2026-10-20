@@ -87,8 +87,15 @@ internal object LaboratoryDocumentImporter {
                     val output = StringBuilder()
                     for (index in 0 until pdf.pageCount) {
                         pdf.openPage(index).use { page ->
-                            val scale = (1800f / page.width).coerceAtMost(3f)
-                            val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                            // Cap rendered pixels: a small PDF can declare extreme page dimensions.
+                            val maxPixels = 12_000_000L
+                            val requestedScale = (1800f / page.width).coerceAtMost(3f)
+                            val pixelBoundScale = kotlin.math.sqrt(maxPixels.toDouble() / (page.width.toDouble() * page.height.toDouble())).toFloat()
+                            val scale = minOf(requestedScale, pixelBoundScale)
+                            val bitmapWidth = (page.width * scale).toInt().coerceAtLeast(1)
+                            val bitmapHeight = (page.height * scale).toInt().coerceAtLeast(1)
+                            require(bitmapWidth.toLong() * bitmapHeight.toLong() <= maxPixels) { "PDF page dimensions are too large to render safely." }
+                            val bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
                             bitmap.eraseColor(Color.WHITE)
                             try {
                                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
