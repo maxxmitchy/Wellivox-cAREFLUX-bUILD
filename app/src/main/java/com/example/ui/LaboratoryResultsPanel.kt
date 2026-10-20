@@ -252,8 +252,30 @@ private fun LabReportEditor(
                                 }
                                 val storagePath = "laboratory-reports/$branchId/$reportId/source"
                                 uploadedSourcePath = storagePath
+                                val resolvedMime = context.contentResolver.getType(source)
+                                val displayName = context.contentResolver.query(
+                                    source, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+                                )?.use { cursor ->
+                                    if (cursor.moveToFirst()) cursor.getString(0).orEmpty() else ""
+                                }.orEmpty()
+                                val extension = displayName.substringAfterLast('.', "").lowercase()
+                                val inferredMime = when (extension) {
+                                    "pdf" -> "application/pdf"
+                                    "csv" -> "text/csv"
+                                    "txt" -> "text/plain"
+                                    "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                    "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                    "png" -> "image/png"
+                                    "jpg", "jpeg" -> "image/jpeg"
+                                    "webp" -> "image/webp"
+                                    "bmp" -> "image/bmp"
+                                    else -> null
+                                }
+                                val sourceMime = resolvedMime?.takeIf { it.isNotBlank() } ?: inferredMime
+                                    ?: error("The original file type could not be identified. Re-select a supported PDF, image, CSV/TXT, XLSX, DOCX or PPTX file.")
                                 val metadata = com.google.firebase.storage.StorageMetadata.Builder()
-                                    .setContentType(context.contentResolver.getType(source) ?: "application/octet-stream")
+                                    .setContentType(sourceMime)
                                     .build()
                                 val input = context.contentResolver.openInputStream(source)
                                     ?: error("Could not reopen original source")
