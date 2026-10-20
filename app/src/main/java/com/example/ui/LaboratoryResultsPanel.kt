@@ -160,7 +160,7 @@ private fun LabReportEditor(
             error = null
             scope.launch {
                 runCatching {
-                    LaboratoryReportImporter.import(context.contentResolver, uri, displayName)
+                    LaboratoryReportImporter.import(context, uri, displayName)
                 }.onSuccess { imported ->
                     sourceText = imported.text
                     if (imported.values.isNotEmpty()) {
