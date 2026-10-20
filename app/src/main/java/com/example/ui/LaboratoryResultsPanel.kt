@@ -21,6 +21,8 @@ import com.example.data.sync.SyncOutboxRecord
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.storage.FirebaseStorage
 import org.json.JSONObject
 
 @Composable
@@ -238,13 +240,34 @@ private fun LabReportEditor(
                     scope.launch {
                         runCatching {
                             val now = System.currentTimeMillis()
+                            val reportId = java.util.UUID.randomUUID().toString()
+                            val sourceHash = sha256ForUri(context, sourceUri)
+                            val storedSourceUri = if (sourceUri.isBlank()) {
+                                ""
+                            } else {
+                                val source = android.net.Uri.parse(sourceUri)
+                                require(source.scheme == "content" || source.scheme == "file") {
+                                    "Choose the original document again before saving so it can be stored securely."
+                                }
+                                val storagePath = "laboratory-reports/$branchId/$reportId/source"
+                                val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                                    .setContentType(context.contentResolver.getType(source) ?: "application/octet-stream")
+                                    .build()
+                                FirebaseStorage.getInstance().reference.child(storagePath)
+                                    .putStream(context.contentResolver.openInputStream(source) ?: error("Could not reopen original source"))
+                                    .addOnProgressListener { snapshot ->
+                                        // Upload progress is deliberately not used as a save-success signal.
+                                    }.await()
+                                storagePath
+                            }
                             val report = LaboratoryReport(
+                                globalId = reportId,
                                 customerId = patient.id, customerGlobalId = patient.globalId,
                                 branchId = branchId, originatingUserUid = actorUid,
                                 laboratoryName = lab.trim(), reportType = type.trim(),
                                 accessionNumber = accession.trim(), specimenType = specimen.trim(),
-                                reportedAt = now, sourceDocumentUri = sourceUri.trim(),
-                                sourceDocumentSha256 = sha256ForUri(context, sourceUri),
+                                reportedAt = now, sourceDocumentUri = storedSourceUri,
+                                sourceDocumentSha256 = sourceHash,
                                 sourceText = sourceText.trim()
                             )
                             val results = analytes.map { row ->
