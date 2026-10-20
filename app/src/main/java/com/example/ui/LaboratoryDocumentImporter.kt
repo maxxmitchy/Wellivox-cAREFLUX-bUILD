@@ -18,6 +18,24 @@ internal data class LaboratoryDocumentExtraction(val text: String, val format: S
 
 /** Best-effort on-device transcription only; callers must present output for human review. */
 internal object LaboratoryDocumentImporter {
+    private const val MAX_SOURCE_BYTES = 25 * 1024 * 1024
+
+    /** Reads at most limit + 1 bytes so oversized/zip-bomb inputs are rejected before unbounded allocation. */
+    private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray {
+        require(limit >= 0) { "Import size limit exceeded." }
+        val output = java.io.ByteArrayOutputStream(minOf(limit, 64 * 1024))
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "Selected file exceeds the safe import size limit." }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
     fun extract(context: Context, uri: Uri): LaboratoryDocumentExtraction {
         val resolver = context.contentResolver
         val mime = resolver.getType(uri).orEmpty().lowercase()
@@ -28,12 +46,12 @@ internal object LaboratoryDocumentImporter {
         val ext = name.substringAfterLast('.', "").lowercase()
         val result = when {
             ext == "csv" || ext == "txt" || mime.startsWith("text/") ->
-                LaboratoryDocumentExtraction(resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty(), "CSV/Text")
+                LaboratoryDocumentExtraction(resolver.openInputStream(uri)?.use { input -> readLimited(input, MAX_SOURCE_BYTES).toString(Charsets.UTF_8) }.orEmpty(), "CSV/Text")
             ext == "pdf" || mime == "application/pdf" -> extractPdf(context, uri)
             mime.startsWith("image/") || ext in setOf("png", "jpg", "jpeg", "webp", "bmp") ->
                 ocr(context, InputImage.fromFilePath(context, uri), "Image OCR")
             ext in setOf("xlsx", "docx", "pptx") ->
-                LaboratoryDocumentExtraction(extractOfficeXml(resolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf(), ext), ext.uppercase())
+                LaboratoryDocumentExtraction(extractOfficeXml(resolver.openInputStream(uri)?.use { readLimited(it, MAX_SOURCE_BYTES) } ?: byteArrayOf(), ext), ext.uppercase())
             ext in setOf("xls", "doc", "ppt") ->
                 throw IllegalArgumentException("Legacy .$ext is not supported. Convert it to a modern Office format or CSV and retry.")
             else -> throw IllegalArgumentException("Supported formats: PDF, image, CSV, XLSX, DOCX and PPTX.")
