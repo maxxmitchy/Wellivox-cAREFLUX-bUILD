@@ -68,14 +68,56 @@ class FirestoreRemoteDataSourceImpl(
             val rootActiveBranchId = doc.getString("activeBranchId")?.trim()?.takeIf { it.isNotBlank() }
             val rootBranchId = doc.getString("branchId")?.trim()?.takeIf { it.isNotBlank() }
 
+            // Match the tenant selection used by firestore.rules#getBranchId().
+            // A stale activeBranchId must not be treated as authoritative when the
+            // user has no approved membership, manager role, or creator authority
+            // for that branch; otherwise all branch-scoped writes can be denied.
+            suspend fun isAuthorizedBranch(candidateBranchId: String): Boolean {
+                if (candidateBranchId == rootBranchId) return true
+
+                val access = pharmacistRef.collection("branch_access")
+                    .document(candidateBranchId)
+                    .get()
+                    .await()
+                if (access.exists() &&
+                    access.getString("branchId")?.trim() == candidateBranchId &&
+                    access.getBoolean("isApproved") == true
+                ) {
+                    return true
+                }
+
+                val branch = firestore.collection("branches")
+                    .document(candidateBranchId)
+                    .get()
+                    .await()
+                return branch.getString("managerId") == uid ||
+                    branch.getString("createdBy") == uid
+            }
+
+            val activeBranchIsAuthorized = rootActiveBranchId?.let { candidate ->
+                runCatching { isAuthorizedBranch(candidate) }.getOrDefault(false)
+            } == true
+
+            if (rootActiveBranchId != null && !activeBranchIsAuthorized) {
+                android.util.Log.w(
+                    "FirestoreRemote",
+                    "Ignoring unauthorized activeBranchId $rootActiveBranchId for pharmacist $uid; falling back to the root/approved branch."
+                )
+            }
+
+            val approvedBranchAccess = suspend {
+                pharmacistRef.collection("branch_access")
+                    .whereEqualTo("isApproved", true)
+                    .get()
+                    .await()
+                    .documents
+            }
+
             val resolvedBranchId =
                 rootActiveBranchId
+                    ?.takeIf { activeBranchIsAuthorized }
                     ?: rootBranchId
-                    ?: pharmacistRef.collection("branch_access")
-                        .whereEqualTo("isApproved", true)
-                        .get()
-                        .await()
-                        .documents
+                    ?: approvedBranchAccess()
                         .firstOrNull {
                             it.getBoolean("isPrimary") == true &&
                                 it.getString("branchId")?.isNotBlank() == true
@@ -83,11 +125,7 @@ class FirestoreRemoteDataSourceImpl(
                         ?.getString("branchId")
                         ?.trim()
                         ?.takeIf { it.isNotBlank() }
-                    ?: pharmacistRef.collection("branch_access")
-                        .whereEqualTo("isApproved", true)
-                        .get()
-                        .await()
-                        .documents
+                    ?: approvedBranchAccess()
                         .firstOrNull { it.getString("branchId")?.isNotBlank() == true }
                         ?.getString("branchId")
                         ?.trim()
