@@ -175,6 +175,7 @@ private fun LabReportEditor(
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     "application/vnd.openxmlformats-officedocument.presentationml.presentation"
                 )) }) { Text("Choose original report") }
+                Text("Supported: PDF/scanned PDF, images, CSV/TXT, XLSX, DOCX and PPTX. Convert legacy XLS/DOC/PPT files before importing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 Text("Original retained as the reference. Check all imported values before saving.", style = MaterialTheme.typography.bodySmall)
                 Text("Only paste report text into an AI service approved for patient data. Remove patient identifiers first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 OutlinedButton(
