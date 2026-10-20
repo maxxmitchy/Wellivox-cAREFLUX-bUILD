@@ -6175,9 +6175,7 @@ interface PharmacyDao {
     ): Boolean {
         require(actorUid.isNotBlank()) { "Submitting actor is required" }
         val current = getLaboratoryReport(branchId, reportGlobalId) ?: return false
-        check(current.status == LaboratoryReport.STATUS_DRAFT) {
-            "Only draft laboratory reports can be submitted for verification"
-        }
+        if (current.status != LaboratoryReport.STATUS_DRAFT) return false
         require(updatedReportOutbox.branchId == branchId && updatedReportOutbox.entityId == reportGlobalId)
         val updated = current.copy(
             status = LaboratoryReport.STATUS_PENDING_VERIFICATION,
