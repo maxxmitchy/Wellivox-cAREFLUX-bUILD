@@ -44,9 +44,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EngagementRecord::class,
         DispenseSession::class,
         DispenseItem::class,
-        DispenseActivity::class
+        DispenseActivity::class,
+        LaboratoryReport::class,
+        LaboratoryResult::class,
+        LaboratoryAuditEvent::class
     ],
-    version = 75,
+    version = 76,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1268,6 +1271,51 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+
+        val MIGRATION_75_76 = object : Migration(75, 76) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""CREATE TABLE IF NOT EXISTS `laboratory_reports` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `globalId` TEXT NOT NULL, `clientTransactionId` TEXT NOT NULL,
+                    `customerId` INTEGER NOT NULL, `customerGlobalId` TEXT NOT NULL,
+                    `branchId` TEXT NOT NULL, `originatingUserUid` TEXT NOT NULL,
+                    `laboratoryName` TEXT NOT NULL, `reportType` TEXT NOT NULL,
+                    `accessionNumber` TEXT NOT NULL, `specimenType` TEXT NOT NULL,
+                    `collectedAt` INTEGER, `reportedAt` INTEGER NOT NULL,
+                    `sourceDocumentUri` TEXT NOT NULL, `sourceDocumentSha256` TEXT NOT NULL,
+                    `sourceText` TEXT NOT NULL, `status` TEXT NOT NULL,
+                    `verifiedByUid` TEXT NOT NULL, `verifiedAt` INTEGER,
+                    `amendmentOfGlobalId` TEXT, `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL, `version` INTEGER NOT NULL
+                )""".trimIndent())
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_laboratory_reports_globalId` ON `laboratory_reports` (`globalId`)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_laboratory_reports_clientTransactionId` ON `laboratory_reports` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_laboratory_reports_branchId_customerId_reportedAt` ON `laboratory_reports` (`branchId`, `customerId`, `reportedAt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_laboratory_reports_branchId_accessionNumber` ON `laboratory_reports` (`branchId`, `accessionNumber`)")
+                database.execSQL("""CREATE TABLE IF NOT EXISTS `laboratory_results` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `globalId` TEXT NOT NULL, `reportGlobalId` TEXT NOT NULL,
+                    `customerId` INTEGER NOT NULL, `branchId` TEXT NOT NULL,
+                    `analyte` TEXT NOT NULL, `originalValue` TEXT NOT NULL,
+                    `numericValue` REAL, `unit` TEXT NOT NULL, `referenceRange` TEXT NOT NULL,
+                    `originalFlag` TEXT NOT NULL, `specimen` TEXT NOT NULL,
+                    `method` TEXT NOT NULL, `notes` TEXT NOT NULL, `createdAt` INTEGER NOT NULL
+                )""".trimIndent())
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_laboratory_results_globalId` ON `laboratory_results` (`globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_laboratory_results_reportGlobalId` ON `laboratory_results` (`reportGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_laboratory_results_branchId_customerId` ON `laboratory_results` (`branchId`, `customerId`)")
+                database.execSQL("""CREATE TABLE IF NOT EXISTS `laboratory_audit_events` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `reportGlobalId` TEXT NOT NULL, `customerId` INTEGER NOT NULL,
+                    `branchId` TEXT NOT NULL, `actorUid` TEXT NOT NULL,
+                    `action` TEXT NOT NULL, `reason` TEXT NOT NULL,
+                    `occurredAt` INTEGER NOT NULL, `clientTransactionId` TEXT NOT NULL
+                )""".trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_laboratory_audit_events_reportGlobalId_occurredAt` ON `laboratory_audit_events` (`reportGlobalId`, `occurredAt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_laboratory_audit_events_branchId_customerId` ON `laboratory_audit_events` (`branchId`, `customerId`)")
+            }
+        }
+
         fun recreateInventoryItemsTableToMatchRoomSchema(db: SupportSQLiteDatabase) {
             try {
                 val checkCursor = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='inventory_items'")
@@ -1491,7 +1539,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70,
-                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75
+                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76
                 )
                 .addCallback(DB_CALLBACK)
                 .build()
