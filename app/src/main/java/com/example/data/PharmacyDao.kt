@@ -6141,6 +6141,9 @@ interface PharmacyDao {
             "Laboratory audit outbox context mismatch"
         }
         val duplicate = getLaboratoryReportByClientTransactionId(report.clientTransactionId)
+            ?: report.accessionNumber.trim().takeIf { it.isNotEmpty() }?.let {
+                getLaboratoryReportByAccessionNumber(report.branchId, report.customerId, it)
+            }
         if (duplicate != null) return duplicate.id.toLong()
         val id = insertLaboratoryReport(report)
         if (results.isNotEmpty()) insertLaboratoryResults(results)
@@ -6153,6 +6156,13 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM laboratory_reports WHERE clientTransactionId = :clientTransactionId LIMIT 1")
     suspend fun getLaboratoryReportByClientTransactionId(clientTransactionId: String): LaboratoryReport?
+
+    @Query("SELECT * FROM laboratory_reports WHERE branchId = :branchId AND customerId = :customerId AND accessionNumber = :accessionNumber AND accessionNumber != '' LIMIT 1")
+    suspend fun getLaboratoryReportByAccessionNumber(
+        branchId: String,
+        customerId: Int,
+        accessionNumber: String
+    ): LaboratoryReport?
 
     @Transaction
     suspend fun submitLaboratoryReportForVerification(
