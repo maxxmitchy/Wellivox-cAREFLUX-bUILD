@@ -241,6 +241,34 @@ private fun LabReportEditor(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+    if (showCsvImport) {
+        AlertDialog(
+            onDismissRequest = { showCsvImport = false },
+            title = { Text("Import results from CSV") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Columns: Test, Result, Unit, Reference range, Flag. A header row is optional.")
+                    OutlinedTextField(
+                        value = csvText, onValueChange = { csvText = it },
+                        label = { Text("Paste CSV") }, minLines = 5, maxLines = 10,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val rows = parseLaboratoryCsv(csvText)
+                    if (rows.isEmpty()) error = "No usable rows. Each row needs a test name and result."
+                    else {
+                        analytes = rows
+                        showCsvImport = false
+                        error = "Imported ${rows.size} row(s). Review every value against the original report."
+                    }
+                }) { Text("Load rows for review") }
+            },
+            dismissButton = { TextButton(onClick = { showCsvImport = false }) { Text("Cancel") } }
+        )
+    }
 }
 
 private fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
