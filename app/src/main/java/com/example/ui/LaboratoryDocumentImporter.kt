@@ -187,25 +187,37 @@ internal object LaboratoryDocumentImporter {
                 require(sheets.isNotEmpty()) { "No readable worksheet was found in this XLSX." }
                 sheets.joinToString("\n") { sheetPath ->
                     val sheet = entries[sheetPath]?.toString(Charsets.UTF_8).orEmpty()
+                    fun columnIndex(reference: String): Int {
+                        val letters = reference.takeWhile { it.isLetter() }
+                        var index = 0
+                        for (letter in letters) index = index * 26 + (letter.uppercaseChar() - 'A' + 1)
+                        return (index - 1).coerceAtLeast(0)
+                    }
                     val rows = Regex("<row(?:\\s[^>]*)?>(.*?)</row>", RegexOption.DOT_MATCHES_ALL)
                         .findAll(sheet).map { row ->
+                            val values = sortedMapOf<Int, String>()
                             Regex("<c([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL)
-                                .findAll(row.groupValues[1]).joinToString(", ") { cell ->
+                                .findAll(row.groupValues[1]).forEach { cell ->
                                     val attrs = cell.groupValues[1]
                                     val body = cell.groupValues[2]
+                                    val ref = Regex("""\\br=\"([A-Z]+)[0-9]+\"""").find(attrs)?.groupValues?.get(1)
+                                    val col = ref?.let(::columnIndex) ?: values.size
                                     val value = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL)
                                         .find(body)?.groupValues?.get(1).orEmpty()
-                                    when {
+                                    val resolved = when {
                                         attrs.contains("t=\"s\"") ->
                                             shared.getOrNull(value.toIntOrNull() ?: -1).orEmpty()
                                         attrs.contains("t=\"inlineStr\"") ->
                                             Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
                                                 .find(body)?.groupValues?.get(1)?.let(::unescape).orEmpty()
+                                        attrs.contains("t=\"str\"") -> unescape(value)
                                         else -> Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
                                             .find(body)?.groupValues?.get(1)?.let(::unescape) ?: unescape(value)
                                     }
+                                    values[col] = resolved
                                 }
-                        }.toList()
+                            if (values.isEmpty()) "" else (0..values.lastKey()).joinToString(", ") { values[it].orEmpty() }
+                        }.filter(String::isNotEmpty).toList()
                     rows.joinToString("\n")
                 }
             }
