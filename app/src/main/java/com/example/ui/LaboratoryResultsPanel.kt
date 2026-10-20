@@ -70,10 +70,33 @@ fun LaboratoryResultsPanel(
                                         ), actorUid),
                                         auditOutbox(report, actorUid, "SUBMITTED_FOR_VERIFICATION")
                                     )
-                                }.onFailure { /* Keep the dialog open; state remains unchanged on failure. */ }
+                                }.onFailure { /* The draft remains available for retry. */ }
                                 selected = null
                             }
-                        }) { Text("Submit for verification") }
+                        }) { Text("Submit") }
+                    }
+                    if (report.status == LaboratoryReport.STATUS_PENDING_VERIFICATION &&
+                        actorUid.isNotBlank() && actorUid != report.originatingUserUid) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    val now = System.currentTimeMillis()
+                                    repository.verifyLaboratoryReport(
+                                        branchId, report.globalId, actorUid,
+                                        "Independently checked against original source",
+                                        reportOutbox(report.copy(
+                                            status = LaboratoryReport.STATUS_VERIFIED,
+                                            verifiedByUid = actorUid,
+                                            verifiedAt = now,
+                                            updatedAt = now,
+                                            version = report.version + 1
+                                        ), actorUid),
+                                        auditOutbox(report, actorUid, "VERIFIED")
+                                    )
+                                }.onFailure { /* Keep the report available for retry. */ }
+                                selected = null
+                            }
+                        }) { Text("Verify") }
                     }
                     TextButton(onClick = { selected = null }) { Text("Close") }
                 }
@@ -129,7 +152,7 @@ private fun LabReportEditor(
         },
         confirmButton = {
             Button(enabled = !saving, onClick = {
-                if (branchId.isBlank() || actorUid.isBlank() || type.isBlank() || analyte.isBlank() || value.isBlank()) {
+                if (branchId.isBlank() || actorUid.isBlank() || type.isBlank() || analyte.isBlank() || value.isBlank() || patient.globalId.isBlank()) {
                     error = "Active branch, signed-in actor, report type, analyte and result are required."
                 } else {
                     saving = true
