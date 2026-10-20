@@ -1755,4 +1755,49 @@ class PharmacyRepository(
     )
 
 
+
+    // --- Laboratory results ---
+    fun observeLaboratoryReports(branchId: String, customerId: Int): Flow<List<LaboratoryReport>> =
+        pharmacyDao.observeLaboratoryReports(branchId, customerId)
+
+    suspend fun getLaboratoryReport(branchId: String, globalId: String): LaboratoryReport? =
+        pharmacyDao.getLaboratoryReport(branchId, globalId)
+
+    fun observeLaboratoryResults(branchId: String, reportGlobalId: String): Flow<List<LaboratoryResult>> =
+        pharmacyDao.observeLaboratoryResults(branchId, reportGlobalId)
+
+    fun observeLaboratoryAuditEvents(branchId: String, reportGlobalId: String): Flow<List<LaboratoryAuditEvent>> =
+        pharmacyDao.observeLaboratoryAuditEvents(branchId, reportGlobalId)
+
+    suspend fun createLaboratoryDraft(
+        report: LaboratoryReport,
+        results: List<LaboratoryResult>,
+        auditEvent: LaboratoryAuditEvent,
+        reportOutbox: com.example.data.sync.SyncOutboxRecord,
+        resultOutboxes: List<com.example.data.sync.SyncOutboxRecord>
+    ): Long = pharmacyDao.createLaboratoryDraft(report, results, auditEvent, reportOutbox, resultOutboxes)
+
+    suspend fun submitLaboratoryReportForVerification(
+        branchId: String,
+        reportGlobalId: String,
+        actorUid: String,
+        reason: String,
+        updatedReportOutbox: com.example.data.sync.SyncOutboxRecord,
+        auditOutbox: com.example.data.sync.SyncOutboxRecord
+    ): Boolean = pharmacyDao.submitLaboratoryReportForVerification(
+        branchId, reportGlobalId, actorUid, reason, updatedReportOutbox, auditOutbox
+    )
+
+    suspend fun verifyLaboratoryReport(
+        branchId: String,
+        reportGlobalId: String,
+        verifierUid: String,
+        reason: String,
+        updatedReportOutbox: com.example.data.sync.SyncOutboxRecord,
+        auditOutbox: com.example.data.sync.SyncOutboxRecord
+    ): Boolean = pharmacyDao.verifyLaboratoryReport(
+        branchId, reportGlobalId, verifierUid, reason, updatedReportOutbox, auditOutbox
+    )
+
+
 }
