@@ -19,6 +19,8 @@ data class CustomerMedication(
     val globalId: String = UUID.randomUUID().toString(),
     val clientTransactionId: String = "",
     val customerId: Int,
+    // Stable cross-device reference; customerId remains this device's Room ID.
+    val customerGlobalId: String = "",
     val inventoryItemId: Int,
     val canonicalProductId: String = "",
     val medicationName: String,

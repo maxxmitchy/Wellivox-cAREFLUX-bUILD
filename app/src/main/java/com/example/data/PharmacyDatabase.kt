@@ -49,7 +49,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LaboratoryResult::class,
         LaboratoryAuditEvent::class
     ],
-    version = 76,
+    version = 77,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -62,6 +62,21 @@ abstract class PharmacyDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: PharmacyDatabase? = null
+
+        val MIGRATION_76_77 = object : Migration(76, 77) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE customer_medications ADD COLUMN customerGlobalId TEXT NOT NULL DEFAULT ''")
+                // Backfill only from the exact local customer relation already stored on this device.
+                database.execSQL("""
+                    UPDATE customer_medications
+                    SET customerGlobalId = COALESCE(
+                        (SELECT customers.globalId FROM customers WHERE customers.id = customer_medications.customerId),
+                        ''
+                    )
+                    WHERE customerGlobalId = ''
+                """.trimIndent())
+            }
+        }
 
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -1539,7 +1554,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70,
-                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76
+                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77
                 )
                 .addCallback(DB_CALLBACK)
                 .build()
