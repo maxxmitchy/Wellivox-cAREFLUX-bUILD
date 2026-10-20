@@ -36,4 +36,14 @@ class LaboratoryCsvImportTest {
         assertEquals(2, rows.size)
         assertEquals("Platelets", rows[1].name)
     }
-}
+
+    @Test fun preservesNewlinesInsideQuotedCells() {
+        val rows = parseLaboratoryCsv("Test,Result,Unit\\nComment,\\"No growth\\n after 48h\\",,")
+        assertEquals(1, rows.size)
+        assertEquals("No growth\\n after 48h", rows[0].value)
+    }
+
+    @Test fun rejectsUnclosedQuotedCell() {
+        assertTrue(parseLaboratoryCsv("Test,Result\\nCulture,\\"No growth").isEmpty())
+    }
+}\n
