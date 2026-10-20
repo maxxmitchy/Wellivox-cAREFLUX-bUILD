@@ -1369,8 +1369,13 @@ class CloudSyncWorker(
                         // while the payload's numeric id is the sender device's Room ID.
                         // Keep the payload ID for compatibility, but use globalId to find the
                         // same customer on another device instead of trusting that local ID.
+                        val firestoreDocumentId = doc["firestoreDocumentId"] as? String
                         val globalId = (doc["globalId"] as? String)?.takeIf { it.isNotBlank() }
-                        val payloadId = resolveRemoteOperationTaskId(doc)
+                            ?: firestoreDocumentId?.takeIf { it.isNotBlank() }?.let {
+                                java.util.UUID.nameUUIDFromBytes(
+                                    "careflux:branch_customer:$it".toByteArray(Charsets.UTF_8)
+                                ).toString()
+                            }
                         val name = doc["name"] as? String ?: ""
                         val phoneNumber = doc["phoneNumber"] as? String ?: ""
                         val email = doc["email"] as? String ?: ""
@@ -1390,7 +1395,6 @@ class CloudSyncWorker(
                         val consentChannel = doc["consentChannel"] as? String ?: "Verbal Consent"
 
                         val localCust = globalId?.let { dao.getCustomerByGlobalId(it) }
-                            ?: payloadId?.let { dao.getCustomerById(it) }
                         if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
                             val newLocalCust = com.example.data.Customer(
                                 id = localCust?.id ?: 0,
