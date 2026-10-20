@@ -239,10 +239,12 @@ private fun LabReportEditor(
                 } else {
                     saving = true
                     scope.launch {
+                        var uploadedSourcePath = ""
                         runCatching {
                             val now = System.currentTimeMillis()
                             val reportId = java.util.UUID.randomUUID().toString()
                             val sourceHash = sha256ForUri(context, sourceUri)
+                            require(sourceUri.isBlank() || sourceHash.isNotBlank()) { "Could not calculate the source document integrity hash. Re-select the original file and retry." }
                             val storedSourceUri = if (sourceUri.isBlank()) {
                                 ""
                             } else {
@@ -251,6 +253,7 @@ private fun LabReportEditor(
                                     "Choose the original document again before saving so it can be stored securely."
                                 }
                                 val storagePath = "laboratory-reports/$branchId/$reportId/source"
+                                uploadedSourcePath = storagePath
                                 val metadata = com.google.firebase.storage.StorageMetadata.Builder()
                                     .setContentType(context.contentResolver.getType(source) ?: "application/octet-stream")
                                     .build()
@@ -292,7 +295,14 @@ private fun LabReportEditor(
                                 reportOutbox(report, actorUid), results.map { resultOutbox(it, actorUid) },
                                 auditOutbox(report, actorUid, "DRAFT_CREATED")
                             )
-                        }.onSuccess { onDismiss() }.onFailure {
+                        }.onSuccess {
+                            onDismiss()
+                        }.onFailure {
+                            if (uploadedSourcePath.isNotBlank()) {
+                                runCatching {
+                                    FirebaseStorage.getInstance().reference.child(uploadedSourcePath).delete().await()
+                                }
+                            }
                             error = it.message ?: "Could not save draft."
                             saving = false
                         }
