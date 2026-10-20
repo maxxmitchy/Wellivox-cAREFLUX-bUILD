@@ -205,7 +205,7 @@ private fun LabReportEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showCsvImport = true }) { Text("Paste / import CSV") }
                     OutlinedButton(onClick = {
-                        val prompt = buildLaboratoryExtractionPrompt(type, sourceText)
+                        val prompt = buildLaboratoryExtractionPrompt(type)
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Careflux lab extraction prompt", prompt))
                         Toast.makeText(context, "AI extraction prompt copied", Toast.LENGTH_SHORT).show()
@@ -329,14 +329,14 @@ internal fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
         }
 }
 
-private fun buildLaboratoryExtractionPrompt(reportType: String, sourceText: String) = """
+private fun buildLaboratoryExtractionPrompt(reportType: String) = """
 You are assisting with transcription of a laboratory report for CAREflux.
 Do not include or infer patient identifiers.
 Report type: $reportType
 Extract only values explicitly present in the source. Do not diagnose, infer missing values, convert units, or invent reference ranges. Preserve result text, units, reference intervals and flags exactly. Leave missing fields blank.
 Return CSV columns: Test,Result,Unit,Reference range,Flag
 SOURCE TEXT:
-$sourceText
+[PASTE DE-IDENTIFIED REPORT TEXT HERE]
 This is an unverified transcription. Staff must compare every row against the original before saving or verification.
 """.trimIndent()
 
