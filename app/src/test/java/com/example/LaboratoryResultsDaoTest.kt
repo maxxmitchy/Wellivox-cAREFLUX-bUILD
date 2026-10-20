@@ -110,12 +110,12 @@ class LaboratoryResultsDaoTest {
             listOf(outbox("branch-a", "LABORATORY_RESULT", result.globalId)),
             outbox("branch-a", "LABORATORY_AUDIT", "audit-${report.globalId}")
         )
-        assertFalse(
+        assertTrue(
             dao.submitLaboratoryReportForVerification(
                 "branch-a", report.globalId, "author", "",
                 outbox("branch-a", "LABORATORY_REPORT", report.globalId),
                 outbox("branch-a", "LABORATORY_AUDIT", "submit-${report.globalId}")
-            ).not()
+            )
         )
         val pending = dao.getLaboratoryReport("branch-a", report.globalId)
         assertEquals(LaboratoryReport.STATUS_PENDING_VERIFICATION, pending?.status)
