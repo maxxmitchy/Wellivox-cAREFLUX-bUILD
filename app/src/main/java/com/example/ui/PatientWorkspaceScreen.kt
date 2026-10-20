@@ -247,7 +247,16 @@ fun PatientWorkspaceScreen(
             onAddIntervention = { onAddInterventionClick(patient) },
             onMessage = onMessagePatient?.let { callback -> { callback(patient) } },
             onDeleteMedication = { onDeletePrescription(it) },
-            onDelete = { selectedPatient = null; onDeleteCustomer(patient) }
+            onDelete = { selectedPatient = null; onDeleteCustomer(patient) },
+            laboratoryPanel = { target ->
+                LaboratoryResultsPanel(
+                    patient = target,
+                    branchId = viewModel.getActiveBranchId(),
+                    actorUid = viewModel.getCurrentUserUid(),
+                    repository = viewModel.repository,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 16.dp)
+                )
+            }
         )
     }
 }
@@ -428,7 +437,8 @@ private fun PatientWorkspaceDetailSheet(
     onAddIntervention: () -> Unit,
     onMessage: (() -> Unit)?,
     onDeleteMedication: (CustomerMedication) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    laboratoryPanel: @Composable (Customer) -> Unit
 ) {
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var medicationToDelete by remember { mutableStateOf<CustomerMedication?>(null) }
@@ -470,6 +480,10 @@ private fun PatientWorkspaceDetailSheet(
                 Text(patient.notes)
                 Spacer(Modifier.height(12.dp))
             }
+
+            HorizontalDivider()
+            laboratoryPanel(patient)
+            Spacer(Modifier.height(8.dp))
 
             Text("Medications", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
