@@ -6,8 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,12 +37,7 @@ fun LaboratoryResultsPanel(
             Button(onClick = { showEditor = true }) { Text("Add report") }
         }
         if (reports.isEmpty()) Text("No laboratory reports recorded.")
-        // This panel is also rendered inside the vertically scrollable patient detail sheet.
-        // Bound the nested lazy list so Compose never measures it with infinite max height.
-        LazyColumn(
-            modifier = Modifier.heightIn(max = 320.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(reports, key = { it.globalId }) { report ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -152,12 +145,7 @@ private fun LabReportEditor(
         onDismissRequest = onDismiss,
         title = { Text("Add laboratory report") },
         text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Patient: ${patient.name}", style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(lab, { lab = it }, label = { Text("Laboratory") }, singleLine = true)
                 OutlinedTextField(type, { type = it }, label = { Text("Report type (FBC, EUCR, MCS…)") }, singleLine = true)
