@@ -75,8 +75,22 @@ class LaboratoryResultsDaoTest {
         val duplicateId = dao.createLaboratoryDraft(
             report, listOf(result), audit, reportOutbox, listOf(resultOutbox), auditOutbox
         )
+        val retryReport = report.copy(
+            globalId = java.util.UUID.randomUUID().toString(),
+            clientTransactionId = java.util.UUID.randomUUID().toString()
+        )
+        val retryResult = result.copy(globalId = java.util.UUID.randomUUID().toString(), reportGlobalId = retryReport.globalId)
+        val accessionDuplicateId = dao.createLaboratoryDraft(
+            retryReport,
+            listOf(retryResult),
+            audit.copy(reportGlobalId = retryReport.globalId),
+            outbox("branch-a", "LABORATORY_REPORT", retryReport.globalId, retryReport.clientTransactionId),
+            listOf(outbox("branch-a", "LABORATORY_RESULT", retryResult.globalId)),
+            outbox("branch-a", "LABORATORY_AUDIT", "audit-${retryReport.globalId}")
+        )
 
         assertEquals(insertedId, duplicateId)
+        assertEquals(insertedId, accessionDuplicateId)
         assertEquals(1, dao.observeLaboratoryReports("branch-a", 44).first().size)
         assertEquals(0, dao.observeLaboratoryReports("branch-b", 44).first().size)
         assertEquals(1, dao.observeLaboratoryResults("branch-a", report.globalId).first().size)
