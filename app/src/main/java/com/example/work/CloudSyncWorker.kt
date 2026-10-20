@@ -131,6 +131,7 @@ class CloudSyncWorker(
             // If branchId is resolved and user is authenticated & authorized, execute bi-directional synchronization
             if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
                 syncBranchCustomersAndClinical(dao, repository, branchId, syncTime)
+                syncBranchLaboratoryRecords(dao, repository, branchId, syncTime)
                 syncBranchEngagements(dao, branchId, syncTime)
                 syncBranchInventoryAndTasks(dao, repository, branchId, syncTime, imageStorage)
                 syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
@@ -1473,6 +1474,92 @@ class CloudSyncWorker(
                     e.printStackTrace()
                 }
 
+    }
+
+    private suspend fun syncBranchLaboratoryRecords(
+        dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
+        branchId: String,
+        syncTime: Long
+    ) {
+        // Clinical records are read only from the active branch and are linked by
+        // stable customerGlobalId, never by another device's Room integer ID.
+        try {
+            val remoteReports = repository.getRemoteDocumentsWhereEquals(
+                "branch_laboratory_reports", "branchId", branchId
+            ).getOrDefault(emptyList())
+            for (doc in remoteReports) {
+                if ((doc["branchId"] as? String) != branchId) continue
+                val globalId = (doc["globalId"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+                val customerGlobalId = (doc["customerGlobalId"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+                val customer = dao.getCustomerByGlobalId(customerGlobalId) ?: continue
+                if (customer.branchId != branchId) continue
+                val incoming = com.example.data.LaboratoryReport(
+                    id = 0,
+                    globalId = globalId,
+                    clientTransactionId = doc["clientTransactionId"] as? String ?: globalId,
+                    customerId = customer.id,
+                    customerGlobalId = customerGlobalId,
+                    branchId = branchId,
+                    originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                    laboratoryName = doc["laboratoryName"] as? String ?: "",
+                    reportType = doc["reportType"] as? String ?: "",
+                    accessionNumber = doc["accessionNumber"] as? String ?: "",
+                    specimenType = doc["specimenType"] as? String ?: "",
+                    collectedAt = (doc["collectedAt"] as? Number)?.toLong(),
+                    reportedAt = (doc["reportedAt"] as? Number)?.toLong() ?: syncTime,
+                    sourceDocumentUri = doc["sourceDocumentUri"] as? String ?: "",
+                    sourceDocumentSha256 = doc["sourceDocumentSha256"] as? String ?: "",
+                    sourceText = doc["sourceText"] as? String ?: "",
+                    status = doc["status"] as? String ?: com.example.data.LaboratoryReport.STATUS_DRAFT,
+                    verifiedByUid = doc["verifiedByUid"] as? String ?: "",
+                    verifiedAt = (doc["verifiedAt"] as? Number)?.toLong(),
+                    amendmentOfGlobalId = doc["amendmentOfGlobalId"] as? String,
+                    createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                    version = (doc["version"] as? Number)?.toLong() ?: 1L
+                )
+                val local = dao.getLaboratoryReport(branchId, globalId)
+                if (local == null || incoming.version > local.version ||
+                    (incoming.version == local.version && incoming.updatedAt > local.updatedAt)) {
+                    dao.upsertLaboratoryReportFromRemote(incoming.copy(id = local?.id ?: 0))
+                }
+            }
+
+            val remoteResults = repository.getRemoteDocumentsWhereEquals(
+                "branch_laboratory_results", "branchId", branchId
+            ).getOrDefault(emptyList())
+            for (doc in remoteResults) {
+                if ((doc["branchId"] as? String) != branchId) continue
+                val globalId = (doc["globalId"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+                val reportGlobalId = (doc["reportGlobalId"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+                val customerGlobalId = (doc["customerGlobalId"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+                val customer = dao.getCustomerByGlobalId(customerGlobalId) ?: continue
+                if (customer.branchId != branchId || dao.getLaboratoryReport(branchId, reportGlobalId) == null) continue
+                dao.upsertLaboratoryResultFromRemote(
+                    com.example.data.LaboratoryResult(
+                        id = 0,
+                        globalId = globalId,
+                        reportGlobalId = reportGlobalId,
+                        customerId = customer.id,
+                        customerGlobalId = customerGlobalId,
+                        branchId = branchId,
+                        analyte = doc["analyte"] as? String ?: continue,
+                        originalValue = doc["originalValue"] as? String ?: "",
+                        numericValue = (doc["numericValue"] as? Number)?.toDouble(),
+                        unit = doc["unit"] as? String ?: "",
+                        referenceRange = doc["referenceRange"] as? String ?: "",
+                        originalFlag = doc["originalFlag"] as? String ?: "",
+                        specimen = doc["specimen"] as? String ?: "",
+                        method = doc["method"] as? String ?: "",
+                        notes = doc["notes"] as? String ?: "",
+                        createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("CloudSyncWorker", "Laboratory record sync failed", e)
+        }
     }
 
     private suspend fun syncBranchEngagements(
