@@ -36,8 +36,24 @@ internal object LaboratoryDocumentImporter {
         return output.toByteArray()
     }
 
+    private fun validateSourceSize(resolver: android.content.ContentResolver, uri: Uri) {
+        val reportedSize = runCatching {
+            resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null }
+        }.getOrNull()
+        if (reportedSize != null) {
+            require(reportedSize >= 0 && reportedSize <= MAX_SOURCE_BYTES.toLong()) {
+                "Selected file exceeds the safe 25 MB import limit."
+            }
+        } else {
+            resolver.openInputStream(uri)?.use { readLimited(it, MAX_SOURCE_BYTES) }
+                ?: throw IllegalArgumentException("The selected file could not be opened.")
+        }
+    }
+
     fun extract(context: Context, uri: Uri): LaboratoryDocumentExtraction {
         val resolver = context.contentResolver
+        validateSourceSize(resolver, uri)
         val mime = resolver.getType(uri).orEmpty().lowercase()
         val name = runCatching {
             resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
