@@ -185,6 +185,7 @@ private fun LabReportEditor(
                                 laboratoryName = lab.trim(), reportType = type.trim(),
                                 accessionNumber = accession.trim(), specimenType = specimen.trim(),
                                 reportedAt = now, sourceDocumentUri = sourceUri.trim(),
+                                sourceDocumentSha256 = sha256ForUri(context, sourceUri),
                                 sourceText = sourceText.trim()
                             )
                             val result = LaboratoryResult(
@@ -255,4 +256,20 @@ private fun auditOutbox(report: LaboratoryReport, actor: String, action: String)
         put("action", action)
     }.toString()
 )
+
+private fun sha256ForUri(context: android.content.Context, rawUri: String): String {
+    if (rawUri.isBlank()) return ""
+    return runCatching {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        } ?: return ""
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrDefault("")
+}
 
