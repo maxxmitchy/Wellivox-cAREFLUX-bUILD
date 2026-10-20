@@ -347,26 +347,51 @@ private fun LabReportEditor(
 }
 
 internal fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
-    fun cells(line: String): List<String> {
-        val out = mutableListOf<String>(); val value = StringBuilder(); var quoted = false; var i = 0
-        while (i < line.length) {
-            val ch = line[i]
-            if (ch == '"') {
-                if (quoted && i + 1 < line.length && line[i + 1] == '"') { value.append('"'); i++ }
-                else quoted = !quoted
-            } else if (ch == ',' && !quoted) { out += value.toString().trim(); value.setLength(0) }
-            else value.append(ch)
-            i++
+    // Parse character-by-character so commas and newlines inside quoted cells are preserved.
+    // Doubled quotes inside a quoted cell represent one literal quote.
+    val records = mutableListOf<List<String>>()
+    var row = mutableListOf<String>()
+    val cell = StringBuilder()
+    var quoted = false
+    var malformed = false
+    var i = 0
+    while (i < raw.length) {
+        val ch = raw[i]
+        when {
+            ch == '"' && quoted && i + 1 < raw.length && raw[i + 1] == '"' -> {
+                cell.append('"'); i++
+            }
+            ch == '"' -> quoted = !quoted
+            ch == ',' && !quoted -> {
+                row += cell.toString().trim()
+                cell.setLength(0)
+            }
+            (ch == '\\n' || ch == '\\r') && !quoted -> {
+                if (ch == '\\r' && i + 1 < raw.length && raw[i + 1] == '\\n') i++
+                row += cell.toString().trim()
+                if (row.any { it.isNotBlank() }) records += row
+                row = mutableListOf()
+                cell.setLength(0)
+            }
+            else -> cell.append(ch)
         }
-        out += value.toString().trim(); return out
+        i++
     }
-    val lines = raw.lineSequence().map(String::trim).filter(String::isNotBlank).toList()
-    return lines.dropWhile { it.substringBefore(',').trim().trim('"').lowercase() in setOf("test", "analyte", "name", "parameter") }
-        .mapNotNull { line ->
-            val row = cells(line)
-            if (row.size < 2 || row[0].isBlank() || row[1].isBlank()) null
-            else LabAnalyteDraft(row[0], row[1], row.getOrElse(2) { "" }, row.getOrElse(3) { "" }, row.getOrElse(4) { "" })
-        }
+    if (quoted) malformed = true
+    if (malformed) return emptyList()
+    row += cell.toString().trim()
+    if (row.any { it.isNotBlank() }) records += row
+    val data = records.dropWhile { record ->
+        record.firstOrNull().orEmpty().trim().trim('"').lowercase() in
+            setOf("test", "analyte", "name", "parameter")
+    }
+    return data.mapNotNull { cells ->
+        if (cells.size < 2 || cells[0].isBlank() || cells[1].isBlank()) null
+        else LabAnalyteDraft(
+            cells[0], cells[1], cells.getOrElse(2) { "" },
+            cells.getOrElse(3) { "" }, cells.getOrElse(4) { "" }
+        )
+    }
 }
 
 private fun buildLaboratoryExtractionPrompt(reportType: String) = """
