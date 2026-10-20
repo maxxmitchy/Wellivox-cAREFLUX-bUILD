@@ -46,4 +46,4 @@ class LaboratoryCsvImportTest {
     @Test fun rejectsUnclosedQuotedCell() {
         assertTrue(parseLaboratoryCsv("Test,Result\nCulture,\"No growth").isEmpty())
     }
-}\n
+}
