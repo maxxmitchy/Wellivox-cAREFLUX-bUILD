@@ -1394,11 +1394,15 @@ class CloudSyncWorker(
                         val consentLastUpdated = (doc["consentLastUpdated"] as? Number)?.toLong() ?: dateAdded
                         val consentChannel = doc["consentChannel"] as? String ?: "Verbal Consent"
 
-                        val localCust = globalId?.let { dao.getCustomerByGlobalId(it) }
-                        if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
+                        val stableGlobalId = globalId ?: java.util.UUID.nameUUIDFromBytes(
+                            "careflux:branch_customer:${doc["firestoreDocumentId"] ?: "$docBranchId:$name:$phoneNumber"}"
+                                .toByteArray(Charsets.UTF_8)
+                        ).toString()
+                        val localCust = dao.getCustomerByGlobalId(stableGlobalId)
+                        val localCustomerId = if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
                             val newLocalCust = com.example.data.Customer(
                                 id = localCust?.id ?: 0,
-                                globalId = globalId ?: localCust?.globalId ?: java.util.UUID.randomUUID().toString(),
+                                globalId = stableGlobalId,
                                 clientTransactionId = doc["clientTransactionId"] as? String ?: localCust?.clientTransactionId ?: "",
                                 name = name,
                                 phoneNumber = phoneNumber,
@@ -1420,7 +1424,38 @@ class CloudSyncWorker(
                                 branchId = docBranchId,
                                 originatingUserUid = doc["originatingUserUid"] as? String ?: ""
                             )
-                            dao.insertCustomer(newLocalCust)
+                            if (localCust == null) {
+                                dao.insertCustomer(newLocalCust).toInt()
+                            } else {
+                                dao.insertCustomer(newLocalCust)
+                                localCust.id
+                            }
+                        } else {
+                            localCust.id
+                        }
+
+                        // Branch customer screens query through customer_branches.
+                        // Ingesting only the customers row makes the patient invisible
+                        // on every new device, even though the row exists in Room.
+                        val existingBranchLink = dao.getCustomerBranchDirect(localCustomerId, docBranchId)
+                        if (existingBranchLink == null) {
+                            val clientTransactionId = (doc["clientTransactionId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "remote-customer-link:$stableGlobalId:$docBranchId"
+                            val linkGlobalId = java.util.UUID.nameUUIDFromBytes(
+                                "careflux:customer-branch:$stableGlobalId:$docBranchId".toByteArray(Charsets.UTF_8)
+                            ).toString()
+                            dao.insertCustomerBranch(
+                                com.example.data.CustomerBranch(
+                                    globalId = linkGlobalId,
+                                    clientTransactionId = clientTransactionId,
+                                    customerId = localCustomerId,
+                                    branchId = docBranchId,
+                                    firstSeenAt = dateAdded,
+                                    lastInteractionAt = syncTime,
+                                    originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                                )
+                            )
                         }
                     }
                 } catch (e: Exception) {
