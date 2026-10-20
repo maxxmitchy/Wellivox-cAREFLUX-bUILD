@@ -200,7 +200,7 @@ internal object LaboratoryDocumentImporter {
                                 .findAll(row.groupValues[1]).forEach { cell ->
                                     val attrs = cell.groupValues[1]
                                     val body = cell.groupValues[2]
-                                    val ref = Regex("""\\br=\"([A-Z]+)[0-9]+\"""").find(attrs)?.groupValues?.get(1)
+                                    val ref = Regex("\\br=\"([A-Z]+)[0-9]+\"").find(attrs)?.groupValues?.get(1)
                                     val col = ref?.let(::columnIndex) ?: values.size
                                     val value = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL)
                                         .find(body)?.groupValues?.get(1).orEmpty()
