@@ -765,6 +765,9 @@ class CloudSyncWorker(
                                 "DISPENSE_SESSION" -> "branch_dispense_sessions"
                                 "DISPENSE_ITEM" -> "branch_dispense_items"
                                 "DISPENSE_ACTIVITY" -> "branch_dispense_activities"
+                                "LABORATORY_REPORT" -> "branch_laboratory_reports"
+                                "LABORATORY_RESULT" -> "branch_laboratory_results"
+                                "LABORATORY_AUDIT" -> "branch_laboratory_audit"
                                 else -> null
                             }
                             if (inProgressRecord.entityType == "ROSTER_REMOVE_STAFF" || inProgressRecord.entityType == "ROSTER_STAFF_ACCESS") {
@@ -1193,6 +1196,43 @@ class CloudSyncWorker(
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (resolvedPayloadMap.isNotEmpty()) {
                                         uploadResult = repository.upsertRemoteDocument("branch_interventions", docId, resolvedPayloadMap)
+                                    }
+                                }
+                                "LABORATORY_REPORT" -> {
+                                    val globalId = (resolvedPayloadMap["globalId"] as? String)?.takeIf { it.isNotBlank() }
+                                    if (resolvedPayloadMap.isEmpty() || globalId != inProgressRecord.entityId) {
+                                        uploadResult = kotlin.Result.failure(IllegalStateException("Laboratory report sync blocked: stable report identity missing or mismatched."))
+                                    } else {
+                                        val docId = "${inProgressRecord.branchId}_${globalId}"
+                                        uploadResult = repository.upsertRemoteDocument(
+                                            "branch_laboratory_reports", docId,
+                                            resolvedPayloadMap + ("remoteDocumentId" to docId)
+                                        )
+                                    }
+                                }
+                                "LABORATORY_RESULT" -> {
+                                    val globalId = (resolvedPayloadMap["globalId"] as? String)?.takeIf { it.isNotBlank() }
+                                    val reportGlobalId = (resolvedPayloadMap["reportGlobalId"] as? String)?.takeIf { it.isNotBlank() }
+                                    if (resolvedPayloadMap.isEmpty() || globalId != inProgressRecord.entityId || reportGlobalId == null) {
+                                        uploadResult = kotlin.Result.failure(IllegalStateException("Laboratory result sync blocked: stable result/report identity missing or mismatched."))
+                                    } else {
+                                        val docId = "${inProgressRecord.branchId}_${globalId}"
+                                        uploadResult = repository.upsertRemoteDocument(
+                                            "branch_laboratory_results", docId,
+                                            resolvedPayloadMap + ("remoteDocumentId" to docId)
+                                        )
+                                    }
+                                }
+                                "LABORATORY_AUDIT" -> {
+                                    val reportGlobalId = (resolvedPayloadMap["reportGlobalId"] as? String)?.takeIf { it.isNotBlank() }
+                                    if (resolvedPayloadMap.isEmpty() || reportGlobalId == null) {
+                                        uploadResult = kotlin.Result.failure(IllegalStateException("Laboratory audit sync blocked: report identity missing."))
+                                    } else {
+                                        val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                        uploadResult = repository.upsertRemoteDocument(
+                                            "branch_laboratory_audit", docId,
+                                            resolvedPayloadMap + ("remoteDocumentId" to docId)
+                                        )
                                     }
                                 }
                                 "TASK" -> {
