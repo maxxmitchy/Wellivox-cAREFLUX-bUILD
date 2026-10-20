@@ -70,9 +70,7 @@ internal object LaboratoryDocumentImporter {
             ext in setOf("xlsx", "docx", "pptx") ->
                 LaboratoryDocumentExtraction(extractOfficeXml(resolver.openInputStream(uri)?.use { readLimited(it, MAX_SOURCE_BYTES) } ?: byteArrayOf(), ext), ext.uppercase())
             ext in setOf("xls", "doc", "ppt") ->
-                LaboratoryDocumentExtraction(extractLegacyOffice(
-                    resolver.openInputStream(uri)?.use { readLimited(it, MAX_SOURCE_BYTES) } ?: byteArrayOf(), ext
-                ), ext.uppercase(), listOf("Legacy Office extraction is best-effort; compare every value with the original document."))
+                throw IllegalArgumentException("Legacy .$ext extraction is not supported on Android. Convert it to XLSX, DOCX, PPTX or CSV and retry.")
             else -> throw IllegalArgumentException("Supported formats: PDF, image, CSV, XLSX, DOCX and PPTX.")
         }
         require(result.text.isNotBlank()) { "No readable text found. Try a clearer scan or enter results manually." }
@@ -145,27 +143,6 @@ internal object LaboratoryDocumentImporter {
         } finally { recognizer.close() }
     }
 
-    private fun extractLegacyOffice(bytes: ByteArray, ext: String): String {
-        require(bytes.isNotEmpty()) { "Selected document is empty or unavailable." }
-        require(bytes.size <= MAX_SOURCE_BYTES) { "Office file exceeds the 25 MB import limit." }
-        val text = when (ext) {
-            "xls" -> org.apache.poi.hssf.extractor.ExcelExtractor(
-                org.apache.poi.hssf.usermodel.HSSFWorkbook(ByteArrayInputStream(bytes))
-            ).use { it.text }
-            "doc" -> org.apache.poi.hwpf.extractor.WordExtractor(
-                org.apache.poi.hwpf.HWPFDocument(ByteArrayInputStream(bytes))
-            ).use { it.text }
-            "ppt" -> org.apache.poi.hslf.usermodel.HSLFSlideShow(ByteArrayInputStream(bytes)).use { show ->
-                show.slides.joinToString("\\n") { slide ->
-                    slide.shapes.filterIsInstance<org.apache.poi.hslf.usermodel.HSLFTextShape>()
-                        .joinToString("\\n") { shape -> shape.text.orEmpty() }
-                }
-            }
-            else -> throw IllegalArgumentException("Unsupported legacy Office format: .$ext")
-        }
-        require(text.length <= 1_000_000) { "Extracted Office text is too large to review safely." }
-        return text
-    }
     private fun extractOfficeXml(bytes: ByteArray, ext: String): String {
         require(bytes.isNotEmpty()) { "Selected document is empty or unavailable." }
         require(bytes.size <= 25 * 1024 * 1024) { "Office file exceeds the 25 MB import limit." }
