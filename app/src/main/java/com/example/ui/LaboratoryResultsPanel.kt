@@ -157,8 +157,24 @@ private fun LabReportEditor(
                 OutlinedTextField(accession, { accession = it }, label = { Text("Accession number") }, singleLine = true)
                 OutlinedTextField(specimen, { specimen = it }, label = { Text("Specimen") }, singleLine = true)
                 OutlinedTextField(sourceUri, { sourceUri = it }, label = { Text("Original PDF/image URI") }, singleLine = true)
-                OutlinedButton(onClick = { documentPicker.launch(arrayOf("application/pdf", "image/*")) }) {
-                    Text("Choose original PDF / image")
+                OutlinedButton(onClick = { documentPicker.launch(arrayOf(
+                    "application/pdf", "image/*", "text/*", "text/csv",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.ms-excel",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/msword",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/vnd.ms-powerpoint"
+                )) }) { Text("Choose original report") }
+                Text("Original retained as the reference. Check all imported values before saving.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showCsvImport = true }) { Text("Paste / import CSV") }
+                    OutlinedButton(onClick = {
+                        val prompt = buildLaboratoryExtractionPrompt(patient.name, type, sourceText)
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Careflux lab extraction prompt", prompt))
+                        Toast.makeText(context, "AI extraction prompt copied", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy AI prompt") }
                 }
                 OutlinedTextField(sourceText, { sourceText = it }, label = { Text("Source report text") }, minLines = 2)
                 Divider()
@@ -226,6 +242,40 @@ private fun LabReportEditor(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+private fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
+    fun cells(line: String): List<String> {
+        val out = mutableListOf<String>(); val value = StringBuilder(); var quoted = false; var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            if (ch == '"') {
+                if (quoted && i + 1 < line.length && line[i + 1] == '"') { value.append('"'); i++ }
+                else quoted = !quoted
+            } else if (ch == ',' && !quoted) { out += value.toString().trim(); value.setLength(0) }
+            else value.append(ch)
+            i++
+        }
+        out += value.toString().trim(); return out
+    }
+    val lines = raw.lineSequence().map(String::trim).filter(String::isNotBlank).toList()
+    return lines.dropWhile { it.substringBefore(',').trim().trim('"').lowercase() in setOf("test", "analyte", "name", "parameter") }
+        .mapNotNull { line ->
+            val row = cells(line)
+            if (row.size < 2 || row[0].isBlank() || row[1].isBlank()) null
+            else LabAnalyteDraft(row[0], row[1], row.getOrElse(2) { "" }, row.getOrElse(3) { "" }, row.getOrElse(4) { "" })
+        }
+}
+
+private fun buildLaboratoryExtractionPrompt(patientName: String, reportType: String, sourceText: String) = """
+You are assisting with transcription of a laboratory report for CAREflux.
+Patient context: $patientName
+Report type: $reportType
+Extract only values explicitly present in the source. Do not diagnose, infer missing values, convert units, or invent reference ranges. Preserve result text, units, reference intervals and flags exactly. Leave missing fields blank.
+Return CSV columns: Test,Result,Unit,Reference range,Flag
+SOURCE TEXT:
+$sourceText
+This is an unverified transcription. Staff must compare every row against the original before saving or verification.
+""".trimIndent()
 
 private data class LabAnalyteDraft(val name: String = "", val value: String = "", val unit: String = "", val range: String = "", val flag: String = "")
 
