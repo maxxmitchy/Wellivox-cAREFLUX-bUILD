@@ -54,10 +54,11 @@ fun LaboratoryResultsPanel(
     if (showEditor) LabReportEditor(patient, branchId, actorUid, repository) { showEditor = false }
     selected?.let { report ->
         val results by repository.observeLaboratoryResults(branchId, report.globalId).collectAsState(initial = emptyList())
+        val auditEvents by repository.observeLaboratoryAuditEvents(branchId, report.globalId).collectAsState(initial = emptyList())
         AlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(report.reportType.ifBlank { "Laboratory report" }) },
-            text = { Column { Text("Status: ${report.status}"); Text("Source: ${report.sourceDocumentUri.ifBlank { "Not supplied" }}"); results.forEach { Text("${it.analyte}: ${it.originalValue} ${it.unit} — ref: ${it.referenceRange}") } } },
+            text = { Column { Text("Status: ${report.status}"); Text("Source: ${report.sourceDocumentUri.ifBlank { "Not supplied" }}"); results.forEach { Text("${it.analyte}: ${it.originalValue} ${it.unit} — ref: ${it.referenceRange}") }; Divider(); Text("Audit history", style = MaterialTheme.typography.titleSmall); auditEvents.forEach { Text("${it.action} · ${it.actorUid} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.occurredAt))}", style = MaterialTheme.typography.bodySmall) } } },
             confirmButton = {
                 Row {
                     if (report.status == LaboratoryReport.STATUS_DRAFT && actorUid.isNotBlank()) {
