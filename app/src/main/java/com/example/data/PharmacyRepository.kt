@@ -1774,8 +1774,9 @@ class PharmacyRepository(
         results: List<LaboratoryResult>,
         auditEvent: LaboratoryAuditEvent,
         reportOutbox: com.example.data.sync.SyncOutboxRecord,
-        resultOutboxes: List<com.example.data.sync.SyncOutboxRecord>
-    ): Long = pharmacyDao.createLaboratoryDraft(report, results, auditEvent, reportOutbox, resultOutboxes)
+        resultOutboxes: List<com.example.data.sync.SyncOutboxRecord>,
+        auditOutbox: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.createLaboratoryDraft(report, results, auditEvent, reportOutbox, resultOutboxes, auditOutbox)
 
     suspend fun submitLaboratoryReportForVerification(
         branchId: String,
