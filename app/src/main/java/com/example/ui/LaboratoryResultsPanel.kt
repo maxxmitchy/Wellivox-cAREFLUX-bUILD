@@ -53,7 +53,30 @@ fun LaboratoryResultsPanel(
             onDismissRequest = { selected = null },
             title = { Text(report.reportType.ifBlank { "Laboratory report" }) },
             text = { Column { Text("Status: ${report.status}"); Text("Source: ${report.sourceDocumentUri.ifBlank { "Not supplied" }}"); results.forEach { Text("${it.analyte}: ${it.originalValue} ${it.unit} — ref: ${it.referenceRange}") } } },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } }
+            confirmButton = {
+                Row {
+                    if (report.status == LaboratoryReport.STATUS_DRAFT && actorUid.isNotBlank()) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    repository.submitLaboratoryReportForVerification(
+                                        branchId, report.globalId, actorUid,
+                                        "Submitted for independent source-document verification",
+                                        reportOutbox(report.copy(
+                                            status = LaboratoryReport.STATUS_PENDING_VERIFICATION,
+                                            updatedAt = System.currentTimeMillis(),
+                                            version = report.version + 1
+                                        ), actorUid),
+                                        auditOutbox(report, actorUid, "SUBMITTED_FOR_VERIFICATION")
+                                    )
+                                }.onFailure { /* Keep the dialog open; state remains unchanged on failure. */ }
+                                selected = null
+                            }
+                        }) { Text("Submit for verification") }
+                    }
+                    TextButton(onClick = { selected = null }) { Text("Close") }
+                }
+            }
         )
     }
 }
@@ -173,3 +196,18 @@ private fun resultOutbox(result: LaboratoryResult, actor: String) = SyncOutboxRe
         put("specimen", result.specimen); put("method", result.method); put("notes", result.notes)
     }.toString()
 )
+private fun auditOutbox(report: LaboratoryReport, actor: String, action: String) = SyncOutboxRecord(
+    branchId = report.branchId,
+    entityType = "LABORATORY_AUDIT",
+    entityId = "${report.globalId}_${action}_${System.currentTimeMillis()}",
+    operationType = "UPSERT",
+    originatingUserUid = actor,
+    payloadJson = JSONObject().apply {
+        put("reportGlobalId", report.globalId)
+        put("customerId", report.customerId)
+        put("branchId", report.branchId)
+        put("actorUid", actor)
+        put("action", action)
+    }.toString()
+)
+
