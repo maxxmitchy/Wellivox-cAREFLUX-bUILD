@@ -183,7 +183,11 @@ private fun LabReportEditor(
                                 }
                             }.onSuccess { extracted ->
                                 sourceText = extracted.text
-                                extractionMessage = "${extracted.format}: extracted text loaded below. Review it and import CSV rows where needed. " + extracted.warnings.joinToString(" ")
+                                if (extracted.format == "CSV/Text") {
+                                    val rows = parseLaboratoryCsv(extracted.text)
+                                    if (rows.isNotEmpty()) analytes = rows
+                                }
+                                extractionMessage = "${extracted.format}: text extracted. Review the transcription and every result against the original. " + extracted.warnings.joinToString(" ")
                             }.onFailure { e ->
                                 extractionMessage = e.message ?: "Could not extract this document."
                             }
@@ -296,7 +300,7 @@ private fun LabReportEditor(
     }
 }
 
-private fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
+internal fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
     fun cells(line: String): List<String> {
         val out = mutableListOf<String>(); val value = StringBuilder(); var quoted = false; var i = 0
         while (i < line.length) {
@@ -330,7 +334,7 @@ $sourceText
 This is an unverified transcription. Staff must compare every row against the original before saving or verification.
 """.trimIndent()
 
-private data class LabAnalyteDraft(val name: String = "", val value: String = "", val unit: String = "", val range: String = "", val flag: String = "")
+internal data class LabAnalyteDraft(val name: String = "", val value: String = "", val unit: String = "", val range: String = "", val flag: String = "")
 
 private fun reportOutbox(report: LaboratoryReport, actor: String) = SyncOutboxRecord(
     branchId = report.branchId, entityType = "LABORATORY_REPORT", entityId = report.globalId,
