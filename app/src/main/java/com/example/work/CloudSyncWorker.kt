@@ -1344,14 +1344,33 @@ class CloudSyncWorker(
                 // 1. Bi-directional Customer Sync
                 // ==========================================
                 try {
-                    val remoteCustDocs = repository.getRemoteDocumentsWhereEquals("branch_customers", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteCustomersResult = repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
+                        "branch_customers", "branchId", branchId
+                    )
+                    val remoteCustDocs = remoteCustomersResult.getOrElse { error ->
+                        android.util.Log.e(
+                            "CloudSyncWorker",
+                            "Unable to download customers for branch $branchId; leaving local customers unchanged.",
+                            error
+                        )
+                        throw error
+                    }
+                    android.util.Log.i(
+                        "CloudSyncWorker",
+                        "Downloaded ${remoteCustDocs.size} customer document(s) for branch $branchId."
+                    )
                     for (doc in remoteCustDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
                             android.util.Log.w("CloudSyncWorker", "Skipping customer doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
                             continue
                         }
-                        val id = resolveRemoteOperationTaskId(doc) ?: continue
+                        // Customer documents use a branch-prefixed Firestore document ID,
+                        // while the payload's numeric id is the sender device's Room ID.
+                        // Keep the payload ID for compatibility, but use globalId to find the
+                        // same customer on another device instead of trusting that local ID.
+                        val globalId = (doc["globalId"] as? String)?.takeIf { it.isNotBlank() }
+                        val payloadId = resolveRemoteOperationTaskId(doc)
                         val name = doc["name"] as? String ?: ""
                         val phoneNumber = doc["phoneNumber"] as? String ?: ""
                         val email = doc["email"] as? String ?: ""
@@ -1370,10 +1389,13 @@ class CloudSyncWorker(
                         val consentLastUpdated = (doc["consentLastUpdated"] as? Number)?.toLong() ?: dateAdded
                         val consentChannel = doc["consentChannel"] as? String ?: "Verbal Consent"
 
-                        val localCust = dao.getCustomerById(id)
+                        val localCust = globalId?.let { dao.getCustomerByGlobalId(it) }
+                            ?: payloadId?.let { dao.getCustomerById(it) }
                         if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
                             val newLocalCust = com.example.data.Customer(
-                                id = id,
+                                id = localCust?.id ?: 0,
+                                globalId = globalId ?: localCust?.globalId ?: java.util.UUID.randomUUID().toString(),
+                                clientTransactionId = doc["clientTransactionId"] as? String ?: localCust?.clientTransactionId ?: "",
                                 name = name,
                                 phoneNumber = phoneNumber,
                                 email = email,
@@ -1398,7 +1420,11 @@ class CloudSyncWorker(
                         }
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    android.util.Log.e(
+                        "CloudSyncWorker",
+                        "Customer download/ingestion failed for branch $branchId.",
+                        e
+                    )
                 }
 
                 // ==========================================
