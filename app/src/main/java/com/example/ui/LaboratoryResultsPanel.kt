@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -154,7 +156,10 @@ private fun LabReportEditor(
         onDismissRequest = onDismiss,
         title = { Text("Add laboratory report") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text("Patient: ${patient.name}", style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(lab, { lab = it }, label = { Text("Laboratory") }, singleLine = true)
                 OutlinedTextField(type, { type = it }, label = { Text("Report type (FBC, EUCR, MCS…)") }, singleLine = true)
