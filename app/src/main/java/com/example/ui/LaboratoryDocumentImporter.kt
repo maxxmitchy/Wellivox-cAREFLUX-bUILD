@@ -177,17 +177,36 @@ internal object LaboratoryDocumentImporter {
             "xlsx" -> {
                 val shared = entries["xl/sharedStrings.xml"]?.toString(Charsets.UTF_8)?.let { raw ->
                     Regex("<si(?:\\s[^>]*)?>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(raw).map { m ->
-                        Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL).findAll(m.groupValues[1]).joinToString("") { unescape(it.groupValues[1]) }
+                        Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
+                            .findAll(m.groupValues[1]).joinToString("") { unescape(it.groupValues[1]) }
                     }.toList()
                 }.orEmpty()
-                val sheet = entries["xl/worksheets/sheet1.xml"]?.toString(Charsets.UTF_8).orEmpty()
-                Regex("<row(?:\\s[^>]*)?>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(sheet).joinToString("\n") { row ->
-                    Regex("<c([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1]).joinToString(", ") { cell ->
-                        val body = cell.groupValues[2]
-                        val value = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1).orEmpty()
-                        if (cell.groupValues[1].contains("t=\"s\"")) shared.getOrNull(value.toIntOrNull() ?: -1).orEmpty()
-                        else Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1)?.let(::unescape) ?: value
-                    }
+                val sheets = entries.keys.filter {
+                    it.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml"))
+                }.sortedBy { it.substringAfter("sheet").substringBefore(".").toIntOrNull() ?: Int.MAX_VALUE }
+                require(sheets.isNotEmpty()) { "No readable worksheet was found in this XLSX." }
+                sheets.joinToString("\\n") { sheetPath ->
+                    val sheet = entries[sheetPath]?.toString(Charsets.UTF_8).orEmpty()
+                    val rows = Regex("<row(?:\\s[^>]*)?>(.*?)</row>", RegexOption.DOT_MATCHES_ALL)
+                        .findAll(sheet).map { row ->
+                            Regex("<c([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL)
+                                .findAll(row.groupValues[1]).joinToString(", ") { cell ->
+                                    val attrs = cell.groupValues[1]
+                                    val body = cell.groupValues[2]
+                                    val value = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL)
+                                        .find(body)?.groupValues?.get(1).orEmpty()
+                                    when {
+                                        attrs.contains("t=\"s\"") ->
+                                            shared.getOrNull(value.toIntOrNull() ?: -1).orEmpty()
+                                        attrs.contains("t=\"inlineStr\"") ->
+                                            Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
+                                                .find(body)?.groupValues?.get(1)?.let(::unescape).orEmpty()
+                                        else -> Regex("<t(?:\\s[^>]*)?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
+                                            .find(body)?.groupValues?.get(1)?.let(::unescape) ?: unescape(value)
+                                    }
+                                }
+                        }.toList()
+                    rows.joinToString("\\n")
                 }
             }
             else -> ""
