@@ -1176,4 +1176,88 @@ class RealRoomMigrationTest {
         db74.close()
         helper74.close()
     }
+
+    @Test
+    fun testRealMigration75To76CreatesLaboratoryTablesAndIndexes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_75_76.db"
+        context.deleteDatabase(dbName)
+
+        val callback75 = object : SupportSQLiteOpenHelper.Callback(75) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `dummy_v75` (`id` INTEGER PRIMARY KEY, `data` TEXT)")
+                db.execSQL("INSERT INTO `dummy_v75` VALUES (1, 'V75_DATA')")
+            }
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val helper75 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback75)
+                .build()
+        )
+        val db75 = helper75.writableDatabase
+        db75.close()
+        helper75.close()
+
+        val callback76 = object : SupportSQLiteOpenHelper.Callback(76) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 75 && newVersion == 76) {
+                    PharmacyDatabase.MIGRATION_75_76.migrate(db)
+                }
+            }
+        }
+        val helper76 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback76)
+                .build()
+        )
+        val db76 = helper76.writableDatabase
+
+        // Verify pre-existing data is preserved
+        val dummyCursor = db76.query("SELECT data FROM dummy_v75 WHERE id = 1")
+        assertTrue("Legacy v75 row must be preserved", dummyCursor.moveToFirst())
+        assertEquals("V75_DATA", dummyCursor.getString(0))
+        dummyCursor.close()
+
+        // Verify laboratory_reports table exists
+        val reportsCursor = db76.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'laboratory_reports'")
+        assertTrue(reportsCursor.moveToFirst())
+        assertEquals(1, reportsCursor.getInt(0))
+        reportsCursor.close()
+
+        // Verify laboratory_results table exists
+        val resultsCursor = db76.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'laboratory_results'")
+        assertTrue(resultsCursor.moveToFirst())
+        assertEquals(1, resultsCursor.getInt(0))
+        resultsCursor.close()
+
+        // Verify laboratory_audit_events table exists
+        val auditCursor = db76.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'laboratory_audit_events'")
+        assertTrue(auditCursor.moveToFirst())
+        assertEquals(1, auditCursor.getInt(0))
+        auditCursor.close()
+
+        // Verify unique indexes
+        val indexesCursor = db76.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'index_laboratory_%'")
+        val foundIndexes = mutableSetOf<String>()
+        while (indexesCursor.moveToNext()) {
+            foundIndexes.add(indexesCursor.getString(0))
+        }
+        indexesCursor.close()
+
+        assertTrue("Must contain globalId index on reports", foundIndexes.contains("index_laboratory_reports_globalId"))
+        assertTrue("Must contain clientTransactionId index on reports", foundIndexes.contains("index_laboratory_reports_clientTransactionId"))
+        assertTrue("Must contain branchId_customerId_reportedAt index on reports", foundIndexes.contains("index_laboratory_reports_branchId_customerId_reportedAt"))
+        assertTrue("Must contain branchId_accessionNumber index on reports", foundIndexes.contains("index_laboratory_reports_branchId_accessionNumber"))
+        assertTrue("Must contain globalId index on results", foundIndexes.contains("index_laboratory_results_globalId"))
+        assertTrue("Must contain reportGlobalId index on results", foundIndexes.contains("index_laboratory_results_reportGlobalId"))
+        assertTrue("Must contain reportGlobalId_occurredAt index on audit events", foundIndexes.contains("index_laboratory_audit_events_reportGlobalId_occurredAt"))
+
+        db76.close()
+        helper76.close()
+    }
 }
