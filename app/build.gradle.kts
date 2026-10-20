@@ -243,6 +243,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   implementation("com.google.mlkit:text-recognition:16.0.1")
+  implementation("com.tom-roush:pdfbox-android:2.0.27.0")
   implementation(libs.converter.moshi)
   implementation(libs.retrofit)
   implementation(libs.retrofit.converter.serialization)
