@@ -69,6 +69,21 @@ service firebase.storage {
         );
     }
 
+    // Original laboratory reports are private clinical documents. Keep them
+    // branch-scoped and reject oversized uploads; never expose them publicly.
+    match /laboratory-reports/{branchId}/{reportId}/{fileName} {
+      allow read: if isAuthorizedForBranch(branchId);
+      allow write: if isAuthorizedForBranch(branchId) &&
+        (
+          request.resource == null ||
+          (
+            request.resource.size <= 25 * 1024 * 1024 &&
+            request.resource.contentType != null &&
+            request.resource.contentType.matches('(application/.*|image/.*|text/.*)')
+          )
+        );
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }
