@@ -79,10 +79,7 @@ class FirestoreRemoteDataSourceImpl(
                     .document(candidateBranchId)
                     .get()
                     .await()
-                if (access.exists() &&
-                    access.getString("branchId")?.trim() == candidateBranchId &&
-                    access.getBoolean("isApproved") == true
-                ) {
+                if (access.exists() && access.getBoolean("isApproved") == true) {
                     return true
                 }
 
@@ -105,13 +102,12 @@ class FirestoreRemoteDataSourceImpl(
                 )
             }
 
-            val approvedBranchAccess = suspend {
+            suspend fun approvedBranchAccess() =
                 pharmacistRef.collection("branch_access")
                     .whereEqualTo("isApproved", true)
                     .get()
                     .await()
                     .documents
-            }
 
             val resolvedBranchId =
                 rootActiveBranchId
