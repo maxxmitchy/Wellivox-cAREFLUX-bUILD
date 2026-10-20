@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -65,7 +66,7 @@ internal object LaboratoryDocumentImporter {
                 LaboratoryDocumentExtraction(resolver.openInputStream(uri)?.use { input -> readLimited(input, MAX_SOURCE_BYTES).toString(Charsets.UTF_8) }.orEmpty(), "CSV/Text")
             ext == "pdf" || mime == "application/pdf" -> extractPdf(context, uri)
             mime.startsWith("image/") || ext in setOf("png", "jpg", "jpeg", "webp", "bmp") ->
-                ocr(context, InputImage.fromFilePath(context, uri), "Image OCR")
+                ocrImage(context, uri)
             ext in setOf("xlsx", "docx", "pptx") ->
                 LaboratoryDocumentExtraction(extractOfficeXml(resolver.openInputStream(uri)?.use { readLimited(it, MAX_SOURCE_BYTES) } ?: byteArrayOf(), ext), ext.uppercase())
             ext in setOf("xls", "doc", "ppt") ->
@@ -112,6 +113,29 @@ internal object LaboratoryDocumentImporter {
         }
     }
 
+    private fun ocrImage(context: Context, uri: Uri): LaboratoryDocumentExtraction {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw IllegalArgumentException("The selected image could not be opened.")
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected image is invalid." }
+        val maxPixels = 12_000_000L
+        var sample = 1
+        while ((bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > maxPixels) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IllegalArgumentException("The selected image could not be decoded.")
+        try {
+            require(bitmap.width.toLong() * bitmap.height.toLong() <= maxPixels) {
+                "The selected image dimensions are too large to process safely."
+            }
+            return ocr(context, InputImage.fromBitmap(bitmap, 0), "Image OCR")
+        } finally {
+            bitmap.recycle()
+        }
+    }
     private fun ocr(context: Context, image: InputImage, format: String): LaboratoryDocumentExtraction {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
