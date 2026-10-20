@@ -136,11 +136,7 @@ private fun LabReportEditor(
         }
     }
     var sourceText by remember { mutableStateOf("") }
-    var analyte by remember { mutableStateOf("") }
-    var value by remember { mutableStateOf("") }
-    var unit by remember { mutableStateOf("") }
-    var range by remember { mutableStateOf("") }
-    var flag by remember { mutableStateOf("") }
+    var analytes by remember { mutableStateOf(listOf(LabAnalyteDraft())) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -160,19 +156,25 @@ private fun LabReportEditor(
                 }
                 OutlinedTextField(sourceText, { sourceText = it }, label = { Text("Source report text") }, minLines = 2)
                 Divider()
-                Text("First analyte")
-                OutlinedTextField(analyte, { analyte = it }, label = { Text("Test / analyte") }, singleLine = true)
-                OutlinedTextField(value, { value = it }, label = { Text("Result exactly as printed") }, singleLine = true)
-                OutlinedTextField(unit, { unit = it }, label = { Text("Unit") }, singleLine = true)
-                OutlinedTextField(range, { range = it }, label = { Text("Reference interval") }, singleLine = true)
-                OutlinedTextField(flag, { flag = it }, label = { Text("Original lab flag (optional)") }, singleLine = true)
+                Text("Analytes / results")
+                analytes.forEachIndexed { index, row ->
+                    Text("Result ${index + 1}", style = MaterialTheme.typography.labelMedium)
+                    OutlinedTextField(row.name, { value -> analytes = analytes.toMutableList().also { it[index] = row.copy(name = value) } }, label = { Text("Test / analyte") }, singleLine = true)
+                    OutlinedTextField(row.value, { value -> analytes = analytes.toMutableList().also { it[index] = row.copy(value = value) } }, label = { Text("Result exactly as printed") }, singleLine = true)
+                    OutlinedTextField(row.unit, { value -> analytes = analytes.toMutableList().also { it[index] = row.copy(unit = value) } }, label = { Text("Unit") }, singleLine = true)
+                    OutlinedTextField(row.range, { value -> analytes = analytes.toMutableList().also { it[index] = row.copy(range = value) } }, label = { Text("Reference interval") }, singleLine = true)
+                    OutlinedTextField(row.flag, { value -> analytes = analytes.toMutableList().also { it[index] = row.copy(flag = value) } }, label = { Text("Original lab flag (optional)") }, singleLine = true)
+                    if (analytes.size > 1) TextButton(onClick = { analytes = analytes.filterIndexed { rowIndex, _ -> rowIndex != index } }) { Text("Remove result") }
+                    Divider()
+                }
+                OutlinedButton(onClick = { analytes = analytes + LabAnalyteDraft() }) { Text("Add another analyte") }
                 Text("Saved reports remain drafts until independently verified against the original source.", style = MaterialTheme.typography.bodySmall)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             Button(enabled = !saving, onClick = {
-                if (branchId.isBlank() || actorUid.isBlank() || type.isBlank() || analyte.isBlank() || value.isBlank() || patient.globalId.isBlank()) {
+                if (branchId.isBlank() || actorUid.isBlank() || type.isBlank() || analytes.isEmpty() || analytes.any { it.name.isBlank() || it.value.isBlank() } || patient.globalId.isBlank()) {
                     error = "Active branch, signed-in actor, report type, analyte and result are required."
                 } else {
                     saving = true
@@ -188,19 +190,23 @@ private fun LabReportEditor(
                                 sourceDocumentSha256 = sha256ForUri(context, sourceUri),
                                 sourceText = sourceText.trim()
                             )
-                            val result = LaboratoryResult(
-                                reportGlobalId = report.globalId, customerId = patient.id,
-                                customerGlobalId = patient.globalId, branchId = branchId, analyte = analyte.trim(), originalValue = value.trim(),
-                                numericValue = value.trim().toDoubleOrNull(), unit = unit.trim(),
-                                referenceRange = range.trim(), originalFlag = flag.trim(), specimen = specimen.trim()
-                            )
+                            val results = analytes.map { row ->
+                                LaboratoryResult(
+                                    reportGlobalId = report.globalId, customerId = patient.id,
+                                    customerGlobalId = patient.globalId, branchId = branchId,
+                                    analyte = row.name.trim(), originalValue = row.value.trim(),
+                                    numericValue = row.value.trim().toDoubleOrNull(), unit = row.unit.trim(),
+                                    referenceRange = row.range.trim(), originalFlag = row.flag.trim(),
+                                    specimen = specimen.trim()
+                                )
+                            }
                             val audit = LaboratoryAuditEvent(
                                 reportGlobalId = report.globalId, customerId = patient.id,
                                 branchId = branchId, actorUid = actorUid, action = "DRAFT_CREATED"
                             )
                             repository.createLaboratoryDraft(
-                                report, listOf(result), audit,
-                                reportOutbox(report, actorUid), listOf(resultOutbox(result, actorUid)),
+                                report, results, audit,
+                                reportOutbox(report, actorUid), results.map { resultOutbox(it, actorUid) },
                                 auditOutbox(report, actorUid, "DRAFT_CREATED")
                             )
                         }.onSuccess { onDismiss() }.onFailure {
@@ -214,6 +220,8 @@ private fun LabReportEditor(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+private data class LabAnalyteDraft(val name: String = "", val value: String = "", val unit: String = "", val range: String = "", val flag: String = "")
 
 private fun reportOutbox(report: LaboratoryReport, actor: String) = SyncOutboxRecord(
     branchId = report.branchId, entityType = "LABORATORY_REPORT", entityId = report.globalId,
