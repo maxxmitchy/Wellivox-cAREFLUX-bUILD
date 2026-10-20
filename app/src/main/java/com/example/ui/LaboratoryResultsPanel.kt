@@ -232,8 +232,8 @@ private fun LabReportEditor(
         },
         confirmButton = {
             Button(enabled = !saving, onClick = {
-                if (branchId.isBlank() || actorUid.isBlank() || type.isBlank() || analytes.isEmpty() || analytes.any { it.name.isBlank() || it.value.isBlank() } || patient.globalId.isBlank()) {
-                    error = "Active branch, signed-in actor, report type, analyte and result are required."
+                if (!branchId.matches(Regex("[A-Za-z0-9_-]{1,128}")) || actorUid.isBlank() || type.isBlank() || analytes.isEmpty() || analytes.any { it.name.isBlank() || it.value.isBlank() } || patient.globalId.isBlank()) {
+                    error = "A valid active branch, signed-in actor, report type, analyte and result are required."
                 } else {
                     saving = true
                     scope.launch {
@@ -241,7 +241,7 @@ private fun LabReportEditor(
                         runCatching {
                             val now = System.currentTimeMillis()
                             val reportId = java.util.UUID.randomUUID().toString()
-                            val sourceHash = sha256ForUri(context, sourceUri)
+                            val sourceHash = withContext(Dispatchers.IO) { sha256ForUri(context, sourceUri) }
                             require(sourceUri.isBlank() || sourceHash.isNotBlank()) { "Could not calculate the source document integrity hash. Re-select the original file and retry." }
                             val storedSourceUri = if (sourceUri.isBlank()) {
                                 ""
@@ -293,6 +293,12 @@ private fun LabReportEditor(
                                 reportOutbox(report, actorUid), results.map { resultOutbox(it, actorUid) },
                                 auditOutbox(report, actorUid, "DRAFT_CREATED")
                             )
+                            // Duplicate accession/transaction IDs may be treated as idempotent
+                            // success by the DAO without inserting this newly generated report.
+                            // Confirm our UUID exists before treating the upload as committed.
+                            require(repository.getLaboratoryReport(branchId, reportId) != null) {
+                                "A report with this accession number or transaction ID already exists. Review the existing report before importing again."
+                            }
                         }.onSuccess {
                             onDismiss()
                         }.onFailure {
