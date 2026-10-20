@@ -668,6 +668,14 @@ class CloudSyncWorker(
                                 }
                             },
                             onFailure = { err ->
+                                if (inProgressRecord.entityType == "CUSTOMER") {
+                                    android.util.Log.e(
+                                        "CloudSyncWorker",
+                                        "Customer Firestore upsert failed for branch ${inProgressRecord.branchId}, " +
+                                            "local customer ${inProgressRecord.entityId}; durable outbox will remain retryable.",
+                                        err
+                                    )
+                                }
                                 val failedAt = System.currentTimeMillis()
                                 val failed = dao.failOutboxRecord(
                                     id = inProgressRecord.id,
@@ -1336,14 +1344,38 @@ class CloudSyncWorker(
                 // 1. Bi-directional Customer Sync
                 // ==========================================
                 try {
-                    val remoteCustDocs = repository.getRemoteDocumentsWhereEquals("branch_customers", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteCustomersResult = repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
+                        "branch_customers", "branchId", branchId
+                    )
+                    val remoteCustDocs = remoteCustomersResult.getOrElse { error ->
+                        android.util.Log.e(
+                            "CloudSyncWorker",
+                            "Unable to download customers for branch $branchId; leaving local customers unchanged.",
+                            error
+                        )
+                        throw error
+                    }
+                    android.util.Log.i(
+                        "CloudSyncWorker",
+                        "Downloaded ${remoteCustDocs.size} customer document(s) for branch $branchId."
+                    )
                     for (doc in remoteCustDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
                             android.util.Log.w("CloudSyncWorker", "Skipping customer doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
                             continue
                         }
-                        val id = resolveRemoteOperationTaskId(doc) ?: continue
+                        // Customer documents use a branch-prefixed Firestore document ID,
+                        // while the payload's numeric id is the sender device's Room ID.
+                        // Keep the payload ID for compatibility, but use globalId to find the
+                        // same customer on another device instead of trusting that local ID.
+                        val firestoreDocumentId = doc["firestoreDocumentId"] as? String
+                        val globalId = (doc["globalId"] as? String)?.takeIf { it.isNotBlank() }
+                            ?: firestoreDocumentId?.takeIf { it.isNotBlank() }?.let {
+                                java.util.UUID.nameUUIDFromBytes(
+                                    "careflux:branch_customer:$it".toByteArray(Charsets.UTF_8)
+                                ).toString()
+                            }
                         val name = doc["name"] as? String ?: ""
                         val phoneNumber = doc["phoneNumber"] as? String ?: ""
                         val email = doc["email"] as? String ?: ""
@@ -1362,10 +1394,16 @@ class CloudSyncWorker(
                         val consentLastUpdated = (doc["consentLastUpdated"] as? Number)?.toLong() ?: dateAdded
                         val consentChannel = doc["consentChannel"] as? String ?: "Verbal Consent"
 
-                        val localCust = dao.getCustomerById(id)
-                        if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
+                        val stableGlobalId = globalId ?: java.util.UUID.nameUUIDFromBytes(
+                            "careflux:branch_customer:${doc["firestoreDocumentId"] ?: "$docBranchId:$name:$phoneNumber"}"
+                                .toByteArray(Charsets.UTF_8)
+                        ).toString()
+                        val localCust = dao.getCustomerByGlobalId(stableGlobalId)
+                        val localCustomerId = if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
                             val newLocalCust = com.example.data.Customer(
-                                id = id,
+                                id = localCust?.id ?: 0,
+                                globalId = stableGlobalId,
+                                clientTransactionId = doc["clientTransactionId"] as? String ?: localCust?.clientTransactionId ?: "",
                                 name = name,
                                 phoneNumber = phoneNumber,
                                 email = email,
@@ -1386,11 +1424,46 @@ class CloudSyncWorker(
                                 branchId = docBranchId,
                                 originatingUserUid = doc["originatingUserUid"] as? String ?: ""
                             )
-                            dao.insertCustomer(newLocalCust)
+                            if (localCust == null) {
+                                dao.insertCustomer(newLocalCust).toInt()
+                            } else {
+                                dao.insertCustomer(newLocalCust)
+                                localCust.id
+                            }
+                        } else {
+                            localCust.id
+                        }
+
+                        // Branch customer screens query through customer_branches.
+                        // Ingesting only the customers row makes the patient invisible
+                        // on every new device, even though the row exists in Room.
+                        val existingBranchLink = dao.getCustomerBranchDirect(localCustomerId, docBranchId)
+                        if (existingBranchLink == null) {
+                            val clientTransactionId = (doc["clientTransactionId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "remote-customer-link:$stableGlobalId:$docBranchId"
+                            val linkGlobalId = java.util.UUID.nameUUIDFromBytes(
+                                "careflux:customer-branch:$stableGlobalId:$docBranchId".toByteArray(Charsets.UTF_8)
+                            ).toString()
+                            dao.insertCustomerBranch(
+                                com.example.data.CustomerBranch(
+                                    globalId = linkGlobalId,
+                                    clientTransactionId = clientTransactionId,
+                                    customerId = localCustomerId,
+                                    branchId = docBranchId,
+                                    firstSeenAt = dateAdded,
+                                    lastInteractionAt = syncTime,
+                                    originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                                )
+                            )
                         }
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    android.util.Log.e(
+                        "CloudSyncWorker",
+                        "Customer download/ingestion failed for branch $branchId.",
+                        e
+                    )
                 }
 
                 // ==========================================

@@ -37,7 +37,7 @@ fun LaboratoryResultsPanel(
             Button(onClick = { showEditor = true }) { Text("Add report") }
         }
         if (reports.isEmpty()) Text("No laboratory reports recorded.")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(reports, key = { it.globalId }) { report ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
