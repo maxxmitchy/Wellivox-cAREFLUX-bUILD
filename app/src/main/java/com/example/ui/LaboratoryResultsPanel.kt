@@ -366,8 +366,8 @@ internal fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
                 row += cell.toString().trim()
                 cell.setLength(0)
             }
-            (ch == '\\n' || ch == '\\r') && !quoted -> {
-                if (ch == '\\r' && i + 1 < raw.length && raw[i + 1] == '\\n') i++
+            (ch == '\n' || ch == '\r') && !quoted -> {
+                if (ch == '\r' && i + 1 < raw.length && raw[i + 1] == '\n') i++
                 row += cell.toString().trim()
                 if (row.any { it.isNotBlank() }) records += row
                 row = mutableListOf()
