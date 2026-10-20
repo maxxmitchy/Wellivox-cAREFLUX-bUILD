@@ -63,8 +63,10 @@ internal object LaboratoryReportImporter {
     fun fromDelimited(raw: String): ImportedLabDocument {
         val normalized = raw.removePrefix("\uFEFF").trim()
         require(normalized.isNotBlank()) { "The pasted CSV is empty." }
-        val delimiter = if (normalized.lineSequence().firstOrNull()?.count { it == '\t' } ?: 0 >
-            (normalized.lineSequence().firstOrNull()?.count { it == ',' } ?: 0)) '\t' else ','
+        val firstLine = normalized.lineSequence().firstOrNull().orEmpty()
+        val tabCount = firstLine.count { it == '\t' }
+        val commaCount = firstLine.count { it == ',' }
+        val delimiter = if (tabCount > commaCount) '\t' else ','
         val rows = parseDelimitedRows(normalized, delimiter)
         val text = rows.joinToString("\n") { it.joinToString("\t") }
         val values = mapRowsToLabValues(rows)
