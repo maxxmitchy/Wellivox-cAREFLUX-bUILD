@@ -6104,6 +6104,15 @@ interface PharmacyDao {
     @Update
     suspend fun updateLaboratoryReport(report: LaboratoryReport): Int
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLaboratoryReportFromRemote(report: LaboratoryReport)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLaboratoryResultFromRemote(result: LaboratoryResult)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLaboratoryAuditEventFromRemote(event: LaboratoryAuditEvent)
+
     @Transaction
     suspend fun createLaboratoryDraft(
         report: LaboratoryReport,
