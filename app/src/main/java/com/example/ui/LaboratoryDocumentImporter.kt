@@ -185,7 +185,7 @@ internal object LaboratoryDocumentImporter {
                     it.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml"))
                 }.sortedBy { it.substringAfter("sheet").substringBefore(".").toIntOrNull() ?: Int.MAX_VALUE }
                 require(sheets.isNotEmpty()) { "No readable worksheet was found in this XLSX." }
-                sheets.joinToString("\\n") { sheetPath ->
+                sheets.joinToString("\n") { sheetPath ->
                     val sheet = entries[sheetPath]?.toString(Charsets.UTF_8).orEmpty()
                     val rows = Regex("<row(?:\\s[^>]*)?>(.*?)</row>", RegexOption.DOT_MATCHES_ALL)
                         .findAll(sheet).map { row ->
@@ -206,7 +206,7 @@ internal object LaboratoryDocumentImporter {
                                     }
                                 }
                         }.toList()
-                    rows.joinToString("\\n")
+                    rows.joinToString("\n")
                 }
             }
             else -> ""
