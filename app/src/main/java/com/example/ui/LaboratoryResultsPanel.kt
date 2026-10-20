@@ -253,11 +253,13 @@ private fun LabReportEditor(
                                 val metadata = com.google.firebase.storage.StorageMetadata.Builder()
                                     .setContentType(context.contentResolver.getType(source) ?: "application/octet-stream")
                                     .build()
-                                FirebaseStorage.getInstance().reference.child(storagePath)
-                                    .putStream(context.contentResolver.openInputStream(source) ?: error("Could not reopen original source"))
-                                    .addOnProgressListener { snapshot ->
-                                        // Upload progress is deliberately not used as a save-success signal.
-                                    }.await()
+                                val input = context.contentResolver.openInputStream(source)
+                                    ?: error("Could not reopen original source")
+                                input.use { stream ->
+                                    FirebaseStorage.getInstance().reference.child(storagePath)
+                                        .putStream(stream, metadata)
+                                        .await()
+                                }
                                 storagePath
                             }
                             val report = LaboratoryReport(
