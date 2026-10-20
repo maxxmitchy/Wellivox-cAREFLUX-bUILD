@@ -1,6 +1,10 @@
 package com.example.ui
 
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -131,6 +135,9 @@ private fun LabReportEditor(
     var specimen by remember { mutableStateOf("") }
     var sourceUri by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+    var csvInput by remember { mutableStateOf("") }
     val documentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -141,13 +148,43 @@ private fun LabReportEditor(
                 )
             }
             sourceUri = uri.toString()
+            val displayName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            }.getOrNull().orEmpty().ifBlank { uri.lastPathSegment.orEmpty() }
+            importing = true
+            error = null
+            scope.launch {
+                runCatching {
+                    LaboratoryReportImporter.import(context.contentResolver, uri, displayName)
+                }.onSuccess { imported ->
+                    sourceText = imported.text
+                    if (imported.values.isNotEmpty()) {
+                        analytes = imported.values.map { LabAnalyteDraft(it.name, it.value, it.unit, it.range, it.flag) }
+                    } else {
+                        error = "The file was read, but no analyte table was recognized. Review the extracted text and enter or paste the results manually."
+                    }
+                    imported.text.lineSequence().forEach { line ->
+                        val match = Regex("^\\s*(laboratory|lab name|report type|test type|accession(?: number)?|specimen)\\s*[:\\t]\\s*(.+)$", RegexOption.IGNORE_CASE).find(line)
+                        if (match != null) {
+                            val value = match.groupValues[2].trim()
+                            when (match.groupValues[1].lowercase()) {
+                                "laboratory", "lab name" -> if (lab.isBlank()) lab = value
+                                "report type", "test type" -> if (type.isBlank()) type = value
+                                "accession", "accession number" -> if (accession.isBlank()) accession = value
+                                "specimen" -> if (specimen.isBlank()) specimen = value
+                            }
+                        }
+                    }
+                }.onFailure { error = it.message ?: "Could not extract this file." }
+                importing = false
+            }
         }
     }
     var sourceText by remember { mutableStateOf("") }
     var analytes by remember { mutableStateOf(listOf(LabAnalyteDraft())) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add laboratory report") },
@@ -163,11 +200,46 @@ private fun LabReportEditor(
                 OutlinedTextField(type, { type = it }, label = { Text("Report type (FBC, EUCR, MCS…)") }, singleLine = true)
                 OutlinedTextField(accession, { accession = it }, label = { Text("Accession number") }, singleLine = true)
                 OutlinedTextField(specimen, { specimen = it }, label = { Text("Specimen") }, singleLine = true)
-                OutlinedTextField(sourceUri, { sourceUri = it }, label = { Text("Original PDF/image URI") }, singleLine = true)
-                OutlinedButton(onClick = { documentPicker.launch(arrayOf("application/pdf", "image/*")) }) {
-                    Text("Choose original PDF / image")
+                OutlinedTextField(sourceUri, { sourceUri = it }, label = { Text("Original report file reference") }, singleLine = true)
+                OutlinedButton(enabled = !importing, onClick = {
+                    documentPicker.launch(arrayOf("*/*"))
+                }) {
+                    Text(if (importing) "Extracting report…" else "Choose report file (PDF, image, Office, CSV)")
                 }
-                OutlinedTextField(sourceText, { sourceText = it }, label = { Text("Source report text") }, minLines = 2)
+                Text("Files are processed on this device. Extracted values must be checked against the original report.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = {
+                    val prompt = """Convert the laboratory report I provide into CSV only, with exactly these columns:
+Test,Result,Unit,Reference Interval,Flag
+Rules:
+- Copy each test name and result exactly as printed. Do not diagnose, interpret, normalize, calculate, or invent values.
+- Preserve units, reference intervals and abnormal flags exactly when present.
+- Leave unavailable fields empty. Do not include patient names, dates of birth, phone numbers or other personal identifiers.
+- Quote CSV fields containing commas, quotation marks or line breaks; escape an internal quotation mark by doubling it.
+- Return only the CSV header and rows, with no Markdown fences or explanation.
+If a value is unreadable or ambiguous, leave it blank rather than guessing."""
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Laboratory report to CSV prompt", prompt))
+                    error = "Prompt copied. Paste it into your AI assistant with the report, then paste the resulting CSV below."
+                }) { Text("Copy AI-to-CSV prompt") }
+                OutlinedTextField(
+                    csvInput, { csvInput = it },
+                    label = { Text("Paste CSV / tab-separated results") },
+                    placeholder = { Text("Test,Result,Unit,Reference Interval,Flag") },
+                    minLines = 3
+                )
+                OutlinedButton(onClick = {
+                    runCatching { LaboratoryReportImporter.fromDelimited(csvInput) }
+                        .onSuccess { imported ->
+                            sourceText = imported.text
+                            if (imported.values.isEmpty()) {
+                                error = "CSV text was read, but no recognizable Test and Result columns were found. Use the required header or enter results manually."
+                            } else {
+                                analytes = imported.values.map { LabAnalyteDraft(it.name, it.value, it.unit, it.range, it.flag) }
+                                error = "Loaded ${imported.values.size} result(s) into this draft for review. Nothing has been saved yet."
+                            }
+                        }.onFailure { error = it.message ?: "Could not parse the pasted CSV." }
+                }) { Text("Parse CSV into draft") }
+                OutlinedTextField(sourceText, { sourceText = it }, label = { Text("Extracted source report text (editable)") }, minLines = 2)
                 Divider()
                 Text("Analytes / results")
                 analytes.forEachIndexed { index, row ->
