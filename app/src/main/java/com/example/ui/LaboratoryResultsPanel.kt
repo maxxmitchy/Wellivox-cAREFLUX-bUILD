@@ -224,9 +224,9 @@ private fun reportOutbox(report: LaboratoryReport, actor: String) = SyncOutboxRe
         put("branchId", report.branchId); put("originatingUserUid", report.originatingUserUid)
         put("laboratoryName", report.laboratoryName); put("reportType", report.reportType)
         put("accessionNumber", report.accessionNumber); put("specimenType", report.specimenType)
-        put("reportedAt", report.reportedAt); put("sourceDocumentUri", report.sourceDocumentUri)
+        put("collectedAt", report.collectedAt); put("reportedAt", report.reportedAt); put("sourceDocumentUri", report.sourceDocumentUri)
         put("sourceDocumentSha256", report.sourceDocumentSha256); put("sourceText", report.sourceText)
-        put("status", report.status); put("version", report.version)
+        put("status", report.status); put("verifiedByUid", report.verifiedByUid); put("verifiedAt", report.verifiedAt); put("amendmentOfGlobalId", report.amendmentOfGlobalId); put("createdAt", report.createdAt); put("updatedAt", report.updatedAt); put("version", report.version)
     }.toString()
 )
 
@@ -239,7 +239,7 @@ private fun resultOutbox(result: LaboratoryResult, actor: String) = SyncOutboxRe
         put("analyte", result.analyte); put("originalValue", result.originalValue)
         put("numericValue", result.numericValue); put("unit", result.unit)
         put("referenceRange", result.referenceRange); put("originalFlag", result.originalFlag)
-        put("specimen", result.specimen); put("method", result.method); put("notes", result.notes)
+        put("specimen", result.specimen); put("method", result.method); put("notes", result.notes); put("createdAt", result.createdAt)
     }.toString()
 )
 private fun auditOutbox(report: LaboratoryReport, actor: String, action: String) = SyncOutboxRecord(
