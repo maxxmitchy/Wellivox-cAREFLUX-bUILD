@@ -189,7 +189,7 @@ private fun LabReportEditor(
                                 }
                             }.onSuccess { extracted ->
                                 sourceText = extracted.text
-                                if (extracted.format == "CSV/Text") {
+                                if (extracted.format == "CSV/Text" || extracted.format == "XLSX") {
                                     val rows = parseLaboratoryCsv(extracted.text)
                                     if (rows.isNotEmpty()) analytes = rows
                                 }
