@@ -44,6 +44,7 @@ class LaboratoryResultsDaoTest {
             branchId = "branch-a",
             originatingUserUid = "author-a",
             reportType = "EUCR",
+            accessionNumber = "LAB-ABC-001",
             sourceText = "Sodium 138 mmol/L"
         )
         val result = LaboratoryResult(
