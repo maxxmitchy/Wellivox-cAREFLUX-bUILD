@@ -6110,7 +6110,8 @@ interface PharmacyDao {
         results: List<LaboratoryResult>,
         auditEvent: LaboratoryAuditEvent,
         reportOutbox: com.example.data.sync.SyncOutboxRecord,
-        resultOutboxes: List<com.example.data.sync.SyncOutboxRecord>
+        resultOutboxes: List<com.example.data.sync.SyncOutboxRecord>,
+        auditOutbox: com.example.data.sync.SyncOutboxRecord
     ): Long {
         require(report.customerId == auditEvent.customerId && report.branchId == auditEvent.branchId) {
             "Laboratory audit context must match the report patient and branch"
@@ -6127,6 +6128,9 @@ interface PharmacyDao {
         require(resultOutboxes.all { it.entityType == "LABORATORY_RESULT" && it.branchId == report.branchId }) {
             "Laboratory result outbox context mismatch"
         }
+        require(auditOutbox.entityType == "LABORATORY_AUDIT" && auditOutbox.branchId == report.branchId) {
+            "Laboratory audit outbox context mismatch"
+        }
         val duplicate = getLaboratoryReportByClientTransactionId(report.clientTransactionId)
         if (duplicate != null) return duplicate.id.toLong()
         val id = insertLaboratoryReport(report)
@@ -6134,6 +6138,7 @@ interface PharmacyDao {
         insertLaboratoryAuditEvent(auditEvent)
         insertOutboxRecord(reportOutbox)
         resultOutboxes.forEach { insertOutboxRecord(it) }
+        insertOutboxRecord(auditOutbox)
         return id
     }
 
