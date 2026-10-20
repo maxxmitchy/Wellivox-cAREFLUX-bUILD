@@ -1,5 +1,9 @@
 package com.example.ui
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -118,6 +122,19 @@ private fun LabReportEditor(
     var accession by remember { mutableStateOf("") }
     var specimen by remember { mutableStateOf("") }
     var sourceUri by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val documentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            sourceUri = uri.toString()
+        }
+    }
     var sourceText by remember { mutableStateOf("") }
     var analyte by remember { mutableStateOf("") }
     var value by remember { mutableStateOf("") }
@@ -137,7 +154,10 @@ private fun LabReportEditor(
                 OutlinedTextField(type, { type = it }, label = { Text("Report type (FBC, EUCR, MCS…)") }, singleLine = true)
                 OutlinedTextField(accession, { accession = it }, label = { Text("Accession number") }, singleLine = true)
                 OutlinedTextField(specimen, { specimen = it }, label = { Text("Specimen") }, singleLine = true)
-                OutlinedTextField(sourceUri, { sourceUri = it }, label = { Text("Source document URI (optional)") }, singleLine = true)
+                OutlinedTextField(sourceUri, { sourceUri = it }, label = { Text("Original PDF/image URI") }, singleLine = true)
+                OutlinedButton(onClick = { documentPicker.launch(arrayOf("application/pdf", "image/*")) }) {
+                    Text("Choose original PDF / image")
+                }
                 OutlinedTextField(sourceText, { sourceText = it }, label = { Text("Source report text") }, minLines = 2)
                 Divider()
                 Text("First analyte")
