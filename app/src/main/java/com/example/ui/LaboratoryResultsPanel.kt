@@ -1,0 +1,175 @@
+package com.example.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.example.data.*
+import com.example.data.sync.SyncOutboxRecord
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+@Composable
+fun LaboratoryResultsPanel(
+    patient: Customer,
+    branchId: String,
+    actorUid: String,
+    repository: PharmacyRepository,
+    modifier: Modifier = Modifier
+) {
+    val reports by repository.observeLaboratoryReports(branchId, patient.id).collectAsState(initial = emptyList())
+    var showEditor by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<LaboratoryReport?>(null) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("Laboratory results", style = MaterialTheme.typography.titleMedium)
+                Text("${reports.size} report(s)", style = MaterialTheme.typography.bodySmall)
+            }
+            Button(onClick = { showEditor = true }) { Text("Add report") }
+        }
+        if (reports.isEmpty()) Text("No laboratory reports recorded.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(reports, key = { it.globalId }) { report ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(report.reportType.ifBlank { "Laboratory report" }, style = MaterialTheme.typography.titleSmall)
+                        Text(report.laboratoryName.ifBlank { "Laboratory not specified" })
+                        Text("Status: ${report.status.replace('_', ' ')}")
+                        if (report.accessionNumber.isNotBlank()) Text("Accession: ${report.accessionNumber}")
+                        TextButton(onClick = { selected = report }) { Text("View report") }
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) LabReportEditor(patient, branchId, actorUid, repository) { showEditor = false }
+    selected?.let { report ->
+        val results by repository.observeLaboratoryResults(branchId, report.globalId).collectAsState(initial = emptyList())
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(report.reportType.ifBlank { "Laboratory report" }) },
+            text = { Column { Text("Status: ${report.status}"); Text("Source: ${report.sourceDocumentUri.ifBlank { "Not supplied" }}"); results.forEach { Text("${it.analyte}: ${it.originalValue} ${it.unit} — ref: ${it.referenceRange}") } } },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } }
+        )
+    }
+}
+
+@Composable
+private fun LabReportEditor(
+    patient: Customer,
+    branchId: String,
+    actorUid: String,
+    repository: PharmacyRepository,
+    onDismiss: () -> Unit
+) {
+    var lab by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("") }
+    var accession by remember { mutableStateOf("") }
+    var specimen by remember { mutableStateOf("") }
+    var sourceUri by remember { mutableStateOf("") }
+    var sourceText by remember { mutableStateOf("") }
+    var analyte by remember { mutableStateOf("") }
+    var value by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("") }
+    var range by remember { mutableStateOf("") }
+    var flag by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add laboratory report") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Patient: ${patient.name}", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(lab, { lab = it }, label = { Text("Laboratory") }, singleLine = true)
+                OutlinedTextField(type, { type = it }, label = { Text("Report type (FBC, EUCR, MCS…)") }, singleLine = true)
+                OutlinedTextField(accession, { accession = it }, label = { Text("Accession number") }, singleLine = true)
+                OutlinedTextField(specimen, { specimen = it }, label = { Text("Specimen") }, singleLine = true)
+                OutlinedTextField(sourceUri, { sourceUri = it }, label = { Text("Source document URI (optional)") }, singleLine = true)
+                OutlinedTextField(sourceText, { sourceText = it }, label = { Text("Source report text") }, minLines = 2)
+                Divider()
+                Text("First analyte")
+                OutlinedTextField(analyte, { analyte = it }, label = { Text("Test / analyte") }, singleLine = true)
+                OutlinedTextField(value, { value = it }, label = { Text("Result exactly as printed") }, singleLine = true)
+                OutlinedTextField(unit, { unit = it }, label = { Text("Unit") }, singleLine = true)
+                OutlinedTextField(range, { range = it }, label = { Text("Reference interval") }, singleLine = true)
+                OutlinedTextField(flag, { flag = it }, label = { Text("Original lab flag (optional)") }, singleLine = true)
+                Text("Saved reports remain drafts until independently verified against the original source.", style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = !saving, onClick = {
+                if (branchId.isBlank() || actorUid.isBlank() || type.isBlank() || analyte.isBlank() || value.isBlank()) {
+                    error = "Active branch, signed-in actor, report type, analyte and result are required."
+                } else {
+                    saving = true
+                    scope.launch {
+                        runCatching {
+                            val now = System.currentTimeMillis()
+                            val report = LaboratoryReport(
+                                customerId = patient.id, customerGlobalId = patient.globalId,
+                                branchId = branchId, originatingUserUid = actorUid,
+                                laboratoryName = lab.trim(), reportType = type.trim(),
+                                accessionNumber = accession.trim(), specimenType = specimen.trim(),
+                                reportedAt = now, sourceDocumentUri = sourceUri.trim(),
+                                sourceText = sourceText.trim()
+                            )
+                            val result = LaboratoryResult(
+                                reportGlobalId = report.globalId, customerId = patient.id,
+                                branchId = branchId, analyte = analyte.trim(), originalValue = value.trim(),
+                                numericValue = value.trim().toDoubleOrNull(), unit = unit.trim(),
+                                referenceRange = range.trim(), originalFlag = flag.trim(), specimen = specimen.trim()
+                            )
+                            val audit = LaboratoryAuditEvent(
+                                reportGlobalId = report.globalId, customerId = patient.id,
+                                branchId = branchId, actorUid = actorUid, action = "DRAFT_CREATED"
+                            )
+                            repository.createLaboratoryDraft(
+                                report, listOf(result), audit,
+                                reportOutbox(report, actorUid), listOf(resultOutbox(result, actorUid))
+                            )
+                        }.onSuccess { onDismiss() }.onFailure {
+                            error = it.message ?: "Could not save draft."
+                            saving = false
+                        }
+                    }
+                }
+            }) { Text(if (saving) "Saving…" else "Save draft") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun reportOutbox(report: LaboratoryReport, actor: String) = SyncOutboxRecord(
+    branchId = report.branchId, entityType = "LABORATORY_REPORT", entityId = report.globalId,
+    operationType = "UPSERT", clientTransactionId = report.clientTransactionId, originatingUserUid = actor,
+    payloadJson = JSONObject().apply {
+        put("globalId", report.globalId); put("clientTransactionId", report.clientTransactionId)
+        put("customerId", report.customerId); put("customerGlobalId", report.customerGlobalId)
+        put("branchId", report.branchId); put("originatingUserUid", report.originatingUserUid)
+        put("laboratoryName", report.laboratoryName); put("reportType", report.reportType)
+        put("accessionNumber", report.accessionNumber); put("specimenType", report.specimenType)
+        put("reportedAt", report.reportedAt); put("sourceDocumentUri", report.sourceDocumentUri)
+        put("sourceDocumentSha256", report.sourceDocumentSha256); put("sourceText", report.sourceText)
+        put("status", report.status); put("version", report.version)
+    }.toString()
+)
+
+private fun resultOutbox(result: LaboratoryResult, actor: String) = SyncOutboxRecord(
+    branchId = result.branchId, entityType = "LABORATORY_RESULT", entityId = result.globalId,
+    operationType = "UPSERT", originatingUserUid = actor,
+    payloadJson = JSONObject().apply {
+        put("globalId", result.globalId); put("reportGlobalId", result.reportGlobalId)
+        put("customerId", result.customerId); put("branchId", result.branchId)
+        put("analyte", result.analyte); put("originalValue", result.originalValue)
+        put("numericValue", result.numericValue); put("unit", result.unit)
+        put("referenceRange", result.referenceRange); put("originalFlag", result.originalFlag)
+        put("specimen", result.specimen); put("method", result.method); put("notes", result.notes)
+    }.toString()
+)
