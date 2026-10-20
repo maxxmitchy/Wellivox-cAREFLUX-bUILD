@@ -176,6 +176,7 @@ private fun LabReportEditor(
                     "application/vnd.ms-powerpoint"
                 )) }) { Text("Choose original report") }
                 Text("Original retained as the reference. Check all imported values before saving.", style = MaterialTheme.typography.bodySmall)
+                Text("Only paste report text into an AI service approved for patient data. Remove patient identifiers first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 OutlinedButton(
                     enabled = sourceUri.isNotBlank() && !extracting,
                     onClick = {
@@ -204,7 +205,7 @@ private fun LabReportEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showCsvImport = true }) { Text("Paste / import CSV") }
                     OutlinedButton(onClick = {
-                        val prompt = buildLaboratoryExtractionPrompt(patient.name, type, sourceText)
+                        val prompt = buildLaboratoryExtractionPrompt(type, sourceText)
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Careflux lab extraction prompt", prompt))
                         Toast.makeText(context, "AI extraction prompt copied", Toast.LENGTH_SHORT).show()
@@ -328,9 +329,9 @@ internal fun parseLaboratoryCsv(raw: String): List<LabAnalyteDraft> {
         }
 }
 
-private fun buildLaboratoryExtractionPrompt(patientName: String, reportType: String, sourceText: String) = """
+private fun buildLaboratoryExtractionPrompt(reportType: String, sourceText: String) = """
 You are assisting with transcription of a laboratory report for CAREflux.
-Patient context: $patientName
+Do not include or infer patient identifiers.
 Report type: $reportType
 Extract only values explicitly present in the source. Do not diagnose, infer missing values, convert units, or invent reference ranges. Preserve result text, units, reference intervals and flags exactly. Leave missing fields blank.
 Return CSV columns: Test,Result,Unit,Reference range,Flag
