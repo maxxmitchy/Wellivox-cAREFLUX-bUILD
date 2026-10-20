@@ -251,6 +251,9 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+  // Legacy binary Office text extraction (.xls/.doc/.ppt); bounded input and output in importer.
+  implementation("org.apache.poi:poi:5.4.1")
+  implementation("org.apache.poi:poi-scratchpad:5.4.1")
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   testImplementation(libs.androidx.compose.ui.test.junit4)
