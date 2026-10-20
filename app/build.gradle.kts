@@ -226,6 +226,7 @@ dependencies {
   implementation(libs.firebase.messaging)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.storage)
+  implementation("com.google.mlkit:text-recognition:16.0.1")
   implementation(libs.play.services.auth)
   implementation(libs.work.runtime.ktx)
   implementation(libs.androidx.activity.compose)
