@@ -172,11 +172,8 @@ private fun LabReportEditor(
                 OutlinedButton(onClick = { documentPicker.launch(arrayOf(
                     "application/pdf", "image/*", "text/*", "text/csv",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "application/vnd.ms-excel",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    "application/msword",
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                    "application/vnd.ms-powerpoint"
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
                 )) }) { Text("Choose original report") }
                 Text("Original retained as the reference. Check all imported values before saving.", style = MaterialTheme.typography.bodySmall)
                 Text("Only paste report text into an AI service approved for patient data. Remove patient identifiers first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
