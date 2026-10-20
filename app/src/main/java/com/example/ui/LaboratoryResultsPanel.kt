@@ -138,6 +138,10 @@ private fun LabReportEditor(
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
     var csvInput by remember { mutableStateOf("") }
+    var sourceText by remember { mutableStateOf("") }
+    var analytes by remember { mutableStateOf(listOf(LabAnalyteDraft())) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val documentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -181,10 +185,6 @@ private fun LabReportEditor(
             }
         }
     }
-    var sourceText by remember { mutableStateOf("") }
-    var analytes by remember { mutableStateOf(listOf(LabAnalyteDraft())) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add laboratory report") },
