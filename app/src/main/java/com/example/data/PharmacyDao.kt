@@ -6078,4 +6078,168 @@ interface PharmacyDao {
         if (rescueConfirmationOutbox != null) insertOutboxRecord(rescueConfirmationOutbox)
     }
 
+
+    // --- Laboratory results: branch-scoped, idempotent local records ---
+    @Query("SELECT * FROM laboratory_reports WHERE branchId = :branchId AND customerId = :customerId ORDER BY reportedAt DESC")
+    fun observeLaboratoryReports(branchId: String, customerId: Int): Flow<List<LaboratoryReport>>
+
+    @Query("SELECT * FROM laboratory_reports WHERE branchId = :branchId AND globalId = :globalId LIMIT 1")
+    suspend fun getLaboratoryReport(branchId: String, globalId: String): LaboratoryReport?
+
+    @Query("SELECT * FROM laboratory_results WHERE branchId = :branchId AND reportGlobalId = :reportGlobalId ORDER BY id")
+    fun observeLaboratoryResults(branchId: String, reportGlobalId: String): Flow<List<LaboratoryResult>>
+
+    @Query("SELECT * FROM laboratory_audit_events WHERE branchId = :branchId AND reportGlobalId = :reportGlobalId ORDER BY occurredAt")
+    fun observeLaboratoryAuditEvents(branchId: String, reportGlobalId: String): Flow<List<LaboratoryAuditEvent>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLaboratoryReport(report: LaboratoryReport): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLaboratoryResults(results: List<LaboratoryResult>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLaboratoryAuditEvent(event: LaboratoryAuditEvent): Long
+
+    @Update
+    suspend fun updateLaboratoryReport(report: LaboratoryReport): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLaboratoryReportFromRemote(report: LaboratoryReport)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLaboratoryResultFromRemote(result: LaboratoryResult)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLaboratoryAuditEventFromRemote(event: LaboratoryAuditEvent)
+
+    @Transaction
+    suspend fun createLaboratoryDraft(
+        report: LaboratoryReport,
+        results: List<LaboratoryResult>,
+        auditEvent: LaboratoryAuditEvent,
+        reportOutbox: com.example.data.sync.SyncOutboxRecord,
+        resultOutboxes: List<com.example.data.sync.SyncOutboxRecord>,
+        auditOutbox: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        require(report.customerId == auditEvent.customerId && report.branchId == auditEvent.branchId) {
+            "Laboratory audit context must match the report patient and branch"
+        }
+        require(reportOutbox.branchId == report.branchId && reportOutbox.entityId == report.globalId) {
+            "Laboratory report outbox identity/branch mismatch"
+        }
+        require(reportOutbox.entityType == "LABORATORY_REPORT") {
+            "Laboratory report outbox type mismatch"
+        }
+        require(results.all { it.reportGlobalId == report.globalId && it.customerId == report.customerId && it.branchId == report.branchId }) {
+            "Every laboratory result must belong to the same patient, report and branch"
+        }
+        require(resultOutboxes.all { it.entityType == "LABORATORY_RESULT" && it.branchId == report.branchId }) {
+            "Laboratory result outbox context mismatch"
+        }
+        require(auditOutbox.entityType == "LABORATORY_AUDIT" && auditOutbox.branchId == report.branchId) {
+            "Laboratory audit outbox context mismatch"
+        }
+        val duplicate = getLaboratoryReportByClientTransactionId(report.clientTransactionId)
+            ?: report.accessionNumber.trim().takeIf { it.isNotEmpty() }?.let {
+                getLaboratoryReportByAccessionNumber(report.branchId, report.customerId, it)
+            }
+        if (duplicate != null) return duplicate.id.toLong()
+        val id = insertLaboratoryReport(report)
+        if (results.isNotEmpty()) insertLaboratoryResults(results)
+        insertLaboratoryAuditEvent(auditEvent)
+        insertOutboxRecord(reportOutbox)
+        resultOutboxes.forEach { insertOutboxRecord(it) }
+        insertOutboxRecord(auditOutbox)
+        return id
+    }
+
+    @Query("SELECT * FROM laboratory_reports WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getLaboratoryReportByClientTransactionId(clientTransactionId: String): LaboratoryReport?
+
+    @Query("SELECT * FROM laboratory_reports WHERE branchId = :branchId AND customerId = :customerId AND accessionNumber = :accessionNumber AND accessionNumber != '' LIMIT 1")
+    suspend fun getLaboratoryReportByAccessionNumber(
+        branchId: String,
+        customerId: Int,
+        accessionNumber: String
+    ): LaboratoryReport?
+
+    @Transaction
+    suspend fun submitLaboratoryReportForVerification(
+        branchId: String,
+        reportGlobalId: String,
+        actorUid: String,
+        reason: String,
+        updatedReportOutbox: com.example.data.sync.SyncOutboxRecord,
+        auditOutbox: com.example.data.sync.SyncOutboxRecord
+    ): Boolean {
+        require(actorUid.isNotBlank()) { "Submitting actor is required" }
+        val current = getLaboratoryReport(branchId, reportGlobalId) ?: return false
+        if (current.status != LaboratoryReport.STATUS_DRAFT) return false
+        require(updatedReportOutbox.branchId == branchId && updatedReportOutbox.entityId == reportGlobalId)
+        val updated = current.copy(
+            status = LaboratoryReport.STATUS_PENDING_VERIFICATION,
+            updatedAt = System.currentTimeMillis(),
+            version = current.version + 1
+        )
+        check(updateLaboratoryReport(updated) == 1) { "Laboratory report changed while submitting" }
+        insertLaboratoryAuditEvent(
+            LaboratoryAuditEvent(
+                reportGlobalId = reportGlobalId,
+                customerId = current.customerId,
+                branchId = branchId,
+                actorUid = actorUid,
+                action = "SUBMITTED_FOR_VERIFICATION",
+                reason = reason
+            )
+        )
+        insertOutboxRecord(updatedReportOutbox)
+        insertOutboxRecord(auditOutbox)
+        return true
+    }
+
+    @Transaction
+    suspend fun verifyLaboratoryReport(
+        branchId: String,
+        reportGlobalId: String,
+        verifierUid: String,
+        reason: String,
+        updatedReportOutbox: com.example.data.sync.SyncOutboxRecord,
+        auditOutbox: com.example.data.sync.SyncOutboxRecord
+    ): Boolean {
+        require(verifierUid.isNotBlank()) { "Verifier identity is required" }
+        val current = getLaboratoryReport(branchId, reportGlobalId) ?: return false
+        check(current.status == LaboratoryReport.STATUS_PENDING_VERIFICATION) {
+            "Only reports pending verification can be verified"
+        }
+        check(current.originatingUserUid != verifierUid) {
+            "The report author cannot verify their own transcription"
+        }
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            status = LaboratoryReport.STATUS_VERIFIED,
+            verifiedByUid = verifierUid,
+            verifiedAt = now,
+            updatedAt = now,
+            version = current.version + 1
+        )
+        require(updatedReportOutbox.branchId == branchId && updatedReportOutbox.entityId == reportGlobalId)
+        check(updateLaboratoryReport(updated) == 1) { "Laboratory report changed while verifying" }
+        insertLaboratoryAuditEvent(
+            LaboratoryAuditEvent(
+                reportGlobalId = reportGlobalId,
+                customerId = current.customerId,
+                branchId = branchId,
+                actorUid = verifierUid,
+                action = "VERIFIED",
+                reason = reason,
+                occurredAt = now
+            )
+        )
+        insertOutboxRecord(updatedReportOutbox)
+        insertOutboxRecord(auditOutbox)
+        return true
+    }
+
+
 }

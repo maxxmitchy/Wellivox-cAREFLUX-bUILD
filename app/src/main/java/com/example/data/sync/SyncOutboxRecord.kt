@@ -18,7 +18,7 @@ data class SyncOutboxRecord(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val outboxId: String = UUID.randomUUID().toString(),
     val branchId: String,
-    val entityType: String,        // CUSTOMER, INVENTORY, CUSTOMER_MEDICATION, INTERVENTION, TASK, RECEIPT, SALE, SMS_LOG
+    val entityType: String,        // CUSTOMER, INVENTORY, CUSTOMER_MEDICATION, INTERVENTION, LABORATORY_REPORT, LABORATORY_RESULT, LABORATORY_AUDIT, TASK, RECEIPT, SALE, SMS_LOG
     val entityId: String,          // Primary key or remote ID string
     val operationType: String,     // UPSERT, DELETE, SALE_SYNC
     val payloadJson: String,       // JSON representation of entity/data
