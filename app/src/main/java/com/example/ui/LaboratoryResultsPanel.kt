@@ -23,6 +23,7 @@ fun LaboratoryResultsPanel(
     val reports by repository.observeLaboratoryReports(branchId, patient.id).collectAsState(initial = emptyList())
     var showEditor by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LaboratoryReport?>(null) }
+    val scope = rememberCoroutineScope()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
@@ -155,7 +156,8 @@ private fun LabReportEditor(
                             )
                             repository.createLaboratoryDraft(
                                 report, listOf(result), audit,
-                                reportOutbox(report, actorUid), listOf(resultOutbox(result, actorUid))
+                                reportOutbox(report, actorUid), listOf(resultOutbox(result, actorUid)),
+                                auditOutbox(report, actorUid, "DRAFT_CREATED")
                             )
                         }.onSuccess { onDismiss() }.onFailure {
                             error = it.message ?: "Could not save draft."
