@@ -77,11 +77,20 @@ internal object LaboratoryDocumentImporter {
 
     private fun extractOfficeXml(bytes: ByteArray, ext: String): String {
         require(bytes.isNotEmpty()) { "Selected document is empty or unavailable." }
+        require(bytes.size <= 25 * 1024 * 1024) { "Office file exceeds the 25 MB import limit." }
         val entries = linkedMapOf<String, ByteArray>()
+        var totalExpandedBytes = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory && entry.name.endsWith(".xml")) entries[entry.name] = zip.readBytes()
+                if (!entry.isDirectory && entry.name.endsWith(".xml")) {
+                    val content = zip.readBytes()
+                    totalExpandedBytes += content.size
+                    require(content.size <= 8 * 1024 * 1024 && totalExpandedBytes <= 20 * 1024 * 1024) {
+                        "Office file contains oversized XML content and cannot be imported safely."
+                    }
+                    entries[entry.name] = content
+                }
                 zip.closeEntry()
             }
         }
