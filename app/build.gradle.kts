@@ -242,6 +242,7 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
+  implementation("com.google.mlkit:text-recognition:16.0.1")
   implementation(libs.converter.moshi)
   implementation(libs.retrofit)
   implementation(libs.retrofit.converter.serialization)
