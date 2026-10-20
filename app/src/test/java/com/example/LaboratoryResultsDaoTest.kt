@@ -144,6 +144,22 @@ class LaboratoryResultsDaoTest {
         }
         assertTrue(rejected)
         assertEquals(LaboratoryReport.STATUS_PENDING_VERIFICATION, dao.getLaboratoryReport("branch-a", report.globalId)?.status)
+
+        assertTrue(
+            dao.verifyLaboratoryReport(
+                "branch-a", report.globalId, "independent-reviewer", "Compared with original report",
+                outbox("branch-a", "LABORATORY_REPORT", report.globalId),
+                outbox("branch-a", "LABORATORY_AUDIT", "verify-${report.globalId}")
+            )
+        )
+        assertEquals(LaboratoryReport.STATUS_VERIFIED, dao.getLaboratoryReport("branch-a", report.globalId)?.status)
+        assertFalse(
+            dao.submitLaboratoryReportForVerification(
+                "branch-a", report.globalId, "author", "",
+                outbox("branch-a", "LABORATORY_REPORT", report.globalId),
+                outbox("branch-a", "LABORATORY_AUDIT", "resubmit-${report.globalId}")
+            )
+        )
     }
 
     private fun outbox(
