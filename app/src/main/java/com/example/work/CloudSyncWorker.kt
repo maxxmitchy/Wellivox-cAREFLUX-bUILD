@@ -668,6 +668,14 @@ class CloudSyncWorker(
                                 }
                             },
                             onFailure = { err ->
+                                if (inProgressRecord.entityType == "CUSTOMER") {
+                                    android.util.Log.e(
+                                        "CloudSyncWorker",
+                                        "Customer Firestore upsert failed for branch ${inProgressRecord.branchId}, " +
+                                            "local customer ${inProgressRecord.entityId}; durable outbox will remain retryable.",
+                                        err
+                                    )
+                                }
                                 val failedAt = System.currentTimeMillis()
                                 val failed = dao.failOutboxRecord(
                                     id = inProgressRecord.id,
