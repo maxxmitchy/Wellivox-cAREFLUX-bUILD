@@ -146,7 +146,7 @@ private fun LabReportEditor(
                             )
                             val result = LaboratoryResult(
                                 reportGlobalId = report.globalId, customerId = patient.id,
-                                branchId = branchId, analyte = analyte.trim(), originalValue = value.trim(),
+                                customerGlobalId = patient.globalId, branchId = branchId, analyte = analyte.trim(), originalValue = value.trim(),
                                 numericValue = value.trim().toDoubleOrNull(), unit = unit.trim(),
                                 referenceRange = range.trim(), originalFlag = flag.trim(), specimen = specimen.trim()
                             )
@@ -191,7 +191,7 @@ private fun resultOutbox(result: LaboratoryResult, actor: String) = SyncOutboxRe
     operationType = "UPSERT", originatingUserUid = actor,
     payloadJson = JSONObject().apply {
         put("globalId", result.globalId); put("reportGlobalId", result.reportGlobalId)
-        put("customerId", result.customerId); put("branchId", result.branchId)
+        put("customerId", result.customerId); put("customerGlobalId", result.customerGlobalId); put("branchId", result.branchId)
         put("analyte", result.analyte); put("originalValue", result.originalValue)
         put("numericValue", result.numericValue); put("unit", result.unit)
         put("referenceRange", result.referenceRange); put("originalFlag", result.originalFlag)
