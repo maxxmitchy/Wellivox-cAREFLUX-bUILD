@@ -1295,7 +1295,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 database.execSQL("""CREATE TABLE IF NOT EXISTS `laboratory_results` (
                     `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                     `globalId` TEXT NOT NULL, `reportGlobalId` TEXT NOT NULL,
-                    `customerId` INTEGER NOT NULL, `branchId` TEXT NOT NULL,
+                    `customerId` INTEGER NOT NULL, `customerGlobalId` TEXT NOT NULL, `branchId` TEXT NOT NULL,
                     `analyte` TEXT NOT NULL, `originalValue` TEXT NOT NULL,
                     `numericValue` REAL, `unit` TEXT NOT NULL, `referenceRange` TEXT NOT NULL,
                     `originalFlag` TEXT NOT NULL, `specimen` TEXT NOT NULL,
