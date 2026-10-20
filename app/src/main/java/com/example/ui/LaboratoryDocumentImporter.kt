@@ -102,11 +102,12 @@ internal object LaboratoryDocumentImporter {
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (!entry.isDirectory && entry.name.endsWith(".xml")) {
-                    val content = zip.readBytes()
-                    totalExpandedBytes += content.size
-                    require(content.size <= 8 * 1024 * 1024 && totalExpandedBytes <= 20 * 1024 * 1024) {
-                        "Office file contains oversized XML content and cannot be imported safely."
+                    val remainingTotal = 20 * 1024 * 1024 - totalExpandedBytes
+                    require(remainingTotal > 0) {
+                        "Office file contains too much expanded XML and cannot be imported safely."
                     }
+                    val content = readLimited(zip, minOf(8 * 1024 * 1024, remainingTotal))
+                    totalExpandedBytes += content.size
                     entries[entry.name] = content
                 }
                 zip.closeEntry()
