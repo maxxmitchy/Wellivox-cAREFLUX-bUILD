@@ -421,12 +421,20 @@ private fun auditOutbox(report: LaboratoryReport, actor: String, action: String)
 private fun sha256ForUri(context: android.content.Context, rawUri: String): String {
     if (rawUri.isBlank()) return ""
     return runCatching {
+        val uri = android.net.Uri.parse(rawUri)
+        val maxBytes = 25L * 1024L * 1024L
+        val reportedSize = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null }
+        require(reportedSize == null || (reportedSize >= 0 && reportedSize <= maxBytes)) { "Original report exceeds the 25 MB limit." }
         val digest = java.security.MessageDigest.getInstance("SHA-256")
-        context.contentResolver.openInputStream(android.net.Uri.parse(rawUri))?.use { input ->
+        var total = 0L
+        context.contentResolver.openInputStream(uri)?.use { input ->
             val buffer = ByteArray(8192)
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
+                total += count
+                require(total <= maxBytes) { "Original report exceeds the 25 MB limit." }
                 digest.update(buffer, 0, count)
             }
         } ?: return ""
