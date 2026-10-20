@@ -1,11 +1,15 @@
 package com.example.ui
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -42,14 +46,15 @@ internal object LaboratoryReportImporter {
     private const val MAX_DOCUMENT_BYTES = 40 * 1024 * 1024
     private const val MAX_PDF_PAGES = 80
 
-    suspend fun import(resolver: ContentResolver, uri: Uri, displayName: String): ImportedLabDocument {
+    suspend fun import(context: Context, uri: Uri, displayName: String): ImportedLabDocument {
+        val resolver = context.contentResolver
         val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         return when (extension) {
             "csv" -> readBytes(resolver, uri).decodeToString().let(::fromDelimited)
             "xlsx" -> readBytes(resolver, uri).let { fromXlsx(it) }
             "docx" -> readBytes(resolver, uri).let { fromDocx(it) }
             "pptx" -> readBytes(resolver, uri).let { fromPptx(it) }
-            "pdf" -> importPdf(resolver, uri)
+            "pdf" -> importPdf(context, resolver, uri)
             "jpg", "jpeg", "png" -> importImage(resolver, uri)
             // Legacy binary Office formats need a binary Office parser. Do not pretend that
             // accepting a picker URI means their contents have been extracted.
@@ -263,7 +268,15 @@ internal object LaboratoryReportImporter {
         return try { fromText(recognize(bitmap)) } finally { bitmap.recycle() }
     }
 
-    private suspend fun importPdf(resolver: ContentResolver, uri: Uri): ImportedLabDocument {
+    private suspend fun importPdf(context: Context, resolver: ContentResolver, uri: Uri): ImportedLabDocument {
+        // Prefer selectable PDF text; scanned/image-only PDFs fall back to rendered-page OCR.
+        val extractedText = runCatching {
+            PDFBoxResourceLoader.init(context)
+            resolver.openInputStream(uri)?.use { input ->
+                PDDocument.load(input).use { document -> PDFTextStripper().getText(document).trim() }
+            }.orEmpty()
+        }.getOrDefault("")
+        if (extractedText.isNotBlank()) return fromText(extractedText)
         val descriptor: ParcelFileDescriptor = resolver.openFileDescriptor(uri, "r")
             ?: throw IllegalArgumentException("Could not open this PDF.")
         descriptor.use { pfd ->
