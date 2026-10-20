@@ -25,7 +25,7 @@ class LaboratoryResultsDaoTest {
     @Before
     fun setUp() {
         database = Room.inMemoryDatabaseBuilder(
-            org.robolectric.RuntimeEnvironment.getApplication<Context>(),
+            org.robolectric.RuntimeEnvironment.getApplication(),
             PharmacyDatabase::class.java
         ).allowMainThreadQueries().build()
     }
