@@ -90,10 +90,13 @@ internal object LaboratoryDocumentImporter {
                             val scale = (1800f / page.width).coerceAtMost(3f)
                             val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                             bitmap.eraseColor(Color.WHITE)
-                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            val text = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text
-                            output.append("\n--- Page ").append(index + 1).append(" ---\n").append(text).append('\n')
-                            bitmap.recycle()
+                            try {
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val text = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text
+                                output.append("\n--- Page ").append(index + 1).append(" ---\n").append(text).append('\n')
+                            } finally {
+                                bitmap.recycle()
+                            }
                         }
                     }
                     return LaboratoryDocumentExtraction(output.toString().trim(), "PDF OCR", listOf("OCR can misread values; compare all results with the original."))
