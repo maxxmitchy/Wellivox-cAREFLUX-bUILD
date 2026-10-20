@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Context
 import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.example.data.LaboratoryAuditEvent
 import com.example.data.LaboratoryReport
 import com.example.data.LaboratoryResult
@@ -12,7 +11,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,7 +25,7 @@ class LaboratoryResultsDaoTest {
     @Before
     fun setUp() {
         database = Room.inMemoryDatabaseBuilder(
-            ApplicationProvider.getApplicationContext<Context>(),
+            org.robolectric.RuntimeEnvironment.getApplication<Context>(),
             PharmacyDatabase::class.java
         ).allowMainThreadQueries().build()
     }
