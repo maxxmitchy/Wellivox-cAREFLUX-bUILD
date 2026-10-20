@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
@@ -142,6 +144,8 @@ private fun LabReportEditor(
     var sourceText by remember { mutableStateOf("") }
     var showCsvImport by remember { mutableStateOf(false) }
     var csvText by remember { mutableStateOf("") }
+    var extracting by remember { mutableStateOf(false) }
+    var extractionMessage by remember { mutableStateOf<String?>(null) }
     var analytes by remember { mutableStateOf(listOf(LabAnalyteDraft())) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -167,6 +171,27 @@ private fun LabReportEditor(
                     "application/vnd.ms-powerpoint"
                 )) }) { Text("Choose original report") }
                 Text("Original retained as the reference. Check all imported values before saving.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    enabled = sourceUri.isNotBlank() && !extracting,
+                    onClick = {
+                        extracting = true
+                        extractionMessage = null
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    LaboratoryDocumentImporter.extract(context, android.net.Uri.parse(sourceUri))
+                                }
+                            }.onSuccess { extracted ->
+                                sourceText = extracted.text
+                                extractionMessage = "${extracted.format}: extracted text loaded below. Review it and import CSV rows where needed. " + extracted.warnings.joinToString(" ")
+                            }.onFailure { e ->
+                                extractionMessage = e.message ?: "Could not extract this document."
+                            }
+                            extracting = false
+                        }
+                    }
+                ) { Text(if (extracting) "Extracting…" else "Extract text for review") }
+                extractionMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showCsvImport = true }) { Text("Paste / import CSV") }
                     OutlinedButton(onClick = {
