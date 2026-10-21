@@ -776,8 +776,6 @@ class CloudSyncWorker(
                     "Dispense item payload is missing actor/originating user identity."
                 version == null || version < 1L ->
                     "Dispense item payload has an invalid version."
-                addedByUid != originatingUserUid ->
-                    "Dispense item actor lineage mismatch: addedByUid and originatingUserUid differ."
                 else -> null
             }
             if (invalidIdentity != null) {
