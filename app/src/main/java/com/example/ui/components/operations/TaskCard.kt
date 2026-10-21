@@ -1192,22 +1192,27 @@ private fun TimelineRow(
     detail: String,
     timestamp: String
 ) {
+    // Keep the event content flexible and reserve a predictable timestamp column.
+    // This prevents narrow phones from squeezing dates into one-character lines.
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(5.dp)
-                    .background(CarefluxTheme.colors.primary, CircleShape)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .size(6.dp)
+                .background(CarefluxTheme.colors.primary, CircleShape)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = "$label: ",
+                text = label,
                 style = CarefluxTheme.typography.metadata,
                 fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurfaceVariant
@@ -1215,13 +1220,17 @@ private fun TimelineRow(
             Text(
                 text = detail,
                 style = CarefluxTheme.typography.metadata,
-                color = CarefluxTheme.colors.onSurface
+                color = CarefluxTheme.colors.onSurface,
+                modifier = Modifier.fillMaxWidth()
             )
         }
         Text(
             text = timestamp,
             style = CarefluxTheme.typography.helperText,
-            color = CarefluxTheme.colors.onSurfaceVariant
+            color = CarefluxTheme.colors.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            softWrap = true,
+            modifier = Modifier.widthIn(min = 76.dp, max = 104.dp)
         )
     }
 }
