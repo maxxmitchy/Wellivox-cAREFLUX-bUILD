@@ -1470,45 +1470,118 @@ class CloudSyncWorker(
                 // 2. Bi-directional Customer Medications Sync (Remote Ingestion)
                 // ==========================================
                 try {
-                    val remoteMedDocs = repository.getRemoteDocumentsWhereEquals("branch_customer_medications", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteCustomerDocsForMedication = repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
+                        "branch_customers", "branchId", branchId
+                    ).getOrElse { error ->
+                        android.util.Log.e(
+                            "CloudSyncWorker",
+                            "Unable to resolve legacy medication customer identities for branch $branchId.",
+                            error
+                        )
+                        throw error
+                    }
+                    val legacyCustomerGlobalIdsByRemoteId = remoteCustomerDocsForMedication.mapNotNull { customerDoc ->
+                        val remoteCustomerId = (customerDoc["id"] as? Number)?.toInt()
+                        val stableCustomerGlobalId = (customerDoc["globalId"] as? String)?.trim()
+                        if (remoteCustomerId != null && !stableCustomerGlobalId.isNullOrBlank()) {
+                            remoteCustomerId to stableCustomerGlobalId
+                        } else {
+                            null
+                        }
+                    }.toMap()
+
+                    val remoteMedDocs = repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
+                        "branch_customer_medications", "branchId", branchId
+                    ).getOrElse { error ->
+                        android.util.Log.e(
+                            "CloudSyncWorker",
+                            "Unable to download customer medications for branch $branchId.",
+                            error
+                        )
+                        throw error
+                    }
                     for (doc in remoteMedDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
-                            android.util.Log.w("CloudSyncWorker", "Skipping medication doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Skipping medication doc ingestion: branchId mismatch ($docBranchId vs $branchId)"
+                            )
                             continue
                         }
-                        val id = (doc["id"] as? Number)?.toInt() ?: continue
-                        val customerId = (doc["customerId"] as? Number)?.toInt() ?: continue
-                        val inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt() ?: 0
-                        val medicationName = doc["medicationName"] as? String ?: ""
-                        val customDosage = doc["customDosage"] as? String ?: ""
-                        val cost = (doc["cost"] as? Number)?.toDouble() ?: 0.0
-                        val cycleDays = (doc["cycleDays"] as? Number)?.toInt() ?: 30
-                        val nextRefillDate = (doc["nextRefillDate"] as? Number)?.toLong() ?: 0L
 
-                        val localMeds = dao.getAllCustomerMedications().firstOrNull() ?: emptyList()
-                        val localExists = localMeds.any { it.id == id }
-                        if (!localExists) {
-                            val newLocalMed = com.example.data.CustomerMedication(
-                                id = id,
-                                customerId = customerId,
-                                inventoryItemId = inventoryItemId,
-                                medicationName = medicationName,
-                                customDosage = customDosage,
-                                cost = cost,
-                                cycleDays = cycleDays,
-                                nextRefillDate = if (nextRefillDate > 0L) nextRefillDate else syncTime,
-                                branchId = docBranchId,
-                                originatingUserUid = doc["originatingUserUid"] as? String ?: ""
-                            )
-                            dao.insertCustomerMedication(newLocalMed)
+                        val firestoreDocumentId = (doc["firestoreDocumentId"] as? String)?.trim().orEmpty()
+                        val payloadGlobalId = (doc["globalId"] as? String)?.trim().orEmpty()
+                        val globalId = payloadGlobalId.ifBlank {
+                            // Older update payloads may have omitted globalId. Prefer the stable
+                            // suffix already used by the Firestore document; derive a repeatable
+                            // identity only for legacy documents still keyed by numeric Room IDs.
+                            val suffix = firestoreDocumentId.removePrefix("${branchId}_")
+                            if (firestoreDocumentId.isNotBlank() && suffix.isNotBlank() && suffix.toIntOrNull() == null) {
+                                suffix
+                            } else {
+                                java.util.UUID.nameUUIDFromBytes(
+                                    "careflux:branch_customer_medication:${firestoreDocumentId.ifBlank { "$branchId:${doc["id"] ?: ""}" }}".toByteArray(Charsets.UTF_8)
+                                ).toString()
+                            }
                         }
+                        val payloadCustomerGlobalId = (doc["customerGlobalId"] as? String)?.trim().orEmpty()
+                        val remoteCustomerId = (doc["customerId"] as? Number)?.toInt()
+                        val customerGlobalId = payloadCustomerGlobalId.ifBlank {
+                            remoteCustomerId?.let { legacyCustomerGlobalIdsByRemoteId[it] }.orEmpty()
+                        }
+                        if (customerGlobalId.isBlank()) {
+                            // A numeric customerId alone is device-local. Never attach a medication
+                            // to a possibly unrelated patient when the corresponding remote customer
+                            // document cannot provide a stable globalId.
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Skipping legacy medication because its customer identity cannot be resolved safely"
+                            )
+                            continue
+                        }
+                        val localCustomer = dao.getCustomerByGlobalId(customerGlobalId)
+                        if (localCustomer == null) {
+                            android.util.Log.i(
+                                "CloudSyncWorker",
+                                "Deferring medication $globalId until customer $customerGlobalId is available locally"
+                            )
+                            continue
+                        }
+
+                        val incomingMedication = com.example.data.CustomerMedication(
+                            id = 0,
+                            globalId = globalId,
+                            clientTransactionId = (doc["clientTransactionId"] as? String).orEmpty(),
+                            customerId = localCustomer.id,
+                            customerGlobalId = customerGlobalId,
+                            // Inventory item IDs are also Room-local. Preserve portable product
+                            // identity and let this device resolve its own inventory association.
+                            inventoryItemId = 0,
+                            canonicalProductId = (doc["canonicalProductId"] as? String).orEmpty(),
+                            medicationName = doc["medicationName"] as? String ?: "",
+                            customDosage = doc["customDosage"] as? String ?: "",
+                            cost = (doc["cost"] as? Number)?.toDouble() ?: 0.0,
+                            cycleDays = (doc["cycleDays"] as? Number)?.toInt() ?: 30,
+                            nextRefillDate = (doc["nextRefillDate"] as? Number)?.toLong() ?: 0L,
+                            dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: syncTime,
+                            branchId = docBranchId,
+                            originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                            version = (doc["version"] as? Number)?.toLong() ?: 1L
+                        )
+                        dao.executeRemoteCustomerMedicationIngestionTransaction(
+                            incomingMedication,
+                            syncTime
+                        )
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    android.util.Log.e(
+                        "CloudSyncWorker",
+                        "Customer medication download/ingestion failed for branch $branchId.",
+                        e
+                    )
                 }
 
-                // ==========================================
                 // 3. Bi-directional Clinical Interventions Sync (Remote Ingestion)
                 // ==========================================
                 try {

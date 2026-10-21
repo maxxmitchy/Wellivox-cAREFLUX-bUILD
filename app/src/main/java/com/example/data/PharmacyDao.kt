@@ -2278,32 +2278,89 @@ interface PharmacyDao {
 
     @Transaction
     suspend fun insertCustomerMedicationAndOutbox(medication: CustomerMedication, outbox: com.example.data.sync.SyncOutboxRecord): Long {
-        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        val jsonObj = org.json.JSONObject(outbox.payloadJson)
-        val id = insertCustomerMedication(medication)
-        jsonObj.put("id", id)
-        val updatedOutbox = outbox.copy(
-            entityId = if (outbox.entityId.isBlank() || outbox.entityId == "0") id.toString() else outbox.entityId,
-            payloadJson = jsonObj.toString()
+        require(outbox.branchId.isNotBlank() && outbox.originatingUserUid.isNotBlank()) { "Outbox lineage missing" }
+        require(outbox.entityType == "CUSTOMER_MEDICATION" && outbox.operationType == "UPSERT") {
+            "Medication insert requires a CUSTOMER_MEDICATION UPSERT outbox record"
+        }
+        require(medication.globalId.isNotBlank()) { "Customer medication globalId is required" }
+        require(medication.branchId == outbox.branchId && medication.originatingUserUid == outbox.originatingUserUid) {
+            "Medication insert lineage mismatch"
+        }
+        val localCustomer = getCustomerById(medication.customerId)
+            ?: throw IllegalArgumentException("Customer ${medication.customerId} does not exist")
+        val normalized = medication.copy(customerGlobalId = localCustomer.globalId)
+        val payload = org.json.JSONObject(outbox.payloadJson)
+            .put("id", normalized.id)
+            .put("globalId", normalized.globalId)
+            .put("clientTransactionId", normalized.clientTransactionId)
+            .put("customerId", normalized.customerId)
+            .put("customerGlobalId", normalized.customerGlobalId)
+            .put("branchId", normalized.branchId)
+            .put("originatingUserUid", normalized.originatingUserUid)
+            .put("version", normalized.version)
+        val id = insertCustomerMedication(normalized)
+        payload.put("id", id)
+        insertOutboxRecord(
+            outbox.copy(
+                entityId = normalized.globalId,
+                clientTransactionId = normalized.clientTransactionId.ifBlank { outbox.clientTransactionId },
+                payloadJson = payload.toString()
+            )
         )
-        insertOutboxRecord(updatedOutbox)
         return id
     }
 
     @Transaction
     suspend fun updateCustomerMedicationAndOutbox(medication: CustomerMedication, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
-        updateCustomerMedication(medication)
-        insertOutboxRecord(outbox)
+        require(outbox.entityType == "CUSTOMER_MEDICATION" && outbox.operationType == "UPSERT") {
+            "Medication update requires a CUSTOMER_MEDICATION UPSERT outbox record"
+        }
+        require(medication.globalId.isNotBlank()) { "Customer medication globalId is required" }
+        val localCustomer = getCustomerById(medication.customerId)
+            ?: throw IllegalArgumentException("Customer ${medication.customerId} does not exist")
+        require(medication.branchId == outbox.branchId && medication.originatingUserUid == outbox.originatingUserUid) {
+            "Medication update lineage mismatch"
+        }
+        val normalized = medication.copy(customerGlobalId = localCustomer.globalId)
+        val payload = org.json.JSONObject(outbox.payloadJson)
+            .put("id", normalized.id)
+            .put("globalId", normalized.globalId)
+            .put("clientTransactionId", normalized.clientTransactionId)
+            .put("customerId", normalized.customerId)
+            .put("customerGlobalId", normalized.customerGlobalId)
+            .put("inventoryItemId", normalized.inventoryItemId)
+            .put("canonicalProductId", normalized.canonicalProductId)
+            .put("medicationName", normalized.medicationName)
+            .put("customDosage", normalized.customDosage)
+            .put("cost", normalized.cost)
+            .put("cycleDays", normalized.cycleDays)
+            .put("nextRefillDate", normalized.nextRefillDate)
+            .put("dateAdded", normalized.dateAdded)
+            .put("branchId", normalized.branchId)
+            .put("originatingUserUid", normalized.originatingUserUid)
+            .put("version", normalized.version)
+        updateCustomerMedication(normalized)
+        insertOutboxRecord(outbox.copy(entityId = normalized.globalId, payloadJson = payload.toString()))
     }
 
     @Transaction
     suspend fun deleteCustomerMedicationAndOutbox(medication: CustomerMedication, outbox: com.example.data.sync.SyncOutboxRecord) {
-        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+        require(outbox.branchId.isNotBlank() && outbox.originatingUserUid.isNotBlank()) { "Outbox lineage missing" }
+        require(outbox.entityType == "CUSTOMER_MEDICATION" && outbox.operationType == "DELETE") {
+            "Medication delete requires a CUSTOMER_MEDICATION DELETE outbox record"
+        }
+        require(medication.globalId.isNotBlank()) { "Customer medication globalId is required for deletion" }
+        require(medication.branchId == outbox.branchId && medication.originatingUserUid == outbox.originatingUserUid) {
+            "Medication delete lineage mismatch"
+        }
+        val payload = org.json.JSONObject(outbox.payloadJson)
+            .put("globalId", medication.globalId)
+            .put("customerGlobalId", medication.customerGlobalId)
+            .put("branchId", medication.branchId)
+            .put("originatingUserUid", medication.originatingUserUid)
         deleteCustomerMedication(medication)
-        insertOutboxRecord(outbox)
+        insertOutboxRecord(outbox.copy(entityId = medication.globalId, payloadJson = payload.toString()))
     }
 
     @Transaction
@@ -5464,20 +5521,24 @@ interface PharmacyDao {
         require(outboxRecord.originatingUserUid == userUid) { "Customer medication outbox actor mismatch" }
         require(outboxRecord.clientTransactionId == clientTransactionId) { "Customer medication outbox transaction mismatch" }
 
-        getCustomerById(medication.customerId)
+        val localCustomer = getCustomerById(medication.customerId)
             ?: throw IllegalArgumentException("Customer " + medication.customerId + " does not exist")
-        getCustomerBranchDirect(medication.customerId, branchId)
-            ?: throw IllegalArgumentException("Customer " + medication.customerId + " has no active care relationship with branch " + branchId)
+        require(medication.customerGlobalId.isBlank() || medication.customerGlobalId == localCustomer.globalId) {
+            "Customer medication customerGlobalId does not match the local customer"
+        }
+        val normalizedMedication = medication.copy(customerGlobalId = localCustomer.globalId)
+        getCustomerBranchDirect(localCustomer.id, branchId)
+            ?: throw IllegalArgumentException("Customer " + localCustomer.id + " has no active care relationship with branch " + branchId)
 
         val existingByTx = getCustomerMedicationByClientTxId(clientTransactionId)
-        val existingByGlobal = getCustomerMedicationByGlobalId(medication.globalId)
+        val existingByGlobal = getCustomerMedicationByGlobalId(normalizedMedication.globalId)
         if (existingByTx != null && existingByGlobal != null && existingByTx.id != existingByGlobal.id) {
             throw IllegalStateException("Customer medication transaction and global identities resolve to different records")
         }
         val existing = existingByTx ?: existingByGlobal
         if (existing != null) {
-            val identical = existing.globalId == medication.globalId &&
-                existing.customerId == medication.customerId &&
+            val identical = existing.globalId == normalizedMedication.globalId &&
+                existing.customerId == normalizedMedication.customerId &&
                 existing.branchId == branchId &&
                 existing.originatingUserUid == userUid &&
                 existing.medicationName == medication.medicationName &&
@@ -5489,16 +5550,16 @@ interface PharmacyDao {
             return existing.id.toLong()
         }
 
-        val id = insertCustomerMedication(medication)
+        val id = insertCustomerMedication(normalizedMedication)
         val payload = org.json.JSONObject(outboxRecord.payloadJson)
             .put("id", id)
-            .put("globalId", medication.globalId)
-            .put("customerId", medication.customerId)
+            .put("globalId", normalizedMedication.globalId)
+            .put("customerId", normalizedMedication.customerId)
             .put("branchId", branchId)
             .put("originatingUserUid", userUid)
             .put("clientTransactionId", clientTransactionId)
-            .put("version", medication.version)
-        insertOutboxRecord(outboxRecord.copy(entityId = medication.globalId, payloadJson = payload.toString()))
+            .put("version", normalizedMedication.version)
+        insertOutboxRecord(outboxRecord.copy(entityId = normalizedMedication.globalId, payloadJson = payload.put("customerGlobalId", localCustomer.globalId).toString()))
         return id
     }
 
@@ -5726,7 +5787,56 @@ interface PharmacyDao {
         incomingMedication: CustomerMedication,
         syncTime: Long = System.currentTimeMillis()
     ): Boolean {
-        insertCustomerMedication(incomingMedication)
+        val customerGlobalId = incomingMedication.customerGlobalId.trim()
+        val medicationGlobalId = incomingMedication.globalId.trim()
+        if (incomingMedication.branchId.isBlank() || incomingMedication.originatingUserUid.isBlank()) {
+            android.util.Log.w("PharmacyDao", "Skipping remote medication without branch/actor lineage")
+            return false
+        }
+        if (customerGlobalId.isBlank() || medicationGlobalId.isBlank()) {
+            android.util.Log.w("PharmacyDao", "Skipping remote medication without stable customer/medication identity")
+            return false
+        }
+
+        val localCustomer = getCustomerByGlobalId(customerGlobalId)
+            ?: run {
+                android.util.Log.i("PharmacyDao", "Deferring remote medication until customer $customerGlobalId is synced")
+                return false
+            }
+        if (getCustomerBranchDirect(localCustomer.id, incomingMedication.branchId) == null) {
+            android.util.Log.w("PharmacyDao", "Skipping remote medication because its customer has no branch link")
+            return false
+        }
+
+        val existingByGlobal = getCustomerMedicationByGlobalId(medicationGlobalId)
+        val incomingClientTransactionId = incomingMedication.clientTransactionId.trim()
+        val existingByTransaction = incomingClientTransactionId
+            .takeIf { it.isNotBlank() }
+            ?.let { getCustomerMedicationByClientTxId(it) }
+        if (existingByGlobal != null && existingByTransaction != null &&
+            existingByGlobal.id != existingByTransaction.id
+        ) {
+            throw IllegalStateException("Remote medication identities resolve to different local records")
+        }
+        val existing = existingByGlobal ?: existingByTransaction
+        if (existing != null && existing.globalId != medicationGlobalId) {
+            throw IllegalStateException("Remote medication transaction identity conflicts with an existing medication")
+        }
+
+        // Sender-side Room IDs are never portable. Resolve the patient by globalId and
+        // preserve the receiving device's local medication ID (or allocate a new one).
+        val localMedication = incomingMedication.copy(
+            id = existing?.id ?: 0,
+            customerId = localCustomer.id,
+            customerGlobalId = localCustomer.globalId,
+            inventoryItemId = existing?.inventoryItemId ?: 0,
+            globalId = medicationGlobalId
+        )
+        if (existing == null) {
+            insertCustomerMedication(localMedication)
+        } else if (localMedication.version >= existing.version) {
+            updateCustomerMedication(localMedication)
+        }
         return true
     }
 

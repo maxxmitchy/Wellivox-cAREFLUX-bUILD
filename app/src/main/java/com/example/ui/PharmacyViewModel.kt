@@ -6804,28 +6804,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             try {
                 val medBranchId = med.branchId
                 val userUid = med.originatingUserUid
+                val mutationTransactionId = "CUSTOMER_MEDICATION_UPDATE_" + java.util.UUID.randomUUID()
                 val medMap = mapOf(
                     "id" to med.id,
+                    "globalId" to med.globalId,
+                    "clientTransactionId" to med.clientTransactionId,
                     "customerId" to med.customerId,
+                    "customerGlobalId" to med.customerGlobalId,
                     "inventoryItemId" to med.inventoryItemId,
+                    "canonicalProductId" to med.canonicalProductId,
                     "medicationName" to med.medicationName,
                     "customDosage" to med.customDosage,
                     "cost" to med.cost,
                     "cycleDays" to med.cycleDays,
                     "nextRefillDate" to med.nextRefillDate,
+                    "dateAdded" to med.dateAdded,
                     "branchId" to medBranchId,
-                    "originatingUserUid" to userUid
+                    "originatingUserUid" to userUid,
+                    "version" to med.version
                 )
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = medBranchId,
                     entityType = "CUSTOMER_MEDICATION",
-                    entityId = med.id.toString(),
+                    entityId = med.globalId,
                     operationType = "UPSERT",
                     payloadJson = org.json.JSONObject(medMap).toString(),
+                    clientTransactionId = mutationTransactionId,
                     originatingUserUid = userUid
                 )
-                repository.updateCustomerMedicationAndOutbox(med, outboxRecord) 
-                syncCustomerMedicationToBranch(med)
+                repository.updateCustomerMedicationAndOutbox(med, outboxRecord)
                 _patientMutationState.value = PatientMutationState.Success("Medication updated successfully.")
                 onComplete?.invoke(true, "Medication updated successfully.")
                 triggerImmediateSync()
@@ -6851,12 +6858,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             try {
+                val deleteTransactionId = "CUSTOMER_MEDICATION_DELETE_" + java.util.UUID.randomUUID()
+                val deletePayload = org.json.JSONObject()
+                    .put("globalId", med.globalId)
+                    .put("customerGlobalId", med.customerGlobalId)
+                    .put("branchId", med.branchId)
+                    .put("originatingUserUid", med.originatingUserUid)
+                    .toString()
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = med.branchId,
                     entityType = "CUSTOMER_MEDICATION",
-                    entityId = med.id.toString(),
+                    entityId = med.globalId,
                     operationType = "DELETE",
-                    payloadJson = "{}",
+                    payloadJson = deletePayload,
+                    clientTransactionId = deleteTransactionId,
                     originatingUserUid = med.originatingUserUid
                 )
                 repository.deleteCustomerMedicationAndOutbox(med, outboxRecord)
@@ -10301,17 +10316,50 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val targetBranch = branchId.ifBlank { _currentPharmacistBranchId.value ?: medication.branchId }
             val userUid = getCurrentUserUid()
-            val clientTxId = java.util.UUID.randomUUID().toString()
+            if (
+                targetBranch.isBlank() ||
+                targetBranch != medication.branchId ||
+                userUid.isBlank() ||
+                userUid != medication.originatingUserUid ||
+                medication.globalId.isBlank()
+            ) {
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Medication sync blocked: branch, actor, or stable medication identity mismatch"
+                )
+                return@launch
+            }
+
+            val mutationTransactionId = "CUSTOMER_MEDICATION_SYNC_" + java.util.UUID.randomUUID()
+            val payload = mapOf(
+                "id" to medication.id,
+                "globalId" to medication.globalId,
+                "clientTransactionId" to medication.clientTransactionId,
+                "customerId" to medication.customerId,
+                "customerGlobalId" to medication.customerGlobalId,
+                "inventoryItemId" to medication.inventoryItemId,
+                "canonicalProductId" to medication.canonicalProductId,
+                "medicationName" to medication.medicationName,
+                "customDosage" to medication.customDosage,
+                "cost" to medication.cost,
+                "cycleDays" to medication.cycleDays,
+                "nextRefillDate" to medication.nextRefillDate,
+                "dateAdded" to medication.dateAdded,
+                "branchId" to medication.branchId,
+                "originatingUserUid" to medication.originatingUserUid,
+                "version" to medication.version
+            )
             val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                 branchId = targetBranch,
                 entityType = "CUSTOMER_MEDICATION",
                 entityId = medication.globalId,
                 operationType = "UPSERT",
-                payloadJson = "{}",
-                clientTransactionId = clientTxId,
+                payloadJson = org.json.JSONObject(payload).toString(),
+                clientTransactionId = mutationTransactionId,
                 originatingUserUid = userUid
             )
-            repository.executeCustomerMedicationUpsertTransaction(medication, targetBranch, userUid, clientTxId, outboxRecord)
+            repository.updateCustomerMedicationAndOutbox(medication, outboxRecord)
+            triggerImmediateSync()
         }
     }
 
