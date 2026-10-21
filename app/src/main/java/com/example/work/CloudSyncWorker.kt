@@ -597,7 +597,8 @@ class CloudSyncWorker(
                             dao = dao,
                             deviceId = deviceId,
                             deviceModel = deviceModel,
-                            imageStorage = imageStorage
+                            imageStorage = imageStorage,
+                            currentUserUid = currentUserUid
                         )
                         uploadResult.fold(
                             onSuccess = {
@@ -720,7 +721,8 @@ class CloudSyncWorker(
         dao: com.example.data.PharmacyDao,
         deviceId: String,
         deviceModel: String,
-        imageStorage: InventoryImageStorage
+        imageStorage: InventoryImageStorage,
+        currentUserUid: String?
     ): kotlin.Result<Unit> {
         // Backfill old supplier outboxes that were written with "{}" before
         // SupplierMapper was connected. Hydrate from the branch-scoped local row
@@ -748,6 +750,40 @@ class CloudSyncWorker(
             } else {
                 payloadMap
             }
+
+        // Dispense item writes have stricter Firestore identity rules. Validate the
+        // local outbox envelope before network I/O so malformed/stale records produce
+        // actionable errors instead of an opaque permission denial.
+        if (inProgressRecord.entityType == "DISPENSE_ITEM" &&
+            inProgressRecord.operationType != "DELETE"
+        ) {
+            val payloadGlobalId = (resolvedPayloadMap["globalId"] as? String).orEmpty()
+            val payloadBranchId = (resolvedPayloadMap["branchId"] as? String).orEmpty()
+            val sessionId = (resolvedPayloadMap["sessionId"] as? String).orEmpty()
+            val addedByUid = (resolvedPayloadMap["addedByUid"] as? String).orEmpty()
+            val originatingUserUid = (resolvedPayloadMap["originatingUserUid"] as? String).orEmpty()
+            val version = (resolvedPayloadMap["version"] as? Number)?.toLong()
+                ?: resolvedPayloadMap["version"]?.toString()?.toLongOrNull()
+
+            val invalidIdentity = when {
+                payloadGlobalId.isBlank() || payloadGlobalId != inProgressRecord.entityId ->
+                    "Dispense item outbox identity mismatch: entityId must equal payload globalId."
+                payloadBranchId.isBlank() || payloadBranchId != inProgressRecord.branchId ->
+                    "Dispense item branch mismatch: outbox branchId must equal payload branchId."
+                sessionId.isBlank() ->
+                    "Dispense item payload is missing sessionId."
+                addedByUid.isBlank() || originatingUserUid.isBlank() ->
+                    "Dispense item payload is missing actor/originating user identity."
+                version == null || version < 1L ->
+                    "Dispense item payload has an invalid version."
+                addedByUid != originatingUserUid ->
+                    "Dispense item actor lineage mismatch: addedByUid and originatingUserUid differ."
+                else -> null
+            }
+            if (invalidIdentity != null) {
+                return kotlin.Result.failure(IllegalStateException(invalidIdentity))
+            }
+        }
 
         var uploadResult: kotlin.Result<Unit> = kotlin.Result.failure(Exception("Unknown entityType"))
                         if (inProgressRecord.operationType == "DELETE") {
@@ -1331,6 +1367,29 @@ class CloudSyncWorker(
                         }
 
 
+        if (inProgressRecord.entityType == "DISPENSE_ITEM") {
+            val error = uploadResult.exceptionOrNull()
+            if (error != null &&
+                (error.message.orEmpty().contains("PERMISSION_DENIED", ignoreCase = true) ||
+                    error.message.orEmpty().contains("Missing or insufficient permissions", ignoreCase = true))
+            ) {
+                val sessionId = (resolvedPayloadMap["sessionId"] as? String).orEmpty()
+                val payloadBranchId = (resolvedPayloadMap["branchId"] as? String).orEmpty()
+                val payloadGlobalId = (resolvedPayloadMap["globalId"] as? String).orEmpty()
+                val addedByUid = (resolvedPayloadMap["addedByUid"] as? String).orEmpty()
+                val originatingUserUid = (resolvedPayloadMap["originatingUserUid"] as? String).orEmpty()
+                val version = resolvedPayloadMap["version"]?.toString().orEmpty()
+                val detail = "Dispense item Firestore authorization denied; " +
+                    "docId=${inProgressRecord.entityId}, outboxBranch=${inProgressRecord.branchId}, " +
+                    "payloadBranch=$payloadBranchId, sessionId=$sessionId, " +
+                    "payloadGlobalId=$payloadGlobalId, currentUid=${currentUserUid.orEmpty()}, " +
+                    "addedByUid=$addedByUid, originatingUserUid=$originatingUserUid, version=$version. " +
+                    "Check effective branch access, create-vs-update remote state/version, " +
+                    "and the parent session claim/branch before retrying."
+                android.util.Log.e("CloudSyncWorker", detail, error)
+                return kotlin.Result.failure(IllegalStateException(detail, error))
+            }
+        }
         return uploadResult
     }
 
