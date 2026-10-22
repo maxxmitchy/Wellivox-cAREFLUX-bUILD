@@ -10,8 +10,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -47,8 +45,11 @@ fun LaboratoryResultsPanel(
             Button(onClick = { showEditor = true }) { Text("Add report") }
         }
         if (reports.isEmpty()) Text("No laboratory reports recorded.")
-        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(reports, key = { it.globalId }) { report ->
+        // This panel is embedded in the vertically scrollable patient detail sheet.
+        // Keep report rows non-lazy so no nested vertical scroll container is measured
+        // with unbounded height by the sheet's scroll parent.
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            reports.forEach { report ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(report.reportType.ifBlank { "Laboratory report" }, style = MaterialTheme.typography.titleSmall)
