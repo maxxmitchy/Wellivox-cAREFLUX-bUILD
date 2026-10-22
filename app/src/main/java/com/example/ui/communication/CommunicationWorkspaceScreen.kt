@@ -172,9 +172,12 @@ fun CommunicationWorkspaceScreen(
                     onClick = { activeTabMode = 1 },
                     text = {
                         val pendingCount = drafts.count {
+                            it.status == CommunicationStatus.DRAFT ||
                             it.status == CommunicationStatus.AWAITING_APPROVAL ||
                             it.status == CommunicationStatus.APPROVED ||
-                            it.status == CommunicationStatus.OFFLINE_PENDING
+                            it.status == CommunicationStatus.OFFLINE_PENDING ||
+                            it.status == CommunicationStatus.QUEUED ||
+                            it.status == CommunicationStatus.FAILED
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Tasks")
@@ -1849,7 +1852,8 @@ fun ApprovalAndQueueHubView(
         when (selectedQueueFilter) {
             "AWAITING_APPROVAL" -> drafts.filter { it.status == CommunicationStatus.AWAITING_APPROVAL }
             "APPROVED" -> drafts.filter { it.status == CommunicationStatus.APPROVED }
-            "OFFLINE_PENDING" -> drafts.filter { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }
+            "OFFLINE_PENDING" -> drafts.filter { it.status == CommunicationStatus.OFFLINE_PENDING }
+            "QUEUED" -> drafts.filter { it.status == CommunicationStatus.QUEUED }
             "DRAFT" -> drafts.filter { it.status == CommunicationStatus.DRAFT }
             "FAILED" -> drafts.filter { it.status == CommunicationStatus.FAILED }
             else -> drafts
@@ -1896,7 +1900,16 @@ fun ApprovalAndQueueHubView(
                     selected = selectedQueueFilter == "OFFLINE_PENDING",
                     onClick = { selectedQueueFilter = "OFFLINE_PENDING" },
                     label = {
-                        Text("Waiting to sync (${drafts.count { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }})")
+                        Text("Waiting to sync (${drafts.count { it.status == CommunicationStatus.OFFLINE_PENDING }})")
+                    }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedQueueFilter == "QUEUED",
+                    onClick = { selectedQueueFilter = "QUEUED" },
+                    label = {
+                        Text("Queued to send (${drafts.count { it.status == CommunicationStatus.QUEUED }})")
                     }
                 )
             }
@@ -2112,7 +2125,7 @@ fun CommunicationAuditTrailView(
         OutlinedTextField(
             value = auditSearch,
             onValueChange = { auditSearch = it },
-            placeholder = { Text("Search audit logs by phone, content, or provider message ID...") },
+            placeholder = { Text("Search by phone number, message text, or delivery reference…") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
@@ -2132,7 +2145,7 @@ fun CommunicationAuditTrailView(
             item { FilterChip(selected = selectedStatusFilter == "DELIVERED", onClick = { selectedStatusFilter = "DELIVERED" }, label = { Text("Delivered") }) }
             item { FilterChip(selected = selectedStatusFilter == "FAILED", onClick = { selectedStatusFilter = "FAILED" }, label = { Text("Failed") }) }
             item { FilterChip(selected = selectedStatusFilter == "BLOCKED", onClick = { selectedStatusFilter = "BLOCKED" }, label = { Text("Blocked") }) }
-            item { FilterChip(selected = selectedStatusFilter == "QUEUED", onClick = { selectedStatusFilter = "QUEUED" }, label = { Text("Queued") }) }
+            item { FilterChip(selected = selectedStatusFilter == "QUEUED", onClick = { selectedStatusFilter = "QUEUED" }, label = { Text("Queued to send") }) }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -2153,7 +2166,7 @@ fun CommunicationAuditTrailView(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No immutable audit logs recorded yet.",
+                        text = "No message history yet.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -2249,7 +2262,7 @@ fun AuditLogItemCard(
                         CarefluxGhostButton(text = "Retry", onClick = onRetry, testTag = "retry_delivery_btn")
                     }
 
-                    CarefluxGhostButton(text = "Audit details", onClick = onInspect)
+                    CarefluxGhostButton(text = "Details", onClick = onInspect)
                 }
             }
         }
@@ -2261,11 +2274,18 @@ fun AuditLogItemCard(
  */
 @Composable
 fun StatusSemanticBadge(status: CommunicationStatus) {
-    val label = status.displayName
+    val label = when (status) {
+        CommunicationStatus.AWAITING_APPROVAL -> "Needs approval"
+        CommunicationStatus.APPROVED -> "Ready to send"
+        CommunicationStatus.OFFLINE_PENDING -> "Waiting to sync"
+        CommunicationStatus.QUEUED -> "Queued to send"
+        CommunicationStatus.FAILED -> "Failed — needs attention"
+        else -> status.displayName
+    }
     val color = when (status) {
         CommunicationStatus.FAILED -> CarefluxTheme.colors.error
         CommunicationStatus.SENT, CommunicationStatus.DELIVERED -> CarefluxTheme.colors.primary
-        CommunicationStatus.AWAITING_APPROVAL, CommunicationStatus.OFFLINE_PENDING -> CarefluxTheme.colors.secondary
+        CommunicationStatus.AWAITING_APPROVAL, CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED, CommunicationStatus.SENDING -> CarefluxTheme.colors.secondary
         else -> CarefluxTheme.colors.onSurfaceVariant
     }
     Surface(
