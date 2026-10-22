@@ -1308,14 +1308,58 @@ fun ComposeMessageView(
 @Composable
 fun ApproveMessageView(
     draft: CommunicationDraftItem?,
+    canReviewApprovals: Boolean,
     pharmacistName: String,
     viewModel: PharmacyViewModel,
     snackbarHostState: SnackbarHostState,
-    onReturnToCompose: () -> Unit
+    onReturnToCompose: () -> Unit,
+    onReturnToTasks: () -> Unit
 ) {
     if (draft == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("No draft available for approval.")
+        }
+        return
+    }
+
+    if (!canReviewApprovals) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Waiting for pharmacist approval",
+                style = CarefluxTheme.typography.sectionTitle,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "You can review this message, but only a pharmacist can approve it. Sending remains blocked until approval is recorded.",
+                style = CarefluxTheme.typography.bodySecondary,
+                color = CarefluxTheme.colors.onSurfaceVariant
+            )
+            CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Message preview", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
+                        StatusSemanticBadge(status = draft.status)
+                    }
+                    Text("To: ${draft.customerName.ifBlank { "Patient" }}", style = CarefluxTheme.typography.bodySecondary)
+                    Text("${draft.channel} • ${draft.phoneNumber}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text(draft.messageContent, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurface)
+                }
+            }
+            CarefluxSecondaryButton(
+                text = "Back to Tasks",
+                onClick = onReturnToTasks,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
         return
     }
