@@ -90,10 +90,123 @@ class CommunicationWorkspaceUxTest {
         val source = sourceFile().readText()
         assertTrue(source.contains("draft.customerName.ifBlank"))
         assertTrue(source.contains("draft.messageContent.ifBlank"))
-        assertTrue(source.contains("Review & sign-off"))
+        assertTrue(source.contains("Open review"))
         assertTrue(source.contains("delete_draft_btn_"))
     }
 
+
+    @Test
+    fun queueSeparatesDeliveryFailuresFromMessagesWaitingToSync() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("CommunicationStatus.FAILED }"))
+        assertTrue(source.contains("CommunicationStatus.OFFLINE_PENDING }"))
+        assertTrue(source.contains("CommunicationStatus.QUEUED }"))
+        assertTrue(source.contains("Delivery issues ("))
+        assertTrue(source.contains("Waiting to sync ("))
+        assertTrue(source.contains("Queued to send ("))
+        assertTrue(source.contains("Ready to send ("))
+    }
+
+    @Test
+    fun queueCardsExplainWhatEachMessageStateMeans() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("Waiting for pharmacist approval. It cannot be sent yet."))
+        assertTrue(source.contains("Approved. Sending still requires an explicit action."))
+        assertTrue(source.contains("Saved on this device. It has not been sent yet."))
+        assertTrue(source.contains("Sent. Delivery confirmation may still be pending."))
+        assertTrue(source.contains("Delivery confirmed."))
+        assertTrue(source.contains("Review the error and choose the next step."))
+    }
+
+    @Test
+    fun taskHubDefaultsToHumanActionableWorkAndKeepsBackgroundStatesAccessible() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("mutableStateOf(\"ACTION_REQUIRED\")"))
+        val start = source.indexOf("\"ACTION_REQUIRED\" -> drafts.filter")
+        val end = source.indexOf("\"AWAITING_APPROVAL\" -> drafts.filter", startIndex = start)
+        assertTrue(start >= 0)
+        assertTrue(end > start)
+        val actionFilter = source.substring(start, end)
+        assertTrue(actionFilter.contains("CommunicationStatus.DRAFT"))
+        assertTrue(actionFilter.contains("CommunicationStatus.AWAITING_APPROVAL"))
+        assertTrue(actionFilter.contains("CommunicationStatus.APPROVED"))
+        assertTrue(actionFilter.contains("CommunicationStatus.FAILED"))
+        assertFalse(actionFilter.contains("CommunicationStatus.OFFLINE_PENDING"))
+        assertFalse(actionFilter.contains("CommunicationStatus.QUEUED"))
+        assertTrue(source.contains("Messages waiting to sync or send remain available in the filters."))
+    }
+
+    @Test
+    fun messageHistoryUsesPlainLanguageForTechnicalDeliveryStates() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("normalized == \"queued\" -> \"Queued to send\""))
+        assertTrue(source.contains("normalized == \"transient_failed\" -> \"Temporary failure\""))
+        assertTrue(source.contains("Refresh delivery status"))
+        assertTrue(source.contains("No message history yet."))
+    }
+
+    @Test
+    fun approvalActionsArePresentedOnlyForPharmacistRole() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("!isProfileLoading && currentRole?.trim()?.equals(\"Pharmacist\", ignoreCase = true) == true"))
+        val approvalViewStart = source.indexOf("fun ApproveMessageView(")
+        val readOnlyGate = source.indexOf("if (!canReviewApprovals)", approvalViewStart)
+        val approvalControls = source.indexOf("var signOffConfirmed", readOnlyGate)
+        assertTrue(approvalViewStart >= 0 && readOnlyGate > approvalViewStart && approvalControls > readOnlyGate)
+        assertTrue(source.substring(readOnlyGate, approvalControls).contains("return"))
+        assertTrue(source.contains("if (!canReviewApprovals)"))
+        assertTrue(source.contains("Only a pharmacist can approve a message."))
+        assertTrue(source.contains("if (canReviewApprovals) item {"))
+        assertTrue(source.contains("Waiting for pharmacist approval"))
+        assertTrue(source.contains("This message is marked approved but has no recorded approval reference."))
+        assertTrue(source.contains("onOpen(if (canReviewApprovals) CommunicationLifecycleStep.APPROVE else CommunicationLifecycleStep.VERIFY)"))
+    }
+    @Test
+    fun workspaceProjectsLatestDeliveryLogStateIntoDraftViews() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("drafts.map { it.withLatestDeliveryStatus(smsLogs) }"))
+        assertTrue(source.contains("activeDraft?.withLatestDeliveryStatus(smsLogs)"))
+        assertTrue(source.contains("draft.withLatestDeliveryStatus(smsLogs)"))
+    }
+
+    @Test
+    fun patientSelectionUsesAccuratePlainLanguageSearchAndConsentLabels() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("Search by name, phone number, notes, or allergies…"))
+        assertTrue(source.contains("Clinical alerts ("))
+        assertTrue(source.contains("SMS consent recorded"))
+        assertTrue(source.contains("No SMS consent"))
+        assertTrue(source.contains("No patients match your search."))
+    }
+
+    @Test
+    fun deliveryVerificationExplainsSentDeliveredAndOfflineStatesClearly() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("Delivered to patient’s device"))
+        assertTrue(source.contains("Sent — awaiting delivery confirmation"))
+        assertTrue(source.contains("Saved on this device. It has not been sent yet."))
+        assertTrue(source.contains("Message could not be sent"))
+        assertTrue(source.contains("Refresh delivery status"))
+        assertTrue(source.contains("Message history"))
+    }
+
+    @Test
+    fun guidedWorkflowUsesPlainLanguageWithoutChangingLifecycleStates() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("CommunicationLifecycleStep.IDENTIFY -> \"Choose patient\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.REVIEW -> \"Review patient\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.COMPOSE -> \"Write message\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.APPROVE -> \"Get approval\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.VERIFY -> \"Check delivery\""))
+        assertTrue(source.contains("viewModel.canNavigateToStep(step)"))
+    }
+
+    @Test
+    fun onlyUnsubmittedDraftsExposeDeleteActionInQueue() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("if (draft.status == CommunicationStatus.DRAFT)"))
+        assertTrue(source.contains("delete_draft_btn_"))
+    }
 
     @Test
     fun addingCustomerMedicationUsesOneAuthoritativeTransaction() {

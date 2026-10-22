@@ -50,7 +50,6 @@ import com.example.ui.components.controls.CarefluxIconButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.theme.CarefluxTheme
 import com.example.util.CarefluxMessagingManager
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -69,10 +68,18 @@ fun CommunicationWorkspaceScreen(
     val isMessagingEnabled by viewModel.isMessagingEnabled.collectAsState()
     val currentBranchName by viewModel.currentPharmacistBranchName.collectAsState()
     val pharmacistName by viewModel.currentPharmacistName.collectAsState()
+    val currentRole by viewModel.currentPharmacistRole.collectAsState()
+    val isProfileLoading by viewModel.isProfileLoading.collectAsState()
+    // Presentation only: the trusted backend remains the authority for approval permissions.
+    val canReviewApprovals = !isProfileLoading && currentRole?.trim()?.equals("Pharmacist", ignoreCase = true) == true
     val customers by viewModel.customers.collectAsState()
     val alerts by viewModel.customerAlerts.collectAsState()
     val medications by viewModel.customerMedications.collectAsState()
     val engagementContext by viewModel.activeCommunicationContext.collectAsStateWithLifecycle()
+    val displayDrafts = remember(drafts, smsLogs) {
+        drafts.map { it.withLatestDeliveryStatus(smsLogs) }
+    }
+    val displayActiveDraft = activeDraft?.withLatestDeliveryStatus(smsLogs)
 
     var activeTabMode by remember { mutableIntStateOf(0) } // 0 = Stepped Workflow, 1 = Approvals & Queue, 2 = Audit Log
     val snackbarHostState = remember { SnackbarHostState() }
@@ -99,7 +106,7 @@ fun CommunicationWorkspaceScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Communication Workspace",
+                        text = "Communication",
                         style = CarefluxTheme.typography.screenTitle,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
@@ -164,7 +171,7 @@ fun CommunicationWorkspaceScreen(
                 Tab(
                     selected = activeTabMode == 0,
                     onClick = { activeTabMode = 0 },
-                    text = { Text("Clinical Workflow") },
+                    text = { Text("New message") },
                     icon = { Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("tab_workflow_engine")
                 )
@@ -172,15 +179,16 @@ fun CommunicationWorkspaceScreen(
                     selected = activeTabMode == 1,
                     onClick = { activeTabMode = 1 },
                     text = {
-                        val pendingCount = drafts.count {
-                            it.status == CommunicationStatus.AWAITING_APPROVAL ||
+                        val pendingCount = displayDrafts.count {
+                            it.status == CommunicationStatus.DRAFT ||
+                            (canReviewApprovals && it.status == CommunicationStatus.AWAITING_APPROVAL) ||
                             it.status == CommunicationStatus.APPROVED ||
-                            it.status == CommunicationStatus.OFFLINE_PENDING
+                            it.status == CommunicationStatus.FAILED
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Queue & Approvals")
+                            Text("Tasks")
                             if (pendingCount > 0) {
-                                Badge(containerColor = CarefluxTheme.colors.error) {
+                                Badge(containerColor = CarefluxTheme.colors.secondary) {
                                     Text(pendingCount.toString())
                                 }
                             }
@@ -192,13 +200,25 @@ fun CommunicationWorkspaceScreen(
                 Tab(
                     selected = activeTabMode == 2,
                     onClick = { activeTabMode = 2 },
-                    text = { Text("Audit Trail") },
+                    text = { Text("Message history") },
                     icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("tab_audit_trail")
                 )
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = when (activeTabMode) {
+                    0 -> "Create a patient message. You can review it before sending or save it to finish later."
+                    1 -> "Continue drafts, review messages awaiting approval, and resolve items waiting to send."
+                    else -> "Find previous messages and check whether they were sent, delivered, or need attention."
+                },
+                style = CarefluxTheme.typography.metadata,
+                color = CarefluxTheme.colors.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .testTag("comm_workspace_destination_help")
+            )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (activeTabMode) {
@@ -207,7 +227,8 @@ fun CommunicationWorkspaceScreen(
                     SteppedWorkflowView(
                         viewModel = viewModel,
                         currentStep = currentStep,
-                        activeDraft = activeDraft,
+                        canReviewApprovals = canReviewApprovals,
+                        activeDraft = displayActiveDraft,
                         customers = customers,
                         alerts = alerts,
                         medications = medications,
@@ -222,12 +243,15 @@ fun CommunicationWorkspaceScreen(
                     // Approval & Queue Management Hub
                     ApprovalAndQueueHubView(
                         viewModel = viewModel,
-                        drafts = drafts,
+                        drafts = displayDrafts,
                         isOnline = isOnline,
+                        canReviewApprovals = canReviewApprovals,
                         snackbarHostState = snackbarHostState,
                         onOpenDraftInWorkflow = { draft, step ->
                             viewModel.setActiveCommunicationDraft(draft)
-                            if (viewModel.canNavigateToStep(step)) {
+                            if (!canReviewApprovals && draft.status == CommunicationStatus.AWAITING_APPROVAL) {
+                                viewModel.setCommunicationWorkspaceStep(CommunicationLifecycleStep.VERIFY)
+                            } else if (viewModel.canNavigateToStep(step)) {
                                 viewModel.setCommunicationWorkspaceStep(step)
                             } else {
                                 val fallbackStep = if (draft.status == CommunicationStatus.AWAITING_APPROVAL || draft.status == CommunicationStatus.APPROVED) {
@@ -248,7 +272,7 @@ fun CommunicationWorkspaceScreen(
                     // Communication Audit Trail View
                     CommunicationAuditTrailView(
                         smsLogs = smsLogs,
-                        drafts = drafts,
+                        drafts = displayDrafts,
                         viewModel = viewModel,
                         onInspectLog = { log ->
                             selectedAuditItem = log
@@ -284,7 +308,7 @@ fun CommunicationWorkspaceScreen(
     // Detail Dialog for Draft / Queue Item
     selectedDraftDetail?.let { draft ->
         DraftDetailDialog(
-            draft = draft,
+            draft = draft.withLatestDeliveryStatus(smsLogs),
             onDismiss = { selectedDraftDetail = null }
         )
     }
@@ -297,6 +321,7 @@ fun CommunicationWorkspaceScreen(
 fun SteppedWorkflowView(
     viewModel: PharmacyViewModel,
     currentStep: CommunicationLifecycleStep,
+    canReviewApprovals: Boolean,
     activeDraft: CommunicationDraftItem?,
     customers: List<Customer>,
     alerts: List<CustomerAlert>,
@@ -319,13 +344,13 @@ fun SteppedWorkflowView(
         ) {
             Column {
                 Text(
-                    text = "WORKFLOW",
+                    text = "NEW MESSAGE",
                     style = CarefluxTheme.typography.taskStatus,
                     color = CarefluxTheme.colors.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "${currentStep.stepNumber} of 6 • ${currentStep.title}",
+                    text = "${currentStep.stepNumber} of 6 • ${communicationStepDisplayName(currentStep)}",
                     style = CarefluxTheme.typography.bodySecondary,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
@@ -342,9 +367,14 @@ fun SteppedWorkflowView(
         LifecycleStepIndicator(
             currentStep = currentStep,
             viewModel = viewModel,
+            canReviewApprovals = canReviewApprovals,
             onStepClicked = { step ->
-                if (!viewModel.canNavigateToStep(step)) {
-                    val warning = viewModel.getStepPrerequisiteWarning(step) ?: "Prerequisites not met for ${step.title} step."
+                if (step == CommunicationLifecycleStep.APPROVE && !canReviewApprovals) {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Only a pharmacist can approve a message.")
+                    }
+                } else if (!viewModel.canNavigateToStep(step)) {
+                    val warning = viewModel.getStepPrerequisiteWarning(step) ?: "Complete the earlier steps before you can ${communicationStepDisplayName(step).lowercase()}."
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar(warning)
                     }
@@ -396,12 +426,14 @@ fun SteppedWorkflowView(
                 CommunicationLifecycleStep.APPROVE -> {
                     ApproveMessageView(
                         draft = activeDraft,
+                        canReviewApprovals = canReviewApprovals,
                         pharmacistName = pharmacistName,
                         viewModel = viewModel,
                         snackbarHostState = snackbarHostState,
                         onReturnToCompose = {
                             viewModel.setCommunicationWorkspaceStep(CommunicationLifecycleStep.COMPOSE)
-                        }
+                        },
+                        onReturnToTasks = onSwitchToQueue
                     )
                 }
                 CommunicationLifecycleStep.SEND -> {
@@ -436,12 +468,27 @@ fun SteppedWorkflowView(
 }
 
 /**
+ * Plain-language labels for the existing communication lifecycle.
+ * These labels affect presentation only; lifecycle states and guards remain unchanged.
+ */
+private fun communicationStepDisplayName(step: CommunicationLifecycleStep): String = when (step) {
+    CommunicationLifecycleStep.IDENTIFY -> "Choose patient"
+    CommunicationLifecycleStep.REVIEW -> "Review patient"
+    CommunicationLifecycleStep.COMPOSE -> "Write message"
+    CommunicationLifecycleStep.APPROVE -> "Get approval"
+    CommunicationLifecycleStep.SEND -> "Send message"
+    CommunicationLifecycleStep.VERIFY -> "Check delivery"
+    CommunicationLifecycleStep.AUDIT -> "Message history"
+}
+
+/**
  * Step Indicator Bar
  */
 @Composable
 fun LifecycleStepIndicator(
     currentStep: CommunicationLifecycleStep,
     viewModel: PharmacyViewModel,
+    canReviewApprovals: Boolean,
     onStepClicked: (CommunicationLifecycleStep) -> Unit
 ) {
     val steps = CommunicationLifecycleStep.values().filter { it != CommunicationLifecycleStep.AUDIT }
@@ -457,14 +504,16 @@ fun LifecycleStepIndicator(
         items(steps) { step ->
             val isCurrent = step == currentStep
             val isCompleted = step.stepNumber < currentStep.stepNumber
-            val isAllowed = viewModel.canNavigateToStep(step)
+            val isAllowed = viewModel.canNavigateToStep(step) &&
+                (step != CommunicationLifecycleStep.APPROVE || canReviewApprovals)
 
             FilterChip(
                 selected = isCurrent,
                 onClick = { onStepClicked(step) },
+                enabled = step != CommunicationLifecycleStep.APPROVE || canReviewApprovals,
                 label = {
                     Text(
-                        text = "${step.stepNumber}. ${step.title}",
+                        text = "${step.stepNumber}. ${communicationStepDisplayName(step)}",
                         style = CarefluxTheme.typography.metadata,
                         fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
                         color = if (!isAllowed && !isCurrent) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface
@@ -574,7 +623,7 @@ fun IdentifyRecipientView(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = "Step 1 of 6: Identify Target Patient. Selecting or searching a patient never transmits external messages or shares data over the network.",
+                    text = "Step 1 of 6: Choose a patient. Searching or selecting a patient does not send a message.",
                     style = CarefluxTheme.typography.bodySecondary,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
@@ -587,7 +636,7 @@ fun IdentifyRecipientView(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search by patient name, phone (+234), or condition...") },
+            placeholder = { Text("Search by name, phone number, notes, or allergies…") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotBlank()) {
@@ -615,17 +664,17 @@ fun IdentifyRecipientView(
             FilterChip(
                 selected = selectedFilter == "ALL",
                 onClick = { selectedFilter = "ALL" },
-                label = { Text("All Patients (${customers.size})") }
+                label = { Text("All patients (${customers.size})") }
             )
             FilterChip(
                 selected = selectedFilter == "ALERTS",
                 onClick = { selectedFilter = "ALERTS" },
-                label = { Text("Has Clinical Alert (${alerts.size})") }
+                label = { Text("Clinical alerts (${alerts.size})") }
             )
             FilterChip(
                 selected = selectedFilter == "SMS_OPTED",
                 onClick = { selectedFilter = "SMS_OPTED" },
-                label = { Text("SMS Opt-In") }
+                label = { Text("SMS consent") }
             )
         }
 
@@ -647,7 +696,7 @@ fun IdentifyRecipientView(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No matching patients found in branch registry.",
+                        text = "No patients match your search.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -709,7 +758,7 @@ fun PatientIdentifyCard(
                 if (customer.consentSmsRefills) {
                     AssistChip(
                         onClick = {},
-                        label = { Text("SMS Opt-In", fontSize = 11.sp) },
+                        label = { Text("SMS consent recorded", fontSize = 11.sp) },
                         leadingIcon = {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp))
                         },
@@ -721,7 +770,7 @@ fun PatientIdentifyCard(
                 } else {
                     AssistChip(
                         onClick = {},
-                        label = { Text("No SMS Opt-In", fontSize = 11.sp) },
+                        label = { Text("No SMS consent", fontSize = 11.sp) },
                         colors = AssistChipDefaults.assistChipColors(
                             containerColor = CarefluxTheme.colors.surface,
                             labelColor = CarefluxTheme.colors.onSurfaceVariant
@@ -1261,14 +1310,68 @@ fun ComposeMessageView(
 @Composable
 fun ApproveMessageView(
     draft: CommunicationDraftItem?,
+    canReviewApprovals: Boolean,
     pharmacistName: String,
     viewModel: PharmacyViewModel,
     snackbarHostState: SnackbarHostState,
-    onReturnToCompose: () -> Unit
+    onReturnToCompose: () -> Unit,
+    onReturnToTasks: () -> Unit
 ) {
     if (draft == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("No draft available for approval.")
+        }
+        return
+    }
+
+    if (!canReviewApprovals) {
+        val approvalReadOnlyTitle = if (draft.status == CommunicationStatus.AWAITING_APPROVAL) {
+            "Waiting for pharmacist approval"
+        } else {
+            "Pharmacist review required"
+        }
+        val approvalReadOnlyMessage = when (draft.status) {
+            CommunicationStatus.AWAITING_APPROVAL -> "You can review this message, but only a pharmacist can approve it. Sending remains blocked until approval is recorded."
+            CommunicationStatus.APPROVED -> "This message is marked approved but has no recorded approval reference. Ask a pharmacist to review it before sending."
+            else -> "Only a pharmacist can complete clinical approval for this message."
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = approvalReadOnlyTitle,
+                style = CarefluxTheme.typography.sectionTitle,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = approvalReadOnlyMessage,
+                style = CarefluxTheme.typography.bodySecondary,
+                color = CarefluxTheme.colors.onSurfaceVariant
+            )
+            CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Message preview", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
+                        StatusSemanticBadge(status = draft.status)
+                    }
+                    Text("To: ${draft.customerName.ifBlank { "Patient" }}", style = CarefluxTheme.typography.bodySecondary)
+                    Text("${draft.channel} • ${draft.phoneNumber}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text(draft.messageContent, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurface)
+                }
+            }
+            CarefluxSecondaryButton(
+                text = "Back to Tasks",
+                onClick = onReturnToTasks,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
         return
     }
@@ -1466,12 +1569,12 @@ fun SendDispatchView(
             .padding(16.dp)
     ) {
         Text(
-            text = "Step 5 of 6: Explicit External Dispatch",
+            text = "Step 5 of 6: Send message",
             style = CarefluxTheme.typography.sectionTitle,
             fontWeight = FontWeight.Medium
         )
         Text(
-            text = "Final gate before network transmission. External actions are NEVER triggered automatically.",
+            text = "Check the recipient and message before sending. Required approval must be complete first.",
             style = CarefluxTheme.typography.bodySecondary,
             color = CarefluxTheme.colors.onSurfaceVariant
         )
@@ -1664,7 +1767,7 @@ fun VerifyDeliveryView(
 ) {
     if (draft == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No dispatch status to verify.")
+            Text("Select a message to check its status.")
         }
         return
     }
@@ -1679,7 +1782,7 @@ fun VerifyDeliveryView(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Step 6 of 6: Delivery Verification",
+            text = "Step 6 of 6: Check delivery",
             style = CarefluxTheme.typography.sectionTitle,
             fontWeight = FontWeight.Medium
         )
@@ -1696,14 +1799,14 @@ fun VerifyDeliveryView(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = if (draft.status == CommunicationStatus.DELIVERED) "Delivered to Handset" else "Confirmed Sent via Gateway",
+                    text = if (draft.status == CommunicationStatus.DELIVERED) "Delivered to patient’s device" else "Sent — awaiting delivery confirmation",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Provider Ref: ${draft.providerMessageId ?: "CONFIRMED"}",
+                    text = "Delivery reference: ${draft.providerMessageId ?: "CONFIRMED"}",
                     style = CarefluxTheme.typography.bodySecondary,
                     fontFamily = FontFamily.Monospace,
                     color = CarefluxTheme.colors.onSurfaceVariant
@@ -1718,14 +1821,14 @@ fun VerifyDeliveryView(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Offline / Sync Pending",
+                    text = "Waiting to sync",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Message safely persisted in local Room Outbox. Never claimed as sent. Will dispatch when network connection is restored.",
+                    text = "Saved on this device. It has not been sent yet.",
                     style = CarefluxTheme.typography.bodySecondary,
                     textAlign = TextAlign.Center,
                     color = CarefluxTheme.colors.onSurfaceVariant,
@@ -1741,7 +1844,7 @@ fun VerifyDeliveryView(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Dispatch Failed",
+                    text = "Message could not be sent",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.error
@@ -1757,7 +1860,7 @@ fun VerifyDeliveryView(
             else -> {
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Processing Status: ${draft.status.displayName}...")
+                Text("Message status: ${draft.status.displayName}")
             }
         }
 
@@ -1766,7 +1869,7 @@ fun VerifyDeliveryView(
         // Action Buttons: Reconcile delivery status, view audit, new message
         if (draft.status == CommunicationStatus.SENT) {
             CarefluxSecondaryButton(
-                text = "Reconcile carrier delivery status",
+                text = "Refresh delivery status",
                 onClick = {
                     draft.outboundSmsLogId?.let { logId ->
                         isCheckingDelivery = true
@@ -1799,7 +1902,7 @@ fun VerifyDeliveryView(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CarefluxButton(
-                text = "View in Audit",
+                text = "Message history",
                 onClick = onViewAudit,
                 icon = Icons.Default.ListAlt,
                 modifier = Modifier
@@ -1828,18 +1931,27 @@ fun ApprovalAndQueueHubView(
     viewModel: PharmacyViewModel,
     drafts: List<CommunicationDraftItem>,
     isOnline: Boolean,
+    canReviewApprovals: Boolean,
     snackbarHostState: SnackbarHostState,
     onOpenDraftInWorkflow: (CommunicationDraftItem, CommunicationLifecycleStep) -> Unit,
     onViewDraftDetails: (CommunicationDraftItem) -> Unit
 ) {
-    var selectedQueueFilter by remember { mutableStateOf("ALL") }
+    var selectedQueueFilter by remember(canReviewApprovals) { mutableStateOf("ACTION_REQUIRED") }
 
-    val filteredDrafts = remember(drafts, selectedQueueFilter) {
+    val filteredDrafts = remember(drafts, selectedQueueFilter, canReviewApprovals) {
         when (selectedQueueFilter) {
+            "ACTION_REQUIRED" -> drafts.filter {
+                it.status == CommunicationStatus.DRAFT ||
+                    (canReviewApprovals && it.status == CommunicationStatus.AWAITING_APPROVAL) ||
+                    it.status == CommunicationStatus.APPROVED ||
+                    it.status == CommunicationStatus.FAILED
+            }
             "AWAITING_APPROVAL" -> drafts.filter { it.status == CommunicationStatus.AWAITING_APPROVAL }
             "APPROVED" -> drafts.filter { it.status == CommunicationStatus.APPROVED }
-            "OFFLINE_PENDING" -> drafts.filter { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }
+            "OFFLINE_PENDING" -> drafts.filter { it.status == CommunicationStatus.OFFLINE_PENDING }
+            "QUEUED" -> drafts.filter { it.status == CommunicationStatus.QUEUED }
             "DRAFT" -> drafts.filter { it.status == CommunicationStatus.DRAFT }
+            "FAILED" -> drafts.filter { it.status == CommunicationStatus.FAILED }
             else -> drafts
         }
     }
@@ -1849,6 +1961,13 @@ fun ApprovalAndQueueHubView(
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
+        Text(
+            text = "Start here for drafts, approvals and failed deliveries. Messages waiting to sync or send remain available in the filters.",
+            style = CarefluxTheme.typography.metadata,
+            color = CarefluxTheme.colors.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
+
         // Quick Filters
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1856,17 +1975,26 @@ fun ApprovalAndQueueHubView(
         ) {
             item {
                 FilterChip(
-                    selected = selectedQueueFilter == "ALL",
-                    onClick = { selectedQueueFilter = "ALL" },
-                    label = { Text("All Items (${drafts.size})") }
+                    selected = selectedQueueFilter == "ACTION_REQUIRED",
+                    onClick = { selectedQueueFilter = "ACTION_REQUIRED" },
+                    label = {
+                        Text("Needs attention (${drafts.count { it.status == CommunicationStatus.DRAFT || (canReviewApprovals && it.status == CommunicationStatus.AWAITING_APPROVAL) || it.status == CommunicationStatus.APPROVED || it.status == CommunicationStatus.FAILED }})")
+                    }
                 )
             }
             item {
                 FilterChip(
+                    selected = selectedQueueFilter == "ALL",
+                    onClick = { selectedQueueFilter = "ALL" },
+                    label = { Text("All tasks (${drafts.size})") }
+                )
+            }
+            if (canReviewApprovals) item {
+                FilterChip(
                     selected = selectedQueueFilter == "AWAITING_APPROVAL",
                     onClick = { selectedQueueFilter = "AWAITING_APPROVAL" },
                     label = {
-                        Text("Awaiting Approval (${drafts.count { it.status == CommunicationStatus.AWAITING_APPROVAL }})")
+                        Text("Needs approval (${drafts.count { it.status == CommunicationStatus.AWAITING_APPROVAL }})")
                     }
                 )
             }
@@ -1875,7 +2003,7 @@ fun ApprovalAndQueueHubView(
                     selected = selectedQueueFilter == "APPROVED",
                     onClick = { selectedQueueFilter = "APPROVED" },
                     label = {
-                        Text("Approved (${drafts.count { it.status == CommunicationStatus.APPROVED }})")
+                        Text("Ready to send (${drafts.count { it.status == CommunicationStatus.APPROVED }})")
                     }
                 )
             }
@@ -1884,7 +2012,25 @@ fun ApprovalAndQueueHubView(
                     selected = selectedQueueFilter == "OFFLINE_PENDING",
                     onClick = { selectedQueueFilter = "OFFLINE_PENDING" },
                     label = {
-                        Text("Offline / Queued (${drafts.count { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }})")
+                        Text("Waiting to sync (${drafts.count { it.status == CommunicationStatus.OFFLINE_PENDING }})")
+                    }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedQueueFilter == "QUEUED",
+                    onClick = { selectedQueueFilter = "QUEUED" },
+                    label = {
+                        Text("Queued to send (${drafts.count { it.status == CommunicationStatus.QUEUED }})")
+                    }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedQueueFilter == "FAILED",
+                    onClick = { selectedQueueFilter = "FAILED" },
+                    label = {
+                        Text("Delivery issues (${drafts.count { it.status == CommunicationStatus.FAILED }})")
                     }
                 )
             }
@@ -1917,7 +2063,7 @@ fun ApprovalAndQueueHubView(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No communication items in this queue section.",
+                        text = "Nothing to do here right now.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -1934,6 +2080,7 @@ fun ApprovalAndQueueHubView(
                     QueueItemCard(
                         draft = draft,
                         isOnline = isOnline,
+                        canReviewApprovals = canReviewApprovals,
                         onOpen = { step -> onOpenDraftInWorkflow(draft, step) },
                         onViewDetails = { onViewDraftDetails(draft) },
                         onDelete = { viewModel.deleteCommunicationDraft(draft.id) }
@@ -1948,10 +2095,23 @@ fun ApprovalAndQueueHubView(
 fun QueueItemCard(
     draft: CommunicationDraftItem,
     isOnline: Boolean,
+    canReviewApprovals: Boolean,
     onOpen: (CommunicationLifecycleStep) -> Unit,
     onViewDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val nextActionHint = when (draft.status) {
+        CommunicationStatus.DRAFT -> "Continue editing or save for later."
+        CommunicationStatus.AWAITING_APPROVAL -> "Waiting for pharmacist approval. It cannot be sent yet."
+        CommunicationStatus.APPROVED -> "Approved. Sending still requires an explicit action."
+        CommunicationStatus.OFFLINE_PENDING -> "Saved on this device. It has not been sent yet."
+        CommunicationStatus.QUEUED -> "Queued for sending. Check the status if it remains pending."
+        CommunicationStatus.SENDING -> "Sending is in progress."
+        CommunicationStatus.SENT -> "Sent. Delivery confirmation may still be pending."
+        CommunicationStatus.DELIVERED -> "Delivery confirmed."
+        CommunicationStatus.FAILED -> "Review the error and choose the next step."
+    }
+
     CarefluxCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1990,57 +2150,71 @@ fun QueueItemCard(
                 color = CarefluxTheme.colors.onSurface
             )
 
+            Text(
+                text = nextActionHint,
+                style = CarefluxTheme.typography.metadata,
+                color = CarefluxTheme.colors.onSurfaceVariant
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CarefluxSecondaryButton(
-                    text = "Inspect",
+                    text = "Details",
                     onClick = onViewDetails,
                     modifier = Modifier.weight(1f)
                 )
                 when (draft.status) {
                     CommunicationStatus.DRAFT -> CarefluxButton(
-                        text = "Resume",
+                        text = "Continue draft",
                         onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) },
                         modifier = Modifier.weight(1f)
                     )
                     CommunicationStatus.AWAITING_APPROVAL -> CarefluxButton(
-                        text = "Review & sign-off",
-                        onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
+                        text = if (canReviewApprovals) "Open review" else "View status",
+                        onClick = {
+                            onOpen(if (canReviewApprovals) CommunicationLifecycleStep.APPROVE else CommunicationLifecycleStep.VERIFY)
+                        },
                         modifier = Modifier.weight(1.25f)
                     )
                     CommunicationStatus.APPROVED -> CarefluxButton(
-                        text = if (!draft.approvalId.isNullOrBlank()) "Dispatch" else "Review & sign-off",
+                        text = when {
+                            !draft.approvalId.isNullOrBlank() -> "Send message"
+                            canReviewApprovals -> "Open review"
+                            else -> "View status"
+                        },
                         onClick = {
                             onOpen(
-                                if (!draft.approvalId.isNullOrBlank()) {
-                                    CommunicationLifecycleStep.SEND
-                                } else {
-                                    CommunicationLifecycleStep.APPROVE
+                                when {
+                                    !draft.approvalId.isNullOrBlank() -> CommunicationLifecycleStep.SEND
+                                    canReviewApprovals -> CommunicationLifecycleStep.APPROVE
+                                    else -> CommunicationLifecycleStep.VERIFY
                                 }
                             )
                         },
                         modifier = Modifier.weight(1.25f)
                     )
                     CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> CarefluxButton(
-                        text = if (isOnline) "View status" else "View queued",
+                        text = if (isOnline) "Check status" else "Check sync status",
                         onClick = { onOpen(CommunicationLifecycleStep.VERIFY) },
                         modifier = Modifier.weight(1f)
                     )
                     else -> CarefluxButton(
-                        text = "View",
+                        text = "View status",
                         onClick = { onOpen(CommunicationLifecycleStep.VERIFY) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                CarefluxIconButton(
-                    onClick = onDelete,
-                    icon = Icons.Default.DeleteOutline,
-                    contentDescription = "Delete draft",
-                    tint = CarefluxTheme.colors.error,
-                    testTag = "delete_draft_btn_${draft.id}"
-                )
+                if (draft.status == CommunicationStatus.DRAFT) {
+                    CarefluxIconButton(
+                        onClick = onDelete,
+                        icon = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete draft",
+                        tint = CarefluxTheme.colors.error,
+                        testTag = "delete_draft_btn_${draft.id}"
+                    )
+                }
             }
         }
     }
@@ -2089,7 +2263,7 @@ fun CommunicationAuditTrailView(
         OutlinedTextField(
             value = auditSearch,
             onValueChange = { auditSearch = it },
-            placeholder = { Text("Search audit logs by phone, content, or provider message ID...") },
+            placeholder = { Text("Search by phone number, message text, or delivery reference…") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
@@ -2109,7 +2283,7 @@ fun CommunicationAuditTrailView(
             item { FilterChip(selected = selectedStatusFilter == "DELIVERED", onClick = { selectedStatusFilter = "DELIVERED" }, label = { Text("Delivered") }) }
             item { FilterChip(selected = selectedStatusFilter == "FAILED", onClick = { selectedStatusFilter = "FAILED" }, label = { Text("Failed") }) }
             item { FilterChip(selected = selectedStatusFilter == "BLOCKED", onClick = { selectedStatusFilter = "BLOCKED" }, label = { Text("Blocked") }) }
-            item { FilterChip(selected = selectedStatusFilter == "QUEUED", onClick = { selectedStatusFilter = "QUEUED" }, label = { Text("Queued") }) }
+            item { FilterChip(selected = selectedStatusFilter == "QUEUED", onClick = { selectedStatusFilter = "QUEUED" }, label = { Text("Queued to send") }) }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -2130,7 +2304,7 @@ fun CommunicationAuditTrailView(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No immutable audit logs recorded yet.",
+                        text = "No message history yet.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -2226,7 +2400,7 @@ fun AuditLogItemCard(
                         CarefluxGhostButton(text = "Retry", onClick = onRetry, testTag = "retry_delivery_btn")
                     }
 
-                    CarefluxGhostButton(text = "Audit details", onClick = onInspect)
+                    CarefluxGhostButton(text = "Details", onClick = onInspect)
                 }
             }
         }
@@ -2238,11 +2412,18 @@ fun AuditLogItemCard(
  */
 @Composable
 fun StatusSemanticBadge(status: CommunicationStatus) {
-    val label = status.displayName
+    val label = when (status) {
+        CommunicationStatus.AWAITING_APPROVAL -> "Needs approval"
+        CommunicationStatus.APPROVED -> "Ready to send"
+        CommunicationStatus.OFFLINE_PENDING -> "Waiting to sync"
+        CommunicationStatus.QUEUED -> "Queued to send"
+        CommunicationStatus.FAILED -> "Failed — needs attention"
+        else -> status.displayName
+    }
     val color = when (status) {
         CommunicationStatus.FAILED -> CarefluxTheme.colors.error
         CommunicationStatus.SENT, CommunicationStatus.DELIVERED -> CarefluxTheme.colors.primary
-        CommunicationStatus.AWAITING_APPROVAL, CommunicationStatus.OFFLINE_PENDING -> CarefluxTheme.colors.secondary
+        CommunicationStatus.AWAITING_APPROVAL, CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED, CommunicationStatus.SENDING -> CarefluxTheme.colors.secondary
         else -> CarefluxTheme.colors.onSurfaceVariant
     }
     Surface(
@@ -2264,6 +2445,17 @@ fun StatusSemanticBadge(status: CommunicationStatus) {
 @Composable
 fun StatusStringBadge(status: String) {
     val normalized = status.lowercase()
+    val label = when {
+        normalized == "transient_failed" -> "Temporary failure"
+        normalized == "queued" -> "Queued to send"
+        normalized == "offline_pending" || normalized.contains("sync pending") -> "Waiting to sync"
+        normalized == "blocked" -> "Blocked"
+        normalized == "failed" -> "Failed"
+        normalized == "sent" -> "Sent"
+        normalized == "delivered" -> "Delivered"
+        normalized == "sending" -> "Sending"
+        else -> status.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }
+    }
     val color = when {
         normalized.contains("failed") || normalized.contains("blocked") -> CarefluxTheme.colors.error
         normalized.contains("delivered") || normalized.contains("sent") -> CarefluxTheme.colors.primary
@@ -2281,7 +2473,7 @@ fun StatusStringBadge(status: String) {
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(Modifier.size(7.dp).background(color, CircleShape))
-            Text(status.uppercase(), color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
+            Text(label, color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -2299,7 +2491,7 @@ fun AuditDetailDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Communication Audit Record #${log.id}",
+                text = "Message details",
                 fontWeight = FontWeight.Medium
             )
         },
@@ -2338,7 +2530,7 @@ fun AuditDetailDialog(
         confirmButton = { CarefluxButton(text = "Close", onClick = onDismiss) },
         dismissButton = {
             if (log.deliveryStatus.equals("sent", ignoreCase = true)) {
-                CarefluxButton(text = "Check carrier delivery", onClick = { onReconcile(); onDismiss() })
+                CarefluxButton(text = "Refresh delivery status", onClick = { onReconcile(); onDismiss() })
             }
         }
     )
@@ -2356,7 +2548,7 @@ fun DraftDetailDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Draft & Authorization Details",
+                text = "Message details",
                 fontWeight = FontWeight.Medium
             )
         },
