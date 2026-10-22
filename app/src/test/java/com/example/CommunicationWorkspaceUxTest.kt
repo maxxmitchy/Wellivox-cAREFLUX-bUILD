@@ -108,6 +108,14 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
+    fun messageHistoryUsesPlainLanguageForTechnicalDeliveryStates() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("normalized == \"queued\" -> \"Queued to send\""))
+        assertTrue(source.contains("normalized == \"transient_failed\" -> \"Temporary failure\""))
+        assertTrue(source.contains("Refresh delivery status"))
+        assertTrue(source.contains("No message history yet."))
+    }
+    @Test
     fun onlyUnsubmittedDraftsExposeDeleteActionInQueue() {
         val source = sourceFile().readText()
         assertTrue(source.contains("if (draft.status == CommunicationStatus.DRAFT)"))
