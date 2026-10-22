@@ -96,6 +96,9 @@ class InventoryItemSchemaContractTest {
         rawDb.execSQL("DROP INDEX IF EXISTS `index_operations_tasks_inventoryItemGlobalId`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `taskGlobalId`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `inventoryItemGlobalId`")
+        // The current fixture was created at v77; remove the v77-only column so the
+        // real 76->77 migration can execute instead of failing on a duplicate column.
+        rawDb.execSQL("ALTER TABLE `customer_medications` DROP COLUMN `customerGlobalId`")
         rawDb.version = 71
         rawDb.close()
 
