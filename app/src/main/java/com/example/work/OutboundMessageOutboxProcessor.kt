@@ -44,6 +44,12 @@ internal suspend fun processOutboundMessageOutbox(
     if (action !in setOf("INITIATE", "STATUS_UPDATE")) {
         return Result.failure(IllegalStateException("Unsupported outbound message outbox action: $action"))
     }
+    if (action == "STATUS_UPDATE" && record.operationType != "UPDATE") {
+        return Result.failure(IllegalStateException("Outbound message STATUS_UPDATE must use UPDATE operation type."))
+    }
+    if (action == "INITIATE" && record.operationType == "UPDATE") {
+        return Result.failure(IllegalStateException("Outbound message INITIATE cannot use UPDATE operation type."))
+    }
 
     val log = if (action == "STATUS_UPDATE") {
         dao.getSmsLogByGlobalId(record.entityId)
