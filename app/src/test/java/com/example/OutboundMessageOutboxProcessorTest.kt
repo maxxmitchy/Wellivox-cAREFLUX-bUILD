@@ -90,6 +90,23 @@ class OutboundMessageOutboxProcessorTest {
             )
         )
         dao.insertUserBranchAccess(UserBranchAccess(id = 1, userId = 1, branchId = branchId))
+
+        val recipientId = dao.insertCustomer(
+            Customer(
+                name = "Outbox Test Recipient",
+                phoneNumber = "+2348033333333",
+                branchId = branchId,
+                originatingUserUid = userUid,
+                consentWhatsApp = false
+            )
+        ).toInt()
+        dao.insertCustomerBranch(
+            CustomerBranch(
+                customerId = recipientId,
+                branchId = branchId,
+                originatingUserUid = userUid
+            )
+        )
     }
 
     @After
@@ -99,7 +116,8 @@ class OutboundMessageOutboxProcessorTest {
 
     private suspend fun createOutbox(
         status: String = "QUEUED",
-        suffix: String = "01"
+        suffix: String = "01",
+        channel: String = "SMS"
     ): SyncOutboxRecord {
         val globalId = "MSG_OUTBOX_$suffix"
         val txId = "TX_OUTBOX_$suffix"
@@ -111,7 +129,7 @@ class OutboundMessageOutboxProcessorTest {
             recipientPhone = "+2348033333333",
             messageContent = "Your prescription is ready for collection.",
             deliveryStatus = status,
-            channel = "SMS"
+            channel = channel
         )
         val payload = JSONObject()
             .put("action", "INITIATE")
@@ -121,7 +139,7 @@ class OutboundMessageOutboxProcessorTest {
             .put("originatingUserUid", userUid)
             .put("recipientPhone", log.recipientPhone)
             .put("messageContent", log.messageContent)
-            .put("channel", "SMS")
+            .put("channel", channel)
             .put("deliveryStatus", "QUEUED")
             .toString()
         val outbox = SyncOutboxRecord(
@@ -226,6 +244,20 @@ class OutboundMessageOutboxProcessorTest {
             assertTrue(result.isFailure)
         }
         assertEquals(0, gateway.smsCalls)
+    }
+
+    @Test
+    fun whatsappReplayIsBlockedWhenExplicitConsentIsMissing() = runBlocking {
+        val record = createOutbox(suffix = "07", channel = "WHATSAPP")
+
+        val result = processOutboundMessageOutbox(record, payloadMap(record), dao, repository, userUid)
+
+        assertTrue(result.isSuccess)
+        assertEquals("No WhatsApp message may be sent without recorded consent", 0, gateway.whatsAppCalls)
+        assertEquals(0, gateway.smsCalls)
+        val updatedLog = requireNotNull(dao.getSmsLogByGlobalId(record.entityId))
+        assertEquals("FAILED", updatedLog.deliveryStatus)
+        assertTrue(updatedLog.errorMessage.orEmpty().contains("consent", ignoreCase = true))
     }
 
     @Test
