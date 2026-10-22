@@ -47,8 +47,8 @@ internal suspend fun processOutboundMessageOutbox(
     if (action == "STATUS_UPDATE" && record.operationType != "UPDATE") {
         return Result.failure(IllegalStateException("Outbound message STATUS_UPDATE must use UPDATE operation type."))
     }
-    if (action == "INITIATE" && record.operationType == "UPDATE") {
-        return Result.failure(IllegalStateException("Outbound message INITIATE cannot use UPDATE operation type."))
+    if (action == "INITIATE" && record.operationType !in setOf("INSERT", "UPSERT")) {
+        return Result.failure(IllegalStateException("Outbound message INITIATE must use INSERT or UPSERT operation type."))
     }
 
     val log = if (action == "STATUS_UPDATE") {
