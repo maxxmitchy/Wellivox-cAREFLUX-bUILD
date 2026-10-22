@@ -144,6 +144,13 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
+    fun workspaceProjectsLatestDeliveryLogStateIntoDraftViews() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("drafts.map { it.withLatestDeliveryStatus(smsLogs) }"))
+        assertTrue(source.contains("activeDraft?.withLatestDeliveryStatus(smsLogs)"))
+        assertTrue(source.contains("draft.withLatestDeliveryStatus(smsLogs)"))
+    }
+    @Test
     fun patientSelectionUsesAccuratePlainLanguageSearchAndConsentLabels() {
         val source = sourceFile().readText()
         assertTrue(source.contains("Search by name, phone number, notes, or allergies…"))
