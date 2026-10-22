@@ -1102,8 +1102,8 @@ service cloud.firestore {
       // creation, otherwise an already-committed Rescue settlement could be
       // made inconsistent with its source sale.
       // Ordinary medication sales retain the existing admin correction path.
-      allow update: if isAdmin() && resource.data.rescueSale != true;
-      allow delete: if isAdmin() && resource.data.rescueSale != true;
+      allow update: if isAdmin() && (!('rescueSale' in resource.data) || resource.data.rescueSale != true);
+      allow delete: if isAdmin() && (!('rescueSale' in resource.data) || resource.data.rescueSale != true);
     }
 
     // System Administrative Audit Logs
