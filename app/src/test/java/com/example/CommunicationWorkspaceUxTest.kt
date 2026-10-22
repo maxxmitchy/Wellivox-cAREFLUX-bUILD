@@ -117,6 +117,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("Delivery confirmed."))
         assertTrue(source.contains("Review the error and choose the next step."))
     }
+
     @Test
     fun taskHubDefaultsToHumanActionableWorkAndKeepsBackgroundStatesAccessible() {
         val source = sourceFile().readText()
@@ -134,6 +135,7 @@ class CommunicationWorkspaceUxTest {
         assertFalse(actionFilter.contains("CommunicationStatus.QUEUED"))
         assertTrue(source.contains("Messages waiting to sync or send remain available in the filters."))
     }
+
     @Test
     fun messageHistoryUsesPlainLanguageForTechnicalDeliveryStates() {
         val source = sourceFile().readText()
@@ -150,6 +152,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("activeDraft?.withLatestDeliveryStatus(smsLogs)"))
         assertTrue(source.contains("draft.withLatestDeliveryStatus(smsLogs)"))
     }
+
     @Test
     fun patientSelectionUsesAccuratePlainLanguageSearchAndConsentLabels() {
         val source = sourceFile().readText()
@@ -159,6 +162,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("No SMS consent"))
         assertTrue(source.contains("No patients match your search."))
     }
+
     @Test
     fun deliveryVerificationExplainsSentDeliveredAndOfflineStatesClearly() {
         val source = sourceFile().readText()
@@ -169,6 +173,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("Refresh delivery status"))
         assertTrue(source.contains("Message history"))
     }
+
     @Test
     fun guidedWorkflowUsesPlainLanguageWithoutChangingLifecycleStates() {
         val source = sourceFile().readText()
