@@ -90,11 +90,26 @@ class CommunicationWorkspaceUxTest {
         val source = sourceFile().readText()
         assertTrue(source.contains("draft.customerName.ifBlank"))
         assertTrue(source.contains("draft.messageContent.ifBlank"))
-        assertTrue(source.contains("Review & sign-off"))
+        assertTrue(source.contains("Open review"))
         assertTrue(source.contains("delete_draft_btn_"))
     }
 
 
+    @Test
+    fun queueSeparatesDeliveryFailuresFromMessagesWaitingToSync() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("CommunicationStatus.FAILED }"))
+        assertTrue(source.contains("Delivery issues ("))
+        assertTrue(source.contains("Waiting to sync ("))
+        assertTrue(source.contains("Ready to send ("))
+    }
+
+    @Test
+    fun onlyUnsubmittedDraftsExposeDeleteActionInQueue() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("if (draft.status == CommunicationStatus.DRAFT)"))
+        assertTrue(source.contains("delete_draft_btn_"))
+    }
     @Test
     fun addingCustomerMedicationUsesOneAuthoritativeTransaction() {
         val source = vmSourceFile().readText()
