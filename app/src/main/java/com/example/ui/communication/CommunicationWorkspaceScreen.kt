@@ -1477,12 +1477,12 @@ fun SendDispatchView(
             .padding(16.dp)
     ) {
         Text(
-            text = "Step 5 of 6: Explicit External Dispatch",
+            text = "Step 5 of 6: Send message",
             style = CarefluxTheme.typography.sectionTitle,
             fontWeight = FontWeight.Medium
         )
         Text(
-            text = "Final gate before network transmission. External actions are NEVER triggered automatically.",
+            text = "Check the recipient and message before sending. Required approval must be complete first.",
             style = CarefluxTheme.typography.bodySecondary,
             color = CarefluxTheme.colors.onSurfaceVariant
         )
@@ -1690,7 +1690,7 @@ fun VerifyDeliveryView(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Step 6 of 6: Delivery Verification",
+            text = "Step 6 of 6: Check delivery",
             style = CarefluxTheme.typography.sectionTitle,
             fontWeight = FontWeight.Medium
         )
@@ -1869,7 +1869,7 @@ fun ApprovalAndQueueHubView(
                 FilterChip(
                     selected = selectedQueueFilter == "ALL",
                     onClick = { selectedQueueFilter = "ALL" },
-                    label = { Text("All Items (${drafts.size})") }
+                    label = { Text("All tasks (${drafts.size})") }
                 )
             }
             item {
@@ -1877,7 +1877,7 @@ fun ApprovalAndQueueHubView(
                     selected = selectedQueueFilter == "AWAITING_APPROVAL",
                     onClick = { selectedQueueFilter = "AWAITING_APPROVAL" },
                     label = {
-                        Text("Awaiting Approval (${drafts.count { it.status == CommunicationStatus.AWAITING_APPROVAL }})")
+                        Text("Needs approval (${drafts.count { it.status == CommunicationStatus.AWAITING_APPROVAL }})")
                     }
                 )
             }
@@ -1895,7 +1895,7 @@ fun ApprovalAndQueueHubView(
                     selected = selectedQueueFilter == "OFFLINE_PENDING",
                     onClick = { selectedQueueFilter = "OFFLINE_PENDING" },
                     label = {
-                        Text("Offline / Queued (${drafts.count { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }})")
+                        Text("Waiting to sync (${drafts.count { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }})")
                     }
                 )
             }
