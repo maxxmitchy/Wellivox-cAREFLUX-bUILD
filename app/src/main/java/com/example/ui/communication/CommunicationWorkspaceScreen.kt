@@ -2022,6 +2022,18 @@ fun QueueItemCard(
     onViewDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val nextActionHint = when (draft.status) {
+        CommunicationStatus.DRAFT -> "Continue editing or save for later."
+        CommunicationStatus.AWAITING_APPROVAL -> "Waiting for pharmacist approval. It cannot be sent yet."
+        CommunicationStatus.APPROVED -> "Approved. Sending still requires an explicit action."
+        CommunicationStatus.OFFLINE_PENDING -> "Saved on this device. It has not been sent yet."
+        CommunicationStatus.QUEUED -> "Queued for sending. Check the status if it remains pending."
+        CommunicationStatus.SENDING -> "Sending is in progress."
+        CommunicationStatus.SENT -> "Sent. Delivery confirmation may still be pending."
+        CommunicationStatus.DELIVERED -> "Delivery confirmed."
+        CommunicationStatus.FAILED -> "Check the error before trying again."
+    }
+
     CarefluxCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -2058,6 +2070,12 @@ fun QueueItemCard(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 color = CarefluxTheme.colors.onSurface
+            )
+
+            Text(
+                text = nextActionHint,
+                style = CarefluxTheme.typography.metadata,
+                color = CarefluxTheme.colors.onSurfaceVariant
             )
 
             Row(
