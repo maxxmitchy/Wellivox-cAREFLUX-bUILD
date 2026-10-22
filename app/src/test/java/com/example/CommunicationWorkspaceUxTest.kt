@@ -108,6 +108,23 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
+    fun taskHubDefaultsToHumanActionableWorkAndKeepsBackgroundStatesAccessible() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("mutableStateOf(\"ACTION_REQUIRED\")"))
+        val start = source.indexOf("\"ACTION_REQUIRED\" -> drafts.filter")
+        val end = source.indexOf("\"AWAITING_APPROVAL\" -> drafts.filter", startIndex = start)
+        assertTrue(start >= 0)
+        assertTrue(end > start)
+        val actionFilter = source.substring(start, end)
+        assertTrue(actionFilter.contains("CommunicationStatus.DRAFT"))
+        assertTrue(actionFilter.contains("CommunicationStatus.AWAITING_APPROVAL"))
+        assertTrue(actionFilter.contains("CommunicationStatus.APPROVED"))
+        assertTrue(actionFilter.contains("CommunicationStatus.FAILED"))
+        assertFalse(actionFilter.contains("CommunicationStatus.OFFLINE_PENDING"))
+        assertFalse(actionFilter.contains("CommunicationStatus.QUEUED"))
+        assertTrue(source.contains("Messages waiting to sync or send remain available in the filters."))
+    }
+    @Test
     fun messageHistoryUsesPlainLanguageForTechnicalDeliveryStates() {
         val source = sourceFile().readText()
         assertTrue(source.contains("normalized == \"queued\" -> \"Queued to send\""))
