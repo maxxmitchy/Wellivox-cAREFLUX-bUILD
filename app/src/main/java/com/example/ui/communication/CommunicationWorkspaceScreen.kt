@@ -71,7 +71,7 @@ fun CommunicationWorkspaceScreen(
     val currentRole by viewModel.currentPharmacistRole.collectAsState()
     val isProfileLoading by viewModel.isProfileLoading.collectAsState()
     // Presentation only: the trusted backend remains the authority for approval permissions.
-    val canReviewApprovals = !isProfileLoading && currentRole?.contains("pharmacist", ignoreCase = true) == true
+    val canReviewApprovals = !isProfileLoading && currentRole?.trim()?.equals("Pharmacist", ignoreCase = true) == true
     val customers by viewModel.customers.collectAsState()
     val alerts by viewModel.customerAlerts.collectAsState()
     val medications by viewModel.customerMedications.collectAsState()
