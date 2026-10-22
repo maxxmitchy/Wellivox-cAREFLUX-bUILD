@@ -99,8 +99,11 @@ class CommunicationWorkspaceUxTest {
     fun queueSeparatesDeliveryFailuresFromMessagesWaitingToSync() {
         val source = sourceFile().readText()
         assertTrue(source.contains("CommunicationStatus.FAILED }"))
+        assertTrue(source.contains("CommunicationStatus.OFFLINE_PENDING }"))
+        assertTrue(source.contains("CommunicationStatus.QUEUED }"))
         assertTrue(source.contains("Delivery issues ("))
         assertTrue(source.contains("Waiting to sync ("))
+        assertTrue(source.contains("Queued to send ("))
         assertTrue(source.contains("Ready to send ("))
     }
 
@@ -110,6 +113,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("if (draft.status == CommunicationStatus.DRAFT)"))
         assertTrue(source.contains("delete_draft_btn_"))
     }
+
     @Test
     fun addingCustomerMedicationUsesOneAuthoritativeTransaction() {
         val source = vmSourceFile().readText()
