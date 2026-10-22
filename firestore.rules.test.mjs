@@ -185,6 +185,7 @@ beforeEach(async () => {
       ownerUid: 'pharm_b',
       productName: 'Vitamin C',
       status: 'Available',
+      quantity: 12,
     });
 
     // Branch Audit Logs
@@ -586,11 +587,15 @@ test('15. ExpiryListingUnauthorizedModificationDenied: Pharmacist who is neither
   );
 });
 
-test('16. ExpiryListingValidClaimAllowed: Legitimate claimant performs permitted Available -> Claimed transition without changing branchId or ownerUid', async () => {
+test('16. ExpiryListingValidClaimAllowed: Legitimate claimant performs permitted Available -> Accepted transition without changing branchId or ownerUid', async () => {
   const db = getPharmAContext().firestore();
   await assertSucceeds(
     db.doc('expiry_rescue_listings/rescue_b1').update({
-      status: 'Claimed',
+      status: 'Accepted',
+      claimantUid: 'pharm_a',
+      claimantBranchId: 'BRANCH_A',
+      acceptedAt: Date.now(),
+      claimedAt: Date.now(),
     })
   );
 });
@@ -852,9 +857,9 @@ test('39. ExpiryListingSameBranchStaffUpdateDenied: Ordinary staff in same branc
   );
 });
 
-test('40. ExpiryListingOwnerUpdateAllowed: Owner modifying own listing without changing ownerUid or branchId is allowed', async () => {
-  const db = getPharmBContext().firestore(); // pharm_b is owner of rescue_b1
-  await assertSucceeds(
+test('40. ExpiryListingOwnerUpdateDenied: Owner cannot bypass lifecycle rules with a generic metadata/quantity update', async () => {
+  const db = getPharmBContext().firestore(); // pharm_b owns rescue_b1
+  await assertFails(
     db.doc('expiry_rescue_listings/rescue_b1').update({
       notes: 'Discounted price applied by owner',
       quantity: 10,
@@ -862,8 +867,7 @@ test('40. ExpiryListingOwnerUpdateAllowed: Owner modifying own listing without c
   );
 });
 
-test('41. ExpiryListingManagerUpdateAllowed: Branch manager modifying own branch listing without changing ownerUid or branchId is allowed', async () => {
-  // manager_a context for a listing in BRANCH_A
+test('41. ExpiryListingManagerUpdateDenied: Branch manager cannot bypass lifecycle rules with a generic metadata/quantity update', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc('expiry_rescue_listings/rescue_a1').set({
       listingId: 'rescue_a1',
@@ -871,11 +875,12 @@ test('41. ExpiryListingManagerUpdateAllowed: Branch manager modifying own branch
       ownerUid: 'pharm_a',
       productName: 'Aspirin 100mg',
       status: 'Available',
+      quantity: 10,
     });
   });
 
   const db = getManagerAContext().firestore();
-  await assertSucceeds(
+  await assertFails(
     db.doc('expiry_rescue_listings/rescue_a1').update({
       notes: 'Updated by branch manager',
       quantity: 5,

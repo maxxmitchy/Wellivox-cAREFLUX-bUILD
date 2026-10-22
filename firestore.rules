@@ -23,47 +23,67 @@ service cloud.firestore {
       ).data;
     }
 
+    function isApprovedProfile(profile) {
+      // Legacy profiles may omit approval/suspension fields or store null.
+      return (
+        (!('isApproved' in profile) || profile.isApproved == null || profile.isApproved == true) &&
+        (!('isSuspended' in profile) || profile.isSuspended == null || profile.isSuspended == false)
+      );
+    }
+
     function isApprovedStaff() {
-      // Legacy pharmacist profiles may have optional approval/suspension fields
-      // omitted OR stored as null by older registration flows. Treat null as
-      // unspecified for compatibility, while explicit false approval and
-      // explicit true suspension continue to fail closed.
-      return userExists() &&
-        (!('isApproved' in getProfile()) || getProfile().isApproved == null || getProfile().isApproved == true) &&
-        (!('isSuspended' in getProfile()) || getProfile().isSuspended == null || getProfile().isSuspended == false);
+      return userExists() && isApprovedProfile(getProfile());
+    }
+
+    function getRootBranchIdFromProfile(profile) {
+      return (isApprovedProfile(profile) &&
+        ('branchId' in profile) &&
+        profile.branchId != null &&
+        profile.branchId != "") ? profile.branchId : null;
+    }
+
+    function getActiveBranchIdFromProfile(profile, rootBranchId) {
+      return (isApprovedProfile(profile) &&
+        ('activeBranchId' in profile) &&
+        profile.activeBranchId != null &&
+        profile.activeBranchId != "") ? profile.activeBranchId : rootBranchId;
     }
 
     // Root branch remains the user's primary/legacy branch identity.
     // Active branch may differ for an approved multi-branch user.
     function getRootBranchId() {
-      return (isApprovedStaff() && ('branchId' in getProfile()) && getProfile().branchId != null && getProfile().branchId != "") ? getProfile().branchId : null;
+      return userExists() ? getRootBranchIdFromProfile(getProfile()) : null;
     }
 
     function getActiveBranchId() {
-      return (isApprovedStaff() && ('activeBranchId' in getProfile()) && getProfile().activeBranchId != null && getProfile().activeBranchId != "") ? getProfile().activeBranchId : getRootBranchId();
+      return userExists() ? getActiveBranchIdFromProfile(getProfile(), getRootBranchId()) : null;
     }
 
     // Effective tenant branch used by branch-scoped application data.
-    // An active branch is accepted only when the signed-in user is actually
-    // authorized for it. This keeps branch switching compatible with the
-    // existing branch_access security model while preserving the root branch
-    // as the fallback for legacy/single-branch users.
-    function getBranchId() {
-      let rootBranchId = getRootBranchId();
-      let activeBranchId = getActiveBranchId();
+    // Resolve the profile and effective branch once per evaluation, then
+    // validate an active branch against branch_access / manager / creator.
+    function getBranchIdForProfile(profile) {
+      let rootBranchId = getRootBranchIdFromProfile(profile);
+      let activeBranchId = getActiveBranchIdFromProfile(profile, rootBranchId);
+      let accessPath = /databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId);
+      let accessExists = activeBranchId != null && activeBranchId != "" && exists(accessPath);
+      let accessApproved = accessExists && get(accessPath).data.isApproved == true;
+      let manager = isBranchManager(activeBranchId);
+      let creator = isBranchCreator(activeBranchId);
       return (
         activeBranchId != null &&
         activeBranchId != "" &&
         (
           activeBranchId == rootBranchId ||
-          (
-            exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)) &&
-            get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)).data.isApproved == true
-          ) ||
-          isBranchManager(activeBranchId) ||
-          isBranchCreator(activeBranchId)
+          accessApproved ||
+          manager ||
+          creator
         )
       ) ? activeBranchId : rootBranchId;
+    }
+
+    function getBranchId() {
+      return userExists() ? getBranchIdForProfile(getProfile()) : null;
     }
 
     function isAdmin() {
@@ -671,33 +691,48 @@ service cloud.firestore {
         );
     }
 
-    function isDispenseSessionMutationAllowed(sessionId) {
+    function isDispenseSessionMutationAllowed(sessionId, branchId) {
       let sessionPath = /databases/$(database)/documents/branch_dispense_sessions/$(sessionId);
-      let branchId = getBranchId();
+      return isDispenseSessionMutationAllowedForExisting(sessionPath, branchId) ||
+        isDispenseSessionMutationAllowedForAfter(sessionPath, branchId);
+    }
+
+    function isDispenseSessionMutationAllowedForExisting(sessionPath, branchId) {
       let sessionExists = exists(sessionPath);
+      return sessionExists &&
+        get(sessionPath).data.branchId == branchId &&
+        (
+          !('claimedByUid' in get(sessionPath).data) ||
+          get(sessionPath).data.claimedByUid == null ||
+          get(sessionPath).data.claimedByUid == '' ||
+          get(sessionPath).data.claimedByUid == request.auth.uid
+        );
+    }
+
+    function isDispenseSessionMutationAllowedForAfter(sessionPath, branchId) {
       let sessionAfterExists = existsAfter(sessionPath);
-      return (
+      return sessionAfterExists &&
+        getAfter(sessionPath).data.branchId == branchId &&
         (
-          sessionExists &&
-          get(sessionPath).data.branchId == branchId &&
-          (
-            !('claimedByUid' in get(sessionPath).data) ||
-            get(sessionPath).data.claimedByUid == null ||
-            get(sessionPath).data.claimedByUid == '' ||
-            get(sessionPath).data.claimedByUid == request.auth.uid
-          )
-        ) ||
-        (
-          sessionAfterExists &&
-          getAfter(sessionPath).data.branchId == branchId &&
-          (
-            !('claimedByUid' in getAfter(sessionPath).data) ||
-            getAfter(sessionPath).data.claimedByUid == null ||
-            getAfter(sessionPath).data.claimedByUid == '' ||
-            getAfter(sessionPath).data.claimedByUid == request.auth.uid
-          )
-        )
-      );
+          !('claimedByUid' in getAfter(sessionPath).data) ||
+          getAfter(sessionPath).data.claimedByUid == null ||
+          getAfter(sessionPath).data.claimedByUid == '' ||
+          getAfter(sessionPath).data.claimedByUid == request.auth.uid
+        );
+    }
+
+    function isValidDispenseItemCreate(itemId) {
+      let item = request.resource.data;
+      let branchId = getBranchId();
+      return branchId != null &&
+        item.branchId == branchId &&
+        item.globalId == itemId &&
+        item.addedByUid == request.auth.uid &&
+        item.originatingUserUid == request.auth.uid &&
+        item.version is int &&
+        item.version >= 1 &&
+        isDispenseSessionBranchCompatible(item.sessionId, branchId) &&
+        isDispenseSessionMutationAllowed(item.sessionId, branchId);
     }
 
     // For standalone item writes, validate an existing parent session with get().
@@ -789,18 +824,7 @@ service cloud.firestore {
         isAuthorizedForBranch(resource.data.branchId);
 
       allow create: if isAuth() &&
-        getBranchId() != null &&
-        request.resource.data.branchId == getBranchId() &&
-        request.resource.data.globalId == itemId &&
-        request.resource.data.addedByUid == request.auth.uid &&
-        request.resource.data.originatingUserUid == request.auth.uid &&
-        request.resource.data.version is int &&
-        request.resource.data.version >= 1 &&
-        isDispenseSessionBranchCompatible(
-          request.resource.data.sessionId,
-          request.resource.data.branchId
-        ) &&
-        isDispenseSessionMutationAllowed(request.resource.data.sessionId);
+        isValidDispenseItemCreate(itemId);
 
       allow update: if isAuth() &&
         isAuthorizedForBranch(resource.data.branchId) &&
@@ -1078,8 +1102,8 @@ service cloud.firestore {
       // creation, otherwise an already-committed Rescue settlement could be
       // made inconsistent with its source sale.
       // Ordinary medication sales retain the existing admin correction path.
-      allow update: if isAdmin() && resource.data.rescueSale != true;
-      allow delete: if isAdmin() && resource.data.rescueSale != true;
+      allow update: if isAdmin() && (!('rescueSale' in resource.data) || resource.data.rescueSale != true);
+      allow delete: if isAdmin() && (!('rescueSale' in resource.data) || resource.data.rescueSale != true);
     }
 
     // System Administrative Audit Logs
