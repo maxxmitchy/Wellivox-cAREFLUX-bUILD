@@ -2031,7 +2031,7 @@ fun QueueItemCard(
         CommunicationStatus.SENDING -> "Sending is in progress."
         CommunicationStatus.SENT -> "Sent. Delivery confirmation may still be pending."
         CommunicationStatus.DELIVERED -> "Delivery confirmed."
-        CommunicationStatus.FAILED -> "Check the error before trying again."
+        CommunicationStatus.FAILED -> "Review the error and choose the next step."
     }
 
     CarefluxCard(
