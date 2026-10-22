@@ -72,7 +72,7 @@ class OutboundMessageOutboxProcessorTest {
     }
 
     @Before
-    fun setUp() = runBlocking {
+    fun setUp(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
