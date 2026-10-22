@@ -319,6 +319,7 @@ fun CommunicationWorkspaceScreen(
 fun SteppedWorkflowView(
     viewModel: PharmacyViewModel,
     currentStep: CommunicationLifecycleStep,
+    canReviewApprovals: Boolean,
     activeDraft: CommunicationDraftItem?,
     customers: List<Customer>,
     alerts: List<CustomerAlert>,
@@ -364,8 +365,13 @@ fun SteppedWorkflowView(
         LifecycleStepIndicator(
             currentStep = currentStep,
             viewModel = viewModel,
+            canReviewApprovals = canReviewApprovals,
             onStepClicked = { step ->
-                if (!viewModel.canNavigateToStep(step)) {
+                if (step == CommunicationLifecycleStep.APPROVE && !canReviewApprovals) {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Only a pharmacist can approve a message.")
+                    }
+                } else if (!viewModel.canNavigateToStep(step)) {
                     val warning = viewModel.getStepPrerequisiteWarning(step) ?: "Complete the earlier steps before you can ${communicationStepDisplayName(step).lowercase()}."
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar(warning)
@@ -418,12 +424,14 @@ fun SteppedWorkflowView(
                 CommunicationLifecycleStep.APPROVE -> {
                     ApproveMessageView(
                         draft = activeDraft,
+                        canReviewApprovals = canReviewApprovals,
                         pharmacistName = pharmacistName,
                         viewModel = viewModel,
                         snackbarHostState = snackbarHostState,
                         onReturnToCompose = {
                             viewModel.setCommunicationWorkspaceStep(CommunicationLifecycleStep.COMPOSE)
-                        }
+                        },
+                        onReturnToTasks = onSwitchToQueue
                     )
                 }
                 CommunicationLifecycleStep.SEND -> {
@@ -478,6 +486,7 @@ private fun communicationStepDisplayName(step: CommunicationLifecycleStep): Stri
 fun LifecycleStepIndicator(
     currentStep: CommunicationLifecycleStep,
     viewModel: PharmacyViewModel,
+    canReviewApprovals: Boolean,
     onStepClicked: (CommunicationLifecycleStep) -> Unit
 ) {
     val steps = CommunicationLifecycleStep.values().filter { it != CommunicationLifecycleStep.AUDIT }
@@ -493,11 +502,13 @@ fun LifecycleStepIndicator(
         items(steps) { step ->
             val isCurrent = step == currentStep
             val isCompleted = step.stepNumber < currentStep.stepNumber
-            val isAllowed = viewModel.canNavigateToStep(step)
+            val isAllowed = viewModel.canNavigateToStep(step) &&
+                (step != CommunicationLifecycleStep.APPROVE || canReviewApprovals)
 
             FilterChip(
                 selected = isCurrent,
                 onClick = { onStepClicked(step) },
+                enabled = step != CommunicationLifecycleStep.APPROVE || canReviewApprovals,
                 label = {
                     Text(
                         text = "${step.stepNumber}. ${communicationStepDisplayName(step)}",
