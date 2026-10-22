@@ -24,8 +24,9 @@ internal suspend fun processOutboundMessageOutbox(
     val action = (payload["action"] as? String).orEmpty().trim()
     val payloadGlobalId = (payload["globalId"] as? String).orEmpty().trim()
     val payloadBranchId = (payload["branchId"] as? String).orEmpty().trim()
-    val payloadActorUid = (payload["originatingUserUid"] as? String)
-        ?: (payload["userUid"] as? String).orEmpty()
+    val payloadActorUid = ((payload["originatingUserUid"] as? String)
+        ?: (payload["userUid"] as? String)).orEmpty().trim()
+    val payloadClientTransactionId = (payload["clientTransactionId"] as? String).orEmpty().trim()
 
     if (record.entityId.isBlank() || payloadGlobalId != record.entityId) {
         return Result.failure(IllegalStateException("Outbound message globalId does not match the durable outbox identity."))
@@ -33,8 +34,11 @@ internal suspend fun processOutboundMessageOutbox(
     if (record.branchId.isBlank() || payloadBranchId != record.branchId) {
         return Result.failure(IllegalStateException("Outbound message branch does not match the durable outbox identity."))
     }
-    if (record.clientTransactionId.isBlank() || record.originatingUserUid.isBlank() || payloadActorUid != record.originatingUserUid) {
-        return Result.failure(IllegalStateException("Outbound message actor or transaction lineage is missing or inconsistent."))
+    if (record.clientTransactionId.isBlank() || payloadClientTransactionId != record.clientTransactionId) {
+        return Result.failure(IllegalStateException("Outbound message client transaction does not match its outbox identity."))
+    }
+    if (record.originatingUserUid.isBlank() || payloadActorUid != record.originatingUserUid) {
+        return Result.failure(IllegalStateException("Outbound message actor lineage is missing or inconsistent."))
     }
 
     if (action !in setOf("INITIATE", "STATUS_UPDATE")) {
