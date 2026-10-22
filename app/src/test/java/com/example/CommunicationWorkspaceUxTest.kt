@@ -134,6 +134,16 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
+    fun deliveryVerificationExplainsSentDeliveredAndOfflineStatesClearly() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("Delivered to patient’s device"))
+        assertTrue(source.contains("Sent — awaiting delivery confirmation"))
+        assertTrue(source.contains("Saved on this device. It has not been sent yet."))
+        assertTrue(source.contains("Message could not be sent"))
+        assertTrue(source.contains("Refresh delivery status"))
+        assertTrue(source.contains("Message history"))
+    }
+    @Test
     fun guidedWorkflowUsesPlainLanguageWithoutChangingLifecycleStates() {
         val source = sourceFile().readText()
         assertTrue(source.contains("CommunicationLifecycleStep.IDENTIFY -> \"Choose patient\""))
