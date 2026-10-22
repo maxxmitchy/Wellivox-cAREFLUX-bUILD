@@ -86,6 +86,9 @@ class CommunicationDraftStatusProjectionTest {
         val projected = original.withLatestDeliveryStatus(listOf(log("SENT", clientTransactionId = "other-tx")))
         assertSame(original, projected)
         assertEquals(CommunicationStatus.OFFLINE_PENDING, projected.status)
+
+        val wrongBranch = original.withLatestDeliveryStatus(listOf(log("SENT").copy(branchId = "branch-other")))
+        assertSame(original, wrongBranch)
     }
 
     @Test
