@@ -773,7 +773,8 @@ service cloud.firestore {
         request.resource.data.globalId == itemId &&
         request.resource.data.addedByUid == request.auth.uid &&
         request.resource.data.originatingUserUid == request.auth.uid &&
-        request.resource.data.version == 1 &&
+        request.resource.data.version is int &&
+        request.resource.data.version >= 1 &&
         (
           exists(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId)) ||
           existsAfter(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId))
