@@ -68,6 +68,20 @@ class Phase27DurableOutboxRemediationTest {
             .build()
         val dao = db.pharmacyDao()
 
+        // Medication/intervention DAO writes now enforce real parent lineage.
+        // Seed the referenced customer explicitly instead of relying on a nonexistent
+        // hard-coded foreign key in this isolated in-memory database.
+        dao.insertCustomer(
+            Customer(
+                id = 10,
+                name = "Triage Patient",
+                phoneNumber = "08012345678",
+                branchId = "BRANCH_LAGOS_01",
+                originatingUserUid = "USER_123",
+                clientTransactionId = "TRIAGE_PARENT_CUSTOMER_10"
+            )
+        )
+
         val inter = ClinicalIntervention(
             id = 0,
             customerId = 10,

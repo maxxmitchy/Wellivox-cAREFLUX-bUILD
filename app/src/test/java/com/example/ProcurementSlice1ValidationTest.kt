@@ -499,7 +499,19 @@ class ProcurementSlice1ValidationTest {
         // Detail sheet opened
         composeTestRule.onNodeWithTag("po_detail_back_button").assertExists().assertIsDisplayed()
         composeTestRule.onNodeWithTag("po_detail_status_badge").assertExists().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Paracetamol Syrup").assertExists().assertIsDisplayed()
+
+        // The detail sheet collects PO lines from Room independently of the PO header.
+        // Wait for that flow to publish the seeded line before asserting visible semantics.
+        composeTestRule.waitUntil(10_000L) {
+            composeTestRule.onAllNodesWithText(
+                "Paracetamol Syrup",
+                substring = false,
+                ignoreCase = false
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Paracetamol Syrup", useUnmergedTree = true)
+            .assertExists()
+            .assertIsDisplayed()
 
         // Back button returns to list
         composeTestRule.onNodeWithTag("po_detail_back_button").performClick()
