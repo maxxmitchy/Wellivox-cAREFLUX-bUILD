@@ -213,10 +213,18 @@ class OutboundMessageOutboxProcessorTest {
     @Test
     fun malformedOutboxIdentityFailsClosedWithoutDispatch() = runBlocking {
         val record = createOutbox(suffix = "04")
-        val badPayload = payloadMap(record) + ("globalId" to "MSG_DIFFERENT")
+        val validPayload = payloadMap(record)
+        val invalidPayloads = listOf(
+            validPayload + ("globalId" to "MSG_DIFFERENT"),
+            validPayload + ("branchId" to "BRANCH_DIFFERENT"),
+            validPayload + ("originatingUserUid" to "USER_DIFFERENT"),
+            validPayload + ("clientTransactionId" to "TX_DIFFERENT")
+        )
 
-        val result = processOutboundMessageOutbox(record, badPayload, dao, repository, userUid)
-        assertTrue(result.isFailure)
+        invalidPayloads.forEach { payload ->
+            val result = processOutboundMessageOutbox(record, payload, dao, repository, userUid)
+            assertTrue(result.isFailure)
+        }
         assertEquals(0, gateway.smsCalls)
     }
 
