@@ -268,6 +268,36 @@ class CarefluxMessagingTransportManager(
             throw IllegalStateException("Cannot retry message in state ${currentLog.deliveryStatus}")
         }
 
+        // Revalidate recipient branch linkage and channel consent at replay time.
+        // These may have changed while the device was offline.
+        val replayBlockReason = when {
+            !isRecipientAuthorizedForBranch(currentLog.recipientPhone, branchId) ->
+                "Outbound message blocked: recipient is no longer authorized for branch $branchId."
+            currentLog.channel.equals("WHATSAPP", ignoreCase = true) &&
+                !isWhatsAppConsentGrantedForBranch(currentLog.recipientPhone, branchId) ->
+                "WhatsApp dispatch blocked: explicit WhatsApp consent is not recorded for this patient."
+            else -> null
+        }
+
+        if (replayBlockReason != null) {
+            val blockedTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                originalClientTransactionId = currentLog.clientTransactionId,
+                status = "FAILED",
+                targetVersion = currentLog.version + 1L
+            )
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = currentLog.id,
+                newStatus = "FAILED",
+                providerMessageId = null,
+                errorMessage = replayBlockReason,
+                isRetryAttempt = true,
+                clientTransactionId = blockedTxId,
+                branchId = branchId,
+                userUid = userUid
+            )
+            return@withContext TransportDispatchResult.Blocked(replayBlockReason)
+        }
+
         if (currentLog.retryCount >= maxRetries) {
             val terminalFailedTxId = TransportIdentityDerivation.deriveStatusTransactionId(
                 originalClientTransactionId = currentLog.clientTransactionId,
