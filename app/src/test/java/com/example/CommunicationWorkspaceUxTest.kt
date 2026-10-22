@@ -146,6 +146,16 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
+    fun approvalActionsArePresentedOnlyForPharmacistRole() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("currentRole?.contains(\"pharmacist\", ignoreCase = true) == true"))
+        assertTrue(source.contains("if (!canReviewApprovals)"))
+        assertTrue(source.contains("Only a pharmacist can approve a message."))
+        assertTrue(source.contains("if (canReviewApprovals) item {"))
+        assertTrue(source.contains("Waiting for pharmacist approval"))
+        assertTrue(source.contains("onOpen(if (canReviewApprovals) CommunicationLifecycleStep.APPROVE else CommunicationLifecycleStep.VERIFY)"))
+    }
+    @Test
     fun workspaceProjectsLatestDeliveryLogStateIntoDraftViews() {
         val source = sourceFile().readText()
         assertTrue(source.contains("drafts.map { it.withLatestDeliveryStatus(smsLogs) }"))
