@@ -175,8 +175,6 @@ fun CommunicationWorkspaceScreen(
                             it.status == CommunicationStatus.DRAFT ||
                             it.status == CommunicationStatus.AWAITING_APPROVAL ||
                             it.status == CommunicationStatus.APPROVED ||
-                            it.status == CommunicationStatus.OFFLINE_PENDING ||
-                            it.status == CommunicationStatus.QUEUED ||
                             it.status == CommunicationStatus.FAILED
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1860,10 +1858,18 @@ fun ApprovalAndQueueHubView(
     onOpenDraftInWorkflow: (CommunicationDraftItem, CommunicationLifecycleStep) -> Unit,
     onViewDraftDetails: (CommunicationDraftItem) -> Unit
 ) {
-    var selectedQueueFilter by remember { mutableStateOf("ALL") }
+    var selectedQueueFilter by remember { mutableStateOf("ACTION_REQUIRED") }
 
     val filteredDrafts = remember(drafts, selectedQueueFilter) {
         when (selectedQueueFilter) {
+            "ACTION_REQUIRED" -> drafts.filter {
+                it.status in listOf(
+                    CommunicationStatus.DRAFT,
+                    CommunicationStatus.AWAITING_APPROVAL,
+                    CommunicationStatus.APPROVED,
+                    CommunicationStatus.FAILED
+                )
+            }
             "AWAITING_APPROVAL" -> drafts.filter { it.status == CommunicationStatus.AWAITING_APPROVAL }
             "APPROVED" -> drafts.filter { it.status == CommunicationStatus.APPROVED }
             "OFFLINE_PENDING" -> drafts.filter { it.status == CommunicationStatus.OFFLINE_PENDING }
@@ -1879,11 +1885,27 @@ fun ApprovalAndQueueHubView(
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
+        Text(
+            text = "Start here for drafts, approvals and failed deliveries. Messages waiting to sync or send remain available in the filters.",
+            style = CarefluxTheme.typography.metadata,
+            color = CarefluxTheme.colors.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
+
         // Quick Filters
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
+            item {
+                FilterChip(
+                    selected = selectedQueueFilter == "ACTION_REQUIRED",
+                    onClick = { selectedQueueFilter = "ACTION_REQUIRED" },
+                    label = {
+                        Text("Needs attention (${drafts.count { it.status in listOf(CommunicationStatus.DRAFT, CommunicationStatus.AWAITING_APPROVAL, CommunicationStatus.APPROVED, CommunicationStatus.FAILED) }})")
+                    }
+                )
+            }
             item {
                 FilterChip(
                     selected = selectedQueueFilter == "ALL",
