@@ -148,7 +148,12 @@ class CommunicationWorkspaceUxTest {
     @Test
     fun approvalActionsArePresentedOnlyForPharmacistRole() {
         val source = sourceFile().readText()
-        assertTrue(source.contains("currentRole?.contains(\"pharmacist\", ignoreCase = true) == true"))
+        assertTrue(source.contains("!isProfileLoading && currentRole?.contains(\"pharmacist\", ignoreCase = true) == true"))
+        val approvalViewStart = source.indexOf("fun ApproveMessageView(")
+        val readOnlyGate = source.indexOf("if (!canReviewApprovals)", approvalViewStart)
+        val approvalControls = source.indexOf("var signOffConfirmed", readOnlyGate)
+        assertTrue(approvalViewStart >= 0 && readOnlyGate > approvalViewStart && approvalControls > readOnlyGate)
+        assertTrue(source.substring(readOnlyGate, approvalControls).contains("return"))
         assertTrue(source.contains("if (!canReviewApprovals)"))
         assertTrue(source.contains("Only a pharmacist can approve a message."))
         assertTrue(source.contains("if (canReviewApprovals) item {"))
