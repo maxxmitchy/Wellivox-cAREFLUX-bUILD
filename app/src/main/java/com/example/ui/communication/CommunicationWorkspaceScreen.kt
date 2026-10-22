@@ -2307,6 +2307,17 @@ fun StatusSemanticBadge(status: CommunicationStatus) {
 @Composable
 fun StatusStringBadge(status: String) {
     val normalized = status.lowercase()
+    val label = when {
+        normalized == "transient_failed" -> "Temporary failure"
+        normalized == "queued" -> "Queued to send"
+        normalized == "offline_pending" || normalized.contains("sync pending") -> "Waiting to sync"
+        normalized == "blocked" -> "Blocked"
+        normalized == "failed" -> "Failed"
+        normalized == "sent" -> "Sent"
+        normalized == "delivered" -> "Delivered"
+        normalized == "sending" -> "Sending"
+        else -> status.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }
+    }
     val color = when {
         normalized.contains("failed") || normalized.contains("blocked") -> CarefluxTheme.colors.error
         normalized.contains("delivered") || normalized.contains("sent") -> CarefluxTheme.colors.primary
@@ -2324,7 +2335,7 @@ fun StatusStringBadge(status: String) {
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(Modifier.size(7.dp).background(color, CircleShape))
-            Text(status.uppercase(), color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
+            Text(label, color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -2342,7 +2353,7 @@ fun AuditDetailDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Communication Audit Record #${log.id}",
+                text = "Message details",
                 fontWeight = FontWeight.Medium
             )
         },
@@ -2381,7 +2392,7 @@ fun AuditDetailDialog(
         confirmButton = { CarefluxButton(text = "Close", onClick = onDismiss) },
         dismissButton = {
             if (log.deliveryStatus.equals("sent", ignoreCase = true)) {
-                CarefluxButton(text = "Check carrier delivery", onClick = { onReconcile(); onDismiss() })
+                CarefluxButton(text = "Refresh delivery status", onClick = { onReconcile(); onDismiss() })
             }
         }
     )
@@ -2399,7 +2410,7 @@ fun DraftDetailDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Draft & Authorization Details",
+                text = "Message details",
                 fontWeight = FontWeight.Medium
             )
         },
