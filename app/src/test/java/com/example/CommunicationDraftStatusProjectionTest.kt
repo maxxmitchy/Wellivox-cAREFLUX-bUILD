@@ -47,9 +47,9 @@ class CommunicationDraftStatusProjectionTest {
     fun offlineQueueRemainsNotSentUntilDeliveryLogAdvances() {
         val projected = draft().withLatestDeliveryStatus(listOf(log("QUEUED")))
         assertEquals(CommunicationStatus.OFFLINE_PENDING, projected.status)
-        assertEquals(41, projected.outboundSmsLogId)
+        assertEquals(41, projected.outboundSmsLogId ?: -1)
         assertFalse(projected.isRetryable)
-        assertEquals(null, projected.errorMessage)
+        assertTrue(projected.errorMessage == null)
     }
 
     @Test
