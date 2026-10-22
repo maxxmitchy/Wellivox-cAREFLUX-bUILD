@@ -25,9 +25,10 @@ service cloud.firestore {
 
     function isApprovedProfile(profile) {
       // Legacy profiles may omit approval/suspension fields or store null.
-      return
+      return (
         (!('isApproved' in profile) || profile.isApproved == null || profile.isApproved == true) &&
-        (!('isSuspended' in profile) || profile.isSuspended == null || profile.isSuspended == false);
+        (!('isSuspended' in profile) || profile.isSuspended == null || profile.isSuspended == false)
+      );
     }
 
     function isApprovedStaff() {
@@ -51,20 +52,17 @@ service cloud.firestore {
     // Root branch remains the user's primary/legacy branch identity.
     // Active branch may differ for an approved multi-branch user.
     function getRootBranchId() {
-      return getRootBranchIdFromProfile(getProfile());
+      return userExists() ? getRootBranchIdFromProfile(getProfile()) : null;
     }
 
     function getActiveBranchId() {
-      let profile = getProfile();
-      let rootBranchId = getRootBranchIdFromProfile(profile);
-      return getActiveBranchIdFromProfile(profile, rootBranchId);
+      return userExists() ? getActiveBranchIdFromProfile(getProfile(), getRootBranchId()) : null;
     }
 
     // Effective tenant branch used by branch-scoped application data.
     // Resolve the profile and effective branch once per evaluation, then
     // validate an active branch against branch_access / manager / creator.
-    function getBranchId() {
-      let profile = getProfile();
+    function getBranchIdForProfile(profile) {
       let rootBranchId = getRootBranchIdFromProfile(profile);
       let activeBranchId = getActiveBranchIdFromProfile(profile, rootBranchId);
       let accessPath = /databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId);
@@ -82,6 +80,10 @@ service cloud.firestore {
           creator
         )
       ) ? activeBranchId : rootBranchId;
+    }
+
+    function getBranchId() {
+      return userExists() ? getBranchIdForProfile(getProfile()) : null;
     }
 
     function isAdmin() {
