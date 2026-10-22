@@ -671,33 +671,48 @@ service cloud.firestore {
         );
     }
 
-    function isDispenseSessionMutationAllowed(sessionId) {
+    function isDispenseSessionMutationAllowed(sessionId, branchId) {
       let sessionPath = /databases/$(database)/documents/branch_dispense_sessions/$(sessionId);
-      let branchId = getBranchId();
+      return isDispenseSessionMutationAllowedForExisting(sessionPath, branchId) ||
+        isDispenseSessionMutationAllowedForAfter(sessionPath, branchId);
+    }
+
+    function isDispenseSessionMutationAllowedForExisting(sessionPath, branchId) {
       let sessionExists = exists(sessionPath);
+      return sessionExists &&
+        get(sessionPath).data.branchId == branchId &&
+        (
+          !('claimedByUid' in get(sessionPath).data) ||
+          get(sessionPath).data.claimedByUid == null ||
+          get(sessionPath).data.claimedByUid == '' ||
+          get(sessionPath).data.claimedByUid == request.auth.uid
+        );
+    }
+
+    function isDispenseSessionMutationAllowedForAfter(sessionPath, branchId) {
       let sessionAfterExists = existsAfter(sessionPath);
-      return (
+      return sessionAfterExists &&
+        getAfter(sessionPath).data.branchId == branchId &&
         (
-          sessionExists &&
-          get(sessionPath).data.branchId == branchId &&
-          (
-            !('claimedByUid' in get(sessionPath).data) ||
-            get(sessionPath).data.claimedByUid == null ||
-            get(sessionPath).data.claimedByUid == '' ||
-            get(sessionPath).data.claimedByUid == request.auth.uid
-          )
-        ) ||
-        (
-          sessionAfterExists &&
-          getAfter(sessionPath).data.branchId == branchId &&
-          (
-            !('claimedByUid' in getAfter(sessionPath).data) ||
-            getAfter(sessionPath).data.claimedByUid == null ||
-            getAfter(sessionPath).data.claimedByUid == '' ||
-            getAfter(sessionPath).data.claimedByUid == request.auth.uid
-          )
-        )
-      );
+          !('claimedByUid' in getAfter(sessionPath).data) ||
+          getAfter(sessionPath).data.claimedByUid == null ||
+          getAfter(sessionPath).data.claimedByUid == '' ||
+          getAfter(sessionPath).data.claimedByUid == request.auth.uid
+        );
+    }
+
+    function isValidDispenseItemCreate(itemId) {
+      let item = request.resource.data;
+      let branchId = getBranchId();
+      return branchId != null &&
+        item.branchId == branchId &&
+        item.globalId == itemId &&
+        item.addedByUid == request.auth.uid &&
+        item.originatingUserUid == request.auth.uid &&
+        item.version is int &&
+        item.version >= 1 &&
+        isDispenseSessionBranchCompatible(item.sessionId, branchId) &&
+        isDispenseSessionMutationAllowed(item.sessionId, branchId);
     }
 
     // For standalone item writes, validate an existing parent session with get().
@@ -789,18 +804,7 @@ service cloud.firestore {
         isAuthorizedForBranch(resource.data.branchId);
 
       allow create: if isAuth() &&
-        getBranchId() != null &&
-        request.resource.data.branchId == getBranchId() &&
-        request.resource.data.globalId == itemId &&
-        request.resource.data.addedByUid == request.auth.uid &&
-        request.resource.data.originatingUserUid == request.auth.uid &&
-        request.resource.data.version is int &&
-        request.resource.data.version >= 1 &&
-        isDispenseSessionBranchCompatible(
-          request.resource.data.sessionId,
-          request.resource.data.branchId
-        ) &&
-        isDispenseSessionMutationAllowed(request.resource.data.sessionId);
+        isValidDispenseItemCreate(itemId);
 
       allow update: if isAuth() &&
         isAuthorizedForBranch(resource.data.branchId) &&
