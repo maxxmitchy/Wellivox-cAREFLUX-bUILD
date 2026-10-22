@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import java.io.File
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.Organization
@@ -19,7 +20,6 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -220,6 +220,15 @@ class OutboundMessageOutboxProcessorTest {
         assertEquals(0, gateway.smsCalls)
     }
 
+    @Test
+    fun cloudSyncWorkerRoutesOutboundMessagesThroughTheDedicatedProcessor() {
+        val relative = "src/main/java/com/example/work/CloudSyncWorker.kt"
+        val candidates = listOf(File(relative), File("app/$relative"), File("../$relative"), File("../../$relative"))
+        val workerSource = candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("CloudSyncWorker.kt not found from ${File(".").absolutePath}")
+        assertTrue(workerSource.contains("if (inProgressRecord.entityType == \"OUTBOUND_MESSAGE\")"))
+        assertTrue(workerSource.contains("return processOutboundMessageOutbox("))
+    }
     @Test
     fun terminalFailedMessageIsAcknowledgedWithoutAutomaticRetry() = runBlocking {
         val record = createOutbox(status = "FAILED", suffix = "05")
