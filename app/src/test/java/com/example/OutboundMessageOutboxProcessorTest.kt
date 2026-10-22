@@ -245,6 +245,18 @@ class OutboundMessageOutboxProcessorTest {
             val result = processOutboundMessageOutbox(record, payload, dao, repository, userUid)
             assertTrue(result.isFailure)
         }
+        val forgedActor = "USER_DIFFERENT"
+        val mismatchedActorRecord = record.copy(originatingUserUid = forgedActor)
+        val mismatchedActorPayload = validPayload + ("originatingUserUid" to forgedActor)
+        assertTrue(
+            processOutboundMessageOutbox(
+                mismatchedActorRecord,
+                mismatchedActorPayload,
+                dao,
+                repository,
+                userUid
+            ).isFailure
+        )
         assertEquals(0, gateway.smsCalls)
     }
 
