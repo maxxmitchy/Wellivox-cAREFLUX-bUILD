@@ -190,7 +190,19 @@ private fun DispenseSessionSharedBar(
                     }
 
                     if (isActive) {
-                        Text("OPEN", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = TealPrimary, modifier = Modifier.padding(horizontal = 6.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = TealSurface,
+                            contentColor = TealPrimary,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        ) {
+                            Text(
+                                "ACTIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     when {
