@@ -613,7 +613,7 @@ fun IdentifyRecipientView(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search by patient name, phone (+234), or condition...") },
+            placeholder = { Text("Search by name, phone number, notes, or allergies…") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotBlank()) {
@@ -641,17 +641,17 @@ fun IdentifyRecipientView(
             FilterChip(
                 selected = selectedFilter == "ALL",
                 onClick = { selectedFilter = "ALL" },
-                label = { Text("All Patients (${customers.size})") }
+                label = { Text("All patients (${customers.size})") }
             )
             FilterChip(
                 selected = selectedFilter == "ALERTS",
                 onClick = { selectedFilter = "ALERTS" },
-                label = { Text("Has Clinical Alert (${alerts.size})") }
+                label = { Text("Clinical alerts (${alerts.size})") }
             )
             FilterChip(
                 selected = selectedFilter == "SMS_OPTED",
                 onClick = { selectedFilter = "SMS_OPTED" },
-                label = { Text("SMS Opt-In") }
+                label = { Text("SMS consent") }
             )
         }
 
@@ -673,7 +673,7 @@ fun IdentifyRecipientView(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No matching patients found in branch registry.",
+                        text = "No patients match your search.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -735,7 +735,7 @@ fun PatientIdentifyCard(
                 if (customer.consentSmsRefills) {
                     AssistChip(
                         onClick = {},
-                        label = { Text("SMS Opt-In", fontSize = 11.sp) },
+                        label = { Text("SMS consent recorded", fontSize = 11.sp) },
                         leadingIcon = {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp))
                         },
@@ -747,7 +747,7 @@ fun PatientIdentifyCard(
                 } else {
                     AssistChip(
                         onClick = {},
-                        label = { Text("No SMS Opt-In", fontSize = 11.sp) },
+                        label = { Text("No SMS consent", fontSize = 11.sp) },
                         colors = AssistChipDefaults.assistChipColors(
                             containerColor = CarefluxTheme.colors.surface,
                             labelColor = CarefluxTheme.colors.onSurfaceVariant
