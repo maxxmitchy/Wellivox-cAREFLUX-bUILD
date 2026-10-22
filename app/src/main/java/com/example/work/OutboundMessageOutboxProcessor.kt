@@ -63,6 +63,9 @@ internal suspend fun processOutboundMessageOutbox(
     if (action == "INITIATE" && log.clientTransactionId != record.clientTransactionId) {
         return Result.failure(IllegalStateException("Outbound message transaction does not match its log."))
     }
+    if (action == "INITIATE" && log.originatingUserUid != record.originatingUserUid) {
+        return Result.failure(IllegalStateException("Outbound message originating actor does not match its local log."))
+    }
     if (action == "STATUS_UPDATE") {
         val payloadLogId = (payload["id"] as? Number)?.toInt()
         if (payloadLogId != null && payloadLogId != log.id) {
