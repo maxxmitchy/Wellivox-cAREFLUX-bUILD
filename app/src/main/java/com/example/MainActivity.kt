@@ -1033,7 +1033,7 @@ fun PharmacyRootScreen(
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(record.entityType + " • " + record.operationType, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                        Text(record.errorMessage?.takeIf { it.isNotBlank() } ?: "No error detail recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                        Text(record.errorMessage?.takeIf { it.isNotBlank() } ?: "No error detail recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, softWrap = true)
                                     }
                                 }
                             }
