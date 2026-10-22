@@ -37,14 +37,27 @@ internal suspend fun processOutboundMessageOutbox(
         return Result.failure(IllegalStateException("Outbound message actor or transaction lineage is missing or inconsistent."))
     }
 
-    val log = dao.getSmsLogByClientTransactionId(record.clientTransactionId)
-        ?: return Result.failure(IllegalStateException("Outbound message log is missing for ${record.clientTransactionId}."))
+    if (action !in setOf("INITIATE", "STATUS_UPDATE")) {
+        return Result.failure(IllegalStateException("Unsupported outbound message outbox action: $action"))
+    }
 
-    if (log.globalId != record.entityId ||
-        log.clientTransactionId != record.clientTransactionId ||
-        log.branchId != record.branchId
-    ) {
+    val log = if (action == "STATUS_UPDATE") {
+        dao.getSmsLogByGlobalId(record.entityId)
+    } else {
+        dao.getSmsLogByClientTransactionId(record.clientTransactionId)
+    } ?: return Result.failure(IllegalStateException("Outbound message log is missing for ${record.entityId}."))
+
+    if (log.globalId != record.entityId || log.branchId != record.branchId) {
         return Result.failure(IllegalStateException("Outbound message log identity does not match its outbox record."))
+    }
+    if (action == "INITIATE" && log.clientTransactionId != record.clientTransactionId) {
+        return Result.failure(IllegalStateException("Outbound message transaction does not match its log."))
+    }
+    if (action == "STATUS_UPDATE") {
+        val payloadLogId = (payload["id"] as? Number)?.toInt()
+        if (payloadLogId != null && payloadLogId != log.id) {
+            return Result.failure(IllegalStateException("Outbound message status update points to a different local log."))
+        }
     }
 
     return when (action) {
