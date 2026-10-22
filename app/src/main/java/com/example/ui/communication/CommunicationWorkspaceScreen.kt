@@ -72,6 +72,10 @@ fun CommunicationWorkspaceScreen(
     val alerts by viewModel.customerAlerts.collectAsState()
     val medications by viewModel.customerMedications.collectAsState()
     val engagementContext by viewModel.activeCommunicationContext.collectAsStateWithLifecycle()
+    val displayDrafts = remember(drafts, smsLogs) {
+        drafts.map { it.withLatestDeliveryStatus(smsLogs) }
+    }
+    val displayActiveDraft = activeDraft?.withLatestDeliveryStatus(smsLogs)
 
     var activeTabMode by remember { mutableIntStateOf(0) } // 0 = Stepped Workflow, 1 = Approvals & Queue, 2 = Audit Log
     val snackbarHostState = remember { SnackbarHostState() }
@@ -171,7 +175,7 @@ fun CommunicationWorkspaceScreen(
                     selected = activeTabMode == 1,
                     onClick = { activeTabMode = 1 },
                     text = {
-                        val pendingCount = drafts.count {
+                        val pendingCount = displayDrafts.count {
                             it.status == CommunicationStatus.DRAFT ||
                             it.status == CommunicationStatus.AWAITING_APPROVAL ||
                             it.status == CommunicationStatus.APPROVED ||
@@ -219,7 +223,7 @@ fun CommunicationWorkspaceScreen(
                     SteppedWorkflowView(
                         viewModel = viewModel,
                         currentStep = currentStep,
-                        activeDraft = activeDraft,
+                        activeDraft = displayActiveDraft,
                         customers = customers,
                         alerts = alerts,
                         medications = medications,
@@ -234,7 +238,7 @@ fun CommunicationWorkspaceScreen(
                     // Approval & Queue Management Hub
                     ApprovalAndQueueHubView(
                         viewModel = viewModel,
-                        drafts = drafts,
+                        drafts = displayDrafts,
                         isOnline = isOnline,
                         snackbarHostState = snackbarHostState,
                         onOpenDraftInWorkflow = { draft, step ->
@@ -260,7 +264,7 @@ fun CommunicationWorkspaceScreen(
                     // Communication Audit Trail View
                     CommunicationAuditTrailView(
                         smsLogs = smsLogs,
-                        drafts = drafts,
+                        drafts = displayDrafts,
                         viewModel = viewModel,
                         onInspectLog = { log ->
                             selectedAuditItem = log
@@ -296,7 +300,7 @@ fun CommunicationWorkspaceScreen(
     // Detail Dialog for Draft / Queue Item
     selectedDraftDetail?.let { draft ->
         DraftDetailDialog(
-            draft = draft,
+            draft = draft.withLatestDeliveryStatus(smsLogs),
             onDismiss = { selectedDraftDetail = null }
         )
     }
