@@ -111,7 +111,8 @@ class InventoryItemSchemaContractTest {
                 PharmacyDatabase.MIGRATION_72_73,
                 PharmacyDatabase.MIGRATION_73_74,
                 PharmacyDatabase.MIGRATION_74_75,
-                PharmacyDatabase.MIGRATION_75_76
+                PharmacyDatabase.MIGRATION_75_76,
+                PharmacyDatabase.MIGRATION_76_77
             )
             .allowMainThreadQueries()
             .build()
