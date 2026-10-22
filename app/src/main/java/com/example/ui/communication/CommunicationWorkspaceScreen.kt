@@ -50,7 +50,6 @@ import com.example.ui.components.controls.CarefluxIconButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.theme.CarefluxTheme
 import com.example.util.CarefluxMessagingManager
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -198,7 +197,19 @@ fun CommunicationWorkspaceScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = when (activeTabMode) {
+                    0 -> "Create a patient message. You can review it before sending or save it to finish later."
+                    1 -> "Continue drafts, review messages awaiting approval, and resolve items waiting to send."
+                    else -> "Find previous messages and check whether they were sent, delivered, or need attention."
+                },
+                style = CarefluxTheme.typography.metadata,
+                color = CarefluxTheme.colors.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .testTag("comm_workspace_destination_help")
+            )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (activeTabMode) {
