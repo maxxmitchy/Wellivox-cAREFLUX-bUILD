@@ -115,6 +115,17 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("Refresh delivery status"))
         assertTrue(source.contains("No message history yet."))
     }
+
+    @Test
+    fun guidedWorkflowUsesPlainLanguageWithoutChangingLifecycleStates() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("CommunicationLifecycleStep.IDENTIFY -> \"Choose patient\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.REVIEW -> \"Review patient\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.COMPOSE -> \"Write message\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.APPROVE -> \"Get approval\""))
+        assertTrue(source.contains("CommunicationLifecycleStep.VERIFY -> \"Check delivery\""))
+        assertTrue(source.contains("viewModel.canNavigateToStep(step)"))
+    }
     @Test
     fun onlyUnsubmittedDraftsExposeDeleteActionInQueue() {
         val source = sourceFile().readText()
