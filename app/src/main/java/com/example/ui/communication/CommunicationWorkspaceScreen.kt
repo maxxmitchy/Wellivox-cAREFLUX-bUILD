@@ -68,6 +68,10 @@ fun CommunicationWorkspaceScreen(
     val isMessagingEnabled by viewModel.isMessagingEnabled.collectAsState()
     val currentBranchName by viewModel.currentPharmacistBranchName.collectAsState()
     val pharmacistName by viewModel.currentPharmacistName.collectAsState()
+    val currentRole by viewModel.currentPharmacistRole.collectAsState()
+    val isProfileLoading by viewModel.isProfileLoading.collectAsState()
+    // Presentation only: the trusted backend remains the authority for approval permissions.
+    val canReviewApprovals = !isProfileLoading && currentRole?.contains("pharmacist", ignoreCase = true) == true
     val customers by viewModel.customers.collectAsState()
     val alerts by viewModel.customerAlerts.collectAsState()
     val medications by viewModel.customerMedications.collectAsState()
@@ -177,7 +181,7 @@ fun CommunicationWorkspaceScreen(
                     text = {
                         val pendingCount = displayDrafts.count {
                             it.status == CommunicationStatus.DRAFT ||
-                            it.status == CommunicationStatus.AWAITING_APPROVAL ||
+                            (canReviewApprovals && it.status == CommunicationStatus.AWAITING_APPROVAL) ||
                             it.status == CommunicationStatus.APPROVED ||
                             it.status == CommunicationStatus.FAILED
                         }
@@ -223,6 +227,7 @@ fun CommunicationWorkspaceScreen(
                     SteppedWorkflowView(
                         viewModel = viewModel,
                         currentStep = currentStep,
+                        canReviewApprovals = canReviewApprovals,
                         activeDraft = displayActiveDraft,
                         customers = customers,
                         alerts = alerts,
@@ -240,6 +245,7 @@ fun CommunicationWorkspaceScreen(
                         viewModel = viewModel,
                         drafts = displayDrafts,
                         isOnline = isOnline,
+                        canReviewApprovals = canReviewApprovals,
                         snackbarHostState = snackbarHostState,
                         onOpenDraftInWorkflow = { draft, step ->
                             viewModel.setActiveCommunicationDraft(draft)
