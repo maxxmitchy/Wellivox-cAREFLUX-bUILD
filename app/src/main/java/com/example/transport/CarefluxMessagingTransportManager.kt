@@ -134,10 +134,24 @@ class CarefluxMessagingTransportManager(
         ).toInt()
 
         // 4. Dispatch through transport gateway
-        val dispatchResult = if (request.channel.equals("WHATSAPP", ignoreCase = true)) {
-            transportGateway.dispatchWhatsApp(request)
-        } else {
-            transportGateway.dispatchSms(request)
+        // Revalidate recipient authorization and channel consent at replay time.
+        // Consent or branch linkage may have changed since this message was queued offline.
+        // Return Blocked through the existing status-transition path so the message is
+        // persisted as FAILED and is not retried indefinitely or transmitted without consent.
+        val dispatchResult = when {
+            !isRecipientAuthorizedForBranch(request.recipientPhone, branchId) ->
+                TransportDispatchResult.Blocked(
+                    "Outbound message blocked: recipient is no longer authorized for branch $branchId."
+                )
+            request.channel.equals("WHATSAPP", ignoreCase = true) &&
+                !isWhatsAppConsentGrantedForBranch(request.recipientPhone, branchId) ->
+                TransportDispatchResult.Blocked(
+                    "WhatsApp dispatch blocked: explicit WhatsApp consent is not recorded for this patient."
+                )
+            request.channel.equals("WHATSAPP", ignoreCase = true) ->
+                transportGateway.dispatchWhatsApp(request)
+            else ->
+                transportGateway.dispatchSms(request)
         }
 
         // 5. Update status atomically in Room + Outbox based on result
