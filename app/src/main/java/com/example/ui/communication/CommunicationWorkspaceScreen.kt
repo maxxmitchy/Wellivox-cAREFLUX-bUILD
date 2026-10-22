@@ -1968,7 +1968,7 @@ fun ApprovalAndQueueHubView(
                     selected = selectedQueueFilter == "ACTION_REQUIRED",
                     onClick = { selectedQueueFilter = "ACTION_REQUIRED" },
                     label = {
-                        Text("Needs attention (${drafts.count { it.status in listOf(CommunicationStatus.DRAFT, CommunicationStatus.AWAITING_APPROVAL, CommunicationStatus.APPROVED, CommunicationStatus.FAILED) }})")
+                        Text("Needs attention (${drafts.count { it.status == CommunicationStatus.DRAFT || (canReviewApprovals && it.status == CommunicationStatus.AWAITING_APPROVAL) || it.status == CommunicationStatus.APPROVED || it.status == CommunicationStatus.FAILED }})")
                     }
                 )
             }
