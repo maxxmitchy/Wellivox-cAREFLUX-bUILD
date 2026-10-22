@@ -4,6 +4,8 @@ import android.content.Context
 import java.io.File
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.Customer
+import com.example.data.CustomerBranch
 import com.example.data.Organization
 import com.example.data.OutboundSmsLog
 import com.example.data.PharmacyDatabase
