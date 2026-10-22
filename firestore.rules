@@ -696,6 +696,23 @@ service cloud.firestore {
       );
     }
 
+    // For standalone item writes, validate an existing parent session with get().
+    // Use getAfter() only when the parent session is created in the same atomic
+    // batch/transaction as the item.
+    function isDispenseSessionBranchCompatible(sessionId, itemBranchId) {
+      return (
+        (
+          exists(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)) &&
+          get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.branchId == itemBranchId
+        ) ||
+        (
+          !exists(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)) &&
+          existsAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)) &&
+          getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.branchId == itemBranchId
+        )
+      );
+    }
+
     // ============================================================
     // 5A. SHARED REAL-TIME DISPENSING WORKSPACES
     // ============================================================
@@ -775,11 +792,10 @@ service cloud.firestore {
         request.resource.data.originatingUserUid == request.auth.uid &&
         request.resource.data.version is int &&
         request.resource.data.version >= 1 &&
-        (
-          exists(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId)) ||
-          existsAfter(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId))
+        isDispenseSessionBranchCompatible(
+          request.resource.data.sessionId,
+          request.resource.data.branchId
         ) &&
-        getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId)).data.branchId == request.resource.data.branchId &&
         isDispenseSessionMutationAllowed(request.resource.data.sessionId);
 
       allow update: if isAuth() &&
