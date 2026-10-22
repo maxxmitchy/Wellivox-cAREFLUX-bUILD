@@ -1690,7 +1690,7 @@ fun VerifyDeliveryView(
 ) {
     if (draft == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No dispatch status to verify.")
+            Text("Select a message to check its status.")
         }
         return
     }
@@ -1722,14 +1722,14 @@ fun VerifyDeliveryView(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = if (draft.status == CommunicationStatus.DELIVERED) "Delivered to Handset" else "Confirmed Sent via Gateway",
+                    text = if (draft.status == CommunicationStatus.DELIVERED) "Delivered to patient’s device" else "Sent — awaiting delivery confirmation",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Provider Ref: ${draft.providerMessageId ?: "CONFIRMED"}",
+                    text = "Delivery reference: ${draft.providerMessageId ?: "CONFIRMED"}",
                     style = CarefluxTheme.typography.bodySecondary,
                     fontFamily = FontFamily.Monospace,
                     color = CarefluxTheme.colors.onSurfaceVariant
@@ -1744,14 +1744,14 @@ fun VerifyDeliveryView(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Offline / Sync Pending",
+                    text = "Waiting to sync",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Message safely persisted in local Room Outbox. Never claimed as sent. Will dispatch when network connection is restored.",
+                    text = "Saved on this device. It has not been sent yet. It will be sent when the connection returns.",
                     style = CarefluxTheme.typography.bodySecondary,
                     textAlign = TextAlign.Center,
                     color = CarefluxTheme.colors.onSurfaceVariant,
@@ -1767,7 +1767,7 @@ fun VerifyDeliveryView(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Dispatch Failed",
+                    text = "Message could not be sent",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.error
@@ -1783,7 +1783,7 @@ fun VerifyDeliveryView(
             else -> {
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Processing Status: ${draft.status.displayName}...")
+                Text("Message status: ${draft.status.displayName}")
             }
         }
 
@@ -1792,7 +1792,7 @@ fun VerifyDeliveryView(
         // Action Buttons: Reconcile delivery status, view audit, new message
         if (draft.status == CommunicationStatus.SENT) {
             CarefluxSecondaryButton(
-                text = "Reconcile carrier delivery status",
+                text = "Refresh delivery status",
                 onClick = {
                     draft.outboundSmsLogId?.let { logId ->
                         isCheckingDelivery = true
@@ -1825,7 +1825,7 @@ fun VerifyDeliveryView(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CarefluxButton(
-                text = "View in Audit",
+                text = "Message history",
                 onClick = onViewAudit,
                 icon = Icons.Default.ListAlt,
                 modifier = Modifier
