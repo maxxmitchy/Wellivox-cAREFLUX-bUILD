@@ -180,7 +180,7 @@ fun CommunicationWorkspaceScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Tasks")
                             if (pendingCount > 0) {
-                                Badge(containerColor = CarefluxTheme.colors.error) {
+                                Badge(containerColor = CarefluxTheme.colors.secondary) {
                                     Text(pendingCount.toString())
                                 }
                             }
