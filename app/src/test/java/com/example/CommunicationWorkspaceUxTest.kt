@@ -158,6 +158,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("Only a pharmacist can approve a message."))
         assertTrue(source.contains("if (canReviewApprovals) item {"))
         assertTrue(source.contains("Waiting for pharmacist approval"))
+        assertTrue(source.contains("This message is marked approved but has no recorded approval reference."))
         assertTrue(source.contains("onOpen(if (canReviewApprovals) CommunicationLifecycleStep.APPROVE else CommunicationLifecycleStep.VERIFY)"))
     }
     @Test
