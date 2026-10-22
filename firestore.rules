@@ -672,25 +672,29 @@ service cloud.firestore {
     }
 
     function isDispenseSessionMutationAllowed(sessionId) {
+      let sessionPath = /databases/$(database)/documents/branch_dispense_sessions/$(sessionId);
+      let branchId = getBranchId();
+      let sessionExists = exists(sessionPath);
+      let sessionAfterExists = existsAfter(sessionPath);
       return (
         (
-          exists(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)) &&
-          get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.branchId == getBranchId() &&
+          sessionExists &&
+          get(sessionPath).data.branchId == branchId &&
           (
-            !('claimedByUid' in get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data) ||
-            get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == null ||
-            get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == '' ||
-            get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == request.auth.uid
+            !('claimedByUid' in get(sessionPath).data) ||
+            get(sessionPath).data.claimedByUid == null ||
+            get(sessionPath).data.claimedByUid == '' ||
+            get(sessionPath).data.claimedByUid == request.auth.uid
           )
         ) ||
         (
-          existsAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)) &&
-          getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.branchId == getBranchId() &&
+          sessionAfterExists &&
+          getAfter(sessionPath).data.branchId == branchId &&
           (
-            !('claimedByUid' in getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data) ||
-            getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == null ||
-            getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == '' ||
-            getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == request.auth.uid
+            !('claimedByUid' in getAfter(sessionPath).data) ||
+            getAfter(sessionPath).data.claimedByUid == null ||
+            getAfter(sessionPath).data.claimedByUid == '' ||
+            getAfter(sessionPath).data.claimedByUid == request.auth.uid
           )
         )
       );
