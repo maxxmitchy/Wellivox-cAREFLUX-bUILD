@@ -339,7 +339,7 @@ fun SteppedWorkflowView(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "${currentStep.stepNumber} of 6 • ${currentStep.title}",
+                    text = "${currentStep.stepNumber} of 6 • ${communicationStepDisplayName(currentStep)}",
                     style = CarefluxTheme.typography.bodySecondary,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
@@ -358,7 +358,7 @@ fun SteppedWorkflowView(
             viewModel = viewModel,
             onStepClicked = { step ->
                 if (!viewModel.canNavigateToStep(step)) {
-                    val warning = viewModel.getStepPrerequisiteWarning(step) ?: "Prerequisites not met for ${step.title} step."
+                    val warning = viewModel.getStepPrerequisiteWarning(step) ?: "Complete the earlier steps before you can ${communicationStepDisplayName(step).lowercase()}."
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar(warning)
                     }
@@ -450,6 +450,20 @@ fun SteppedWorkflowView(
 }
 
 /**
+ * Plain-language labels for the existing communication lifecycle.
+ * These labels affect presentation only; lifecycle states and guards remain unchanged.
+ */
+private fun communicationStepDisplayName(step: CommunicationLifecycleStep): String = when (step) {
+    CommunicationLifecycleStep.IDENTIFY -> "Choose patient"
+    CommunicationLifecycleStep.REVIEW -> "Review patient"
+    CommunicationLifecycleStep.COMPOSE -> "Write message"
+    CommunicationLifecycleStep.APPROVE -> "Get approval"
+    CommunicationLifecycleStep.SEND -> "Send message"
+    CommunicationLifecycleStep.VERIFY -> "Check delivery"
+    CommunicationLifecycleStep.AUDIT -> "Message history"
+}
+
+/**
  * Step Indicator Bar
  */
 @Composable
@@ -478,7 +492,7 @@ fun LifecycleStepIndicator(
                 onClick = { onStepClicked(step) },
                 label = {
                     Text(
-                        text = "${step.stepNumber}. ${step.title}",
+                        text = "${step.stepNumber}. ${communicationStepDisplayName(step)}",
                         style = CarefluxTheme.typography.metadata,
                         fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
                         color = if (!isAllowed && !isCurrent) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface
