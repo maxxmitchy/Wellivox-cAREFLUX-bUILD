@@ -108,6 +108,16 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
+    fun queueCardsExplainWhatEachMessageStateMeans() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("Waiting for pharmacist approval. It cannot be sent yet."))
+        assertTrue(source.contains("Approved. Sending still requires an explicit action."))
+        assertTrue(source.contains("Saved on this device. It has not been sent yet."))
+        assertTrue(source.contains("Sent. Delivery confirmation may still be pending."))
+        assertTrue(source.contains("Delivery confirmed."))
+        assertTrue(source.contains("Review the error and choose the next step."))
+    }
+    @Test
     fun taskHubDefaultsToHumanActionableWorkAndKeepsBackgroundStatesAccessible() {
         val source = sourceFile().readText()
         assertTrue(source.contains("mutableStateOf(\"ACTION_REQUIRED\")"))
