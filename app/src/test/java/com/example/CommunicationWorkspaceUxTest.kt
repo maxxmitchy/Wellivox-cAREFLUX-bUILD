@@ -126,6 +126,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("CommunicationLifecycleStep.VERIFY -> \"Check delivery\""))
         assertTrue(source.contains("viewModel.canNavigateToStep(step)"))
     }
+
     @Test
     fun onlyUnsubmittedDraftsExposeDeleteActionInQueue() {
         val source = sourceFile().readText()
