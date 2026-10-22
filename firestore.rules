@@ -833,7 +833,7 @@ service cloud.firestore {
         request.resource.data.sessionId == resource.data.sessionId &&
         request.resource.data.originatingUserUid == resource.data.originatingUserUid &&
         request.resource.data.version == resource.data.version + 1 &&
-        isDispenseSessionMutationAllowed(request.resource.data.sessionId);
+        isDispenseSessionMutationAllowed(request.resource.data.sessionId, resource.data.branchId);
 
       allow delete: if isAuth() &&
         isAuthorizedForBranch(resource.data.branchId);
