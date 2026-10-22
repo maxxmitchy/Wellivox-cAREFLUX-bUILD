@@ -1919,21 +1919,20 @@ fun ApprovalAndQueueHubView(
     viewModel: PharmacyViewModel,
     drafts: List<CommunicationDraftItem>,
     isOnline: Boolean,
+    canReviewApprovals: Boolean,
     snackbarHostState: SnackbarHostState,
     onOpenDraftInWorkflow: (CommunicationDraftItem, CommunicationLifecycleStep) -> Unit,
     onViewDraftDetails: (CommunicationDraftItem) -> Unit
 ) {
-    var selectedQueueFilter by remember { mutableStateOf("ACTION_REQUIRED") }
+    var selectedQueueFilter by remember(canReviewApprovals) { mutableStateOf("ACTION_REQUIRED") }
 
-    val filteredDrafts = remember(drafts, selectedQueueFilter) {
+    val filteredDrafts = remember(drafts, selectedQueueFilter, canReviewApprovals) {
         when (selectedQueueFilter) {
             "ACTION_REQUIRED" -> drafts.filter {
-                it.status in listOf(
-                    CommunicationStatus.DRAFT,
-                    CommunicationStatus.AWAITING_APPROVAL,
-                    CommunicationStatus.APPROVED,
-                    CommunicationStatus.FAILED
-                )
+                it.status == CommunicationStatus.DRAFT ||
+                    (canReviewApprovals && it.status == CommunicationStatus.AWAITING_APPROVAL) ||
+                    it.status == CommunicationStatus.APPROVED ||
+                    it.status == CommunicationStatus.FAILED
             }
             "AWAITING_APPROVAL" -> drafts.filter { it.status == CommunicationStatus.AWAITING_APPROVAL }
             "APPROVED" -> drafts.filter { it.status == CommunicationStatus.APPROVED }
@@ -1978,7 +1977,7 @@ fun ApprovalAndQueueHubView(
                     label = { Text("All tasks (${drafts.size})") }
                 )
             }
-            item {
+            if (canReviewApprovals) item {
                 FilterChip(
                     selected = selectedQueueFilter == "AWAITING_APPROVAL",
                     onClick = { selectedQueueFilter = "AWAITING_APPROVAL" },
@@ -2069,6 +2068,7 @@ fun ApprovalAndQueueHubView(
                     QueueItemCard(
                         draft = draft,
                         isOnline = isOnline,
+                        canReviewApprovals = canReviewApprovals,
                         onOpen = { step -> onOpenDraftInWorkflow(draft, step) },
                         onViewDetails = { onViewDraftDetails(draft) },
                         onDelete = { viewModel.deleteCommunicationDraft(draft.id) }
@@ -2083,6 +2083,7 @@ fun ApprovalAndQueueHubView(
 fun QueueItemCard(
     draft: CommunicationDraftItem,
     isOnline: Boolean,
+    canReviewApprovals: Boolean,
     onOpen: (CommunicationLifecycleStep) -> Unit,
     onViewDetails: () -> Unit,
     onDelete: () -> Unit
@@ -2159,18 +2160,24 @@ fun QueueItemCard(
                         modifier = Modifier.weight(1f)
                     )
                     CommunicationStatus.AWAITING_APPROVAL -> CarefluxButton(
-                        text = "Open review",
-                        onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
+                        text = if (canReviewApprovals) "Open review" else "View status",
+                        onClick = {
+                            onOpen(if (canReviewApprovals) CommunicationLifecycleStep.APPROVE else CommunicationLifecycleStep.VERIFY)
+                        },
                         modifier = Modifier.weight(1.25f)
                     )
                     CommunicationStatus.APPROVED -> CarefluxButton(
-                        text = if (!draft.approvalId.isNullOrBlank()) "Send message" else "Open review",
+                        text = when {
+                            !draft.approvalId.isNullOrBlank() -> "Send message"
+                            canReviewApprovals -> "Open review"
+                            else -> "View status"
+                        },
                         onClick = {
                             onOpen(
-                                if (!draft.approvalId.isNullOrBlank()) {
-                                    CommunicationLifecycleStep.SEND
-                                } else {
-                                    CommunicationLifecycleStep.APPROVE
+                                when {
+                                    !draft.approvalId.isNullOrBlank() -> CommunicationLifecycleStep.SEND
+                                    canReviewApprovals -> CommunicationLifecycleStep.APPROVE
+                                    else -> CommunicationLifecycleStep.VERIFY
                                 }
                             )
                         },
