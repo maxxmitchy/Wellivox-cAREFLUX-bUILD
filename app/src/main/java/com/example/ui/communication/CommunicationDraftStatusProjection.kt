@@ -1,6 +1,8 @@
 package com.example.ui.communication
 
 import com.example.data.OutboundSmsLog
+import com.example.data.communication.CommunicationDraftItem
+import com.example.data.communication.CommunicationStatus
 
 /**
  * Projects authoritative local delivery-log state over a possibly stale saved draft.
