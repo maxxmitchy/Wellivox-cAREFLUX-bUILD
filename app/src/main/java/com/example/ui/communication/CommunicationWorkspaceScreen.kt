@@ -1755,7 +1755,7 @@ fun VerifyDeliveryView(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Saved on this device. It has not been sent yet. It will be sent when the connection returns.",
+                    text = "Saved on this device. It has not been sent yet.",
                     style = CarefluxTheme.typography.bodySecondary,
                     textAlign = TextAlign.Center,
                     color = CarefluxTheme.colors.onSurfaceVariant,
