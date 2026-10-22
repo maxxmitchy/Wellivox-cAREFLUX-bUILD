@@ -99,7 +99,7 @@ fun CommunicationWorkspaceScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Communication Workspace",
+                        text = "Communication",
                         style = CarefluxTheme.typography.screenTitle,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
@@ -164,7 +164,7 @@ fun CommunicationWorkspaceScreen(
                 Tab(
                     selected = activeTabMode == 0,
                     onClick = { activeTabMode = 0 },
-                    text = { Text("Clinical Workflow") },
+                    text = { Text("New message") },
                     icon = { Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("tab_workflow_engine")
                 )
@@ -178,7 +178,7 @@ fun CommunicationWorkspaceScreen(
                             it.status == CommunicationStatus.OFFLINE_PENDING
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Queue & Approvals")
+                            Text("Tasks")
                             if (pendingCount > 0) {
                                 Badge(containerColor = CarefluxTheme.colors.error) {
                                     Text(pendingCount.toString())
@@ -192,7 +192,7 @@ fun CommunicationWorkspaceScreen(
                 Tab(
                     selected = activeTabMode == 2,
                     onClick = { activeTabMode = 2 },
-                    text = { Text("Audit Trail") },
+                    text = { Text("Message history") },
                     icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("tab_audit_trail")
                 )
@@ -319,7 +319,7 @@ fun SteppedWorkflowView(
         ) {
             Column {
                 Text(
-                    text = "WORKFLOW",
+                    text = "NEW MESSAGE",
                     style = CarefluxTheme.typography.taskStatus,
                     color = CarefluxTheme.colors.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
@@ -574,7 +574,7 @@ fun IdentifyRecipientView(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = "Step 1 of 6: Identify Target Patient. Selecting or searching a patient never transmits external messages or shares data over the network.",
+                    text = "Step 1 of 6: Choose a patient. Searching or selecting a patient does not send a message.",
                     style = CarefluxTheme.typography.bodySecondary,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
