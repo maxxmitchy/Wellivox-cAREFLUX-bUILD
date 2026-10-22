@@ -751,6 +751,16 @@ class CloudSyncWorker(
                 payloadMap
             }
 
+        if (inProgressRecord.entityType == "OUTBOUND_MESSAGE") {
+            return processOutboundMessageOutbox(
+                record = inProgressRecord,
+                payload = resolvedPayloadMap,
+                dao = dao,
+                repository = repository,
+                currentUserUid = currentUserUid
+            )
+        }
+
         // Dispense item writes have stricter Firestore identity rules. Validate the
         // local outbox envelope before network I/O so malformed/stale records produce
         // actionable errors instead of an opaque permission denial.
