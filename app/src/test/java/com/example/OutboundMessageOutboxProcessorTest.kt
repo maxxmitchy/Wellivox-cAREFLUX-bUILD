@@ -230,6 +230,14 @@ class OutboundMessageOutboxProcessorTest {
         assertTrue(workerSource.contains("return processOutboundMessageOutbox("))
     }
     @Test
+    fun invalidInitiationOperationIsRejectedWithoutDispatch() = runBlocking {
+        val record = createOutbox(suffix = "06").copy(operationType = "DELETE")
+
+        val result = processOutboundMessageOutbox(record, payloadMap(record), dao, repository, userUid)
+        assertTrue(result.isFailure)
+        assertEquals(0, gateway.smsCalls)
+    }
+    @Test
     fun terminalFailedMessageIsAcknowledgedWithoutAutomaticRetry() = runBlocking {
         val record = createOutbox(status = "FAILED", suffix = "05")
 
