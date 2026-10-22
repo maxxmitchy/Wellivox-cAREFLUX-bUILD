@@ -23,45 +23,63 @@ service cloud.firestore {
       ).data;
     }
 
+    function isApprovedProfile(profile) {
+      // Legacy profiles may omit approval/suspension fields or store null.
+      return
+        (!('isApproved' in profile) || profile.isApproved == null || profile.isApproved == true) &&
+        (!('isSuspended' in profile) || profile.isSuspended == null || profile.isSuspended == false);
+    }
+
     function isApprovedStaff() {
-      // Legacy pharmacist profiles may have optional approval/suspension fields
-      // omitted OR stored as null by older registration flows. Treat null as
-      // unspecified for compatibility, while explicit false approval and
-      // explicit true suspension continue to fail closed.
-      return userExists() &&
-        (!('isApproved' in getProfile()) || getProfile().isApproved == null || getProfile().isApproved == true) &&
-        (!('isSuspended' in getProfile()) || getProfile().isSuspended == null || getProfile().isSuspended == false);
+      return userExists() && isApprovedProfile(getProfile());
+    }
+
+    function getRootBranchIdFromProfile(profile) {
+      return (isApprovedProfile(profile) &&
+        ('branchId' in profile) &&
+        profile.branchId != null &&
+        profile.branchId != "") ? profile.branchId : null;
+    }
+
+    function getActiveBranchIdFromProfile(profile, rootBranchId) {
+      return (isApprovedProfile(profile) &&
+        ('activeBranchId' in profile) &&
+        profile.activeBranchId != null &&
+        profile.activeBranchId != "") ? profile.activeBranchId : rootBranchId;
     }
 
     // Root branch remains the user's primary/legacy branch identity.
     // Active branch may differ for an approved multi-branch user.
     function getRootBranchId() {
-      return (isApprovedStaff() && ('branchId' in getProfile()) && getProfile().branchId != null && getProfile().branchId != "") ? getProfile().branchId : null;
+      return getRootBranchIdFromProfile(getProfile());
     }
 
     function getActiveBranchId() {
-      return (isApprovedStaff() && ('activeBranchId' in getProfile()) && getProfile().activeBranchId != null && getProfile().activeBranchId != "") ? getProfile().activeBranchId : getRootBranchId();
+      let profile = getProfile();
+      let rootBranchId = getRootBranchIdFromProfile(profile);
+      return getActiveBranchIdFromProfile(profile, rootBranchId);
     }
 
     // Effective tenant branch used by branch-scoped application data.
-    // An active branch is accepted only when the signed-in user is actually
-    // authorized for it. This keeps branch switching compatible with the
-    // existing branch_access security model while preserving the root branch
-    // as the fallback for legacy/single-branch users.
+    // Resolve the profile and effective branch once per evaluation, then
+    // validate an active branch against branch_access / manager / creator.
     function getBranchId() {
-      let rootBranchId = getRootBranchId();
-      let activeBranchId = getActiveBranchId();
+      let profile = getProfile();
+      let rootBranchId = getRootBranchIdFromProfile(profile);
+      let activeBranchId = getActiveBranchIdFromProfile(profile, rootBranchId);
+      let accessPath = /databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId);
+      let accessExists = activeBranchId != null && activeBranchId != "" && exists(accessPath);
+      let accessApproved = accessExists && get(accessPath).data.isApproved == true;
+      let manager = isBranchManager(activeBranchId);
+      let creator = isBranchCreator(activeBranchId);
       return (
         activeBranchId != null &&
         activeBranchId != "" &&
         (
           activeBranchId == rootBranchId ||
-          (
-            exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)) &&
-            get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)).data.isApproved == true
-          ) ||
-          isBranchManager(activeBranchId) ||
-          isBranchCreator(activeBranchId)
+          accessApproved ||
+          manager ||
+          creator
         )
       ) ? activeBranchId : rootBranchId;
     }
