@@ -1851,6 +1851,7 @@ fun ApprovalAndQueueHubView(
             "APPROVED" -> drafts.filter { it.status == CommunicationStatus.APPROVED }
             "OFFLINE_PENDING" -> drafts.filter { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }
             "DRAFT" -> drafts.filter { it.status == CommunicationStatus.DRAFT }
+            "FAILED" -> drafts.filter { it.status == CommunicationStatus.FAILED }
             else -> drafts
         }
     }
@@ -1886,7 +1887,7 @@ fun ApprovalAndQueueHubView(
                     selected = selectedQueueFilter == "APPROVED",
                     onClick = { selectedQueueFilter = "APPROVED" },
                     label = {
-                        Text("Approved (${drafts.count { it.status == CommunicationStatus.APPROVED }})")
+                        Text("Ready to send (${drafts.count { it.status == CommunicationStatus.APPROVED }})")
                     }
                 )
             }
@@ -1896,6 +1897,15 @@ fun ApprovalAndQueueHubView(
                     onClick = { selectedQueueFilter = "OFFLINE_PENDING" },
                     label = {
                         Text("Waiting to sync (${drafts.count { it.status == CommunicationStatus.OFFLINE_PENDING || it.status == CommunicationStatus.QUEUED }})")
+                    }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedQueueFilter == "FAILED",
+                    onClick = { selectedQueueFilter = "FAILED" },
+                    label = {
+                        Text("Delivery issues (${drafts.count { it.status == CommunicationStatus.FAILED }})")
                     }
                 )
             }
@@ -1928,7 +1938,7 @@ fun ApprovalAndQueueHubView(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No communication items in this queue section.",
+                        text = "Nothing to do here right now.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -2006,23 +2016,23 @@ fun QueueItemCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CarefluxSecondaryButton(
-                    text = "Inspect",
+                    text = "Details",
                     onClick = onViewDetails,
                     modifier = Modifier.weight(1f)
                 )
                 when (draft.status) {
                     CommunicationStatus.DRAFT -> CarefluxButton(
-                        text = "Resume",
+                        text = "Continue draft",
                         onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) },
                         modifier = Modifier.weight(1f)
                     )
                     CommunicationStatus.AWAITING_APPROVAL -> CarefluxButton(
-                        text = "Review & sign-off",
+                        text = "Open review",
                         onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
                         modifier = Modifier.weight(1.25f)
                     )
                     CommunicationStatus.APPROVED -> CarefluxButton(
-                        text = if (!draft.approvalId.isNullOrBlank()) "Dispatch" else "Review & sign-off",
+                        text = if (!draft.approvalId.isNullOrBlank()) "Send message" else "Open review",
                         onClick = {
                             onOpen(
                                 if (!draft.approvalId.isNullOrBlank()) {
@@ -2035,23 +2045,25 @@ fun QueueItemCard(
                         modifier = Modifier.weight(1.25f)
                     )
                     CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> CarefluxButton(
-                        text = if (isOnline) "View status" else "View queued",
+                        text = if (isOnline) "Check status" else "Check sync status",
                         onClick = { onOpen(CommunicationLifecycleStep.VERIFY) },
                         modifier = Modifier.weight(1f)
                     )
                     else -> CarefluxButton(
-                        text = "View",
+                        text = "View status",
                         onClick = { onOpen(CommunicationLifecycleStep.VERIFY) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                CarefluxIconButton(
-                    onClick = onDelete,
-                    icon = Icons.Default.DeleteOutline,
-                    contentDescription = "Delete draft",
-                    tint = CarefluxTheme.colors.error,
-                    testTag = "delete_draft_btn_${draft.id}"
-                )
+                if (draft.status == CommunicationStatus.DRAFT) {
+                    CarefluxIconButton(
+                        onClick = onDelete,
+                        icon = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete draft",
+                        tint = CarefluxTheme.colors.error,
+                        testTag = "delete_draft_btn_${draft.id}"
+                    )
+                }
             }
         }
     }
