@@ -1622,3 +1622,48 @@ test('branch engagement records are branch-scoped and writable by authorized sta
 
   await assertFails(dbB.doc('branch_engagements/engagement_a').get());
 });
+ 
+test('Dispense item initial sync accepts a valid locally-advanced version while preserving branch/session/actor checks', async () => {
+  const dbA = testEnv.authenticatedContext('pharm_a').firestore();
+
+  await assertSucceeds(dbA.doc('branch_dispense_sessions/session_sync_v2').set({
+    globalId: 'session_sync_v2',
+    branchId: 'BRANCH_A',
+    createdByUid: 'pharm_a',
+    originatingUserUid: 'pharm_a',
+    status: 'ACTIVE',
+    version: 1
+  }));
+
+  // Offline-first users can add/update an item locally before its first successful
+  // upload. The first remote create may therefore legitimately be version > 1.
+  await assertSucceeds(dbA.doc('branch_dispense_items/item_sync_v2').set({
+    globalId: 'item_sync_v2',
+    branchId: 'BRANCH_A',
+    sessionId: 'session_sync_v2',
+    addedByUid: 'pharm_a',
+    originatingUserUid: 'pharm_a',
+    version: 2,
+    quantity: 2
+  }));
+
+  await assertFails(dbA.doc('branch_dispense_items/item_wrong_branch').set({
+    globalId: 'item_wrong_branch',
+    branchId: 'BRANCH_B',
+    sessionId: 'session_sync_v2',
+    addedByUid: 'pharm_a',
+    originatingUserUid: 'pharm_a',
+    version: 2,
+    quantity: 1
+  }));
+
+  await assertFails(dbA.doc('branch_dispense_items/item_spoof_actor').set({
+    globalId: 'item_spoof_actor',
+    branchId: 'BRANCH_A',
+    sessionId: 'session_sync_v2',
+    addedByUid: 'pharm_b',
+    originatingUserUid: 'pharm_a',
+    version: 2,
+    quantity: 1
+  }));
+});
