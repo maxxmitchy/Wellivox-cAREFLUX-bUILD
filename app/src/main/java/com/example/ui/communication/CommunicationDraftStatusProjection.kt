@@ -10,7 +10,9 @@ internal fun CommunicationDraftItem.withLatestDeliveryStatus(
     logs: List<OutboundSmsLog>
 ): CommunicationDraftItem {
     val log = logs.firstOrNull {
-        it.globalId == globalId && it.clientTransactionId == clientTransactionId
+        it.globalId == globalId &&
+            it.clientTransactionId == clientTransactionId &&
+            it.branchId == branchId
     } ?: return this
 
     val logStatus = log.deliveryStatus.trim().uppercase()
