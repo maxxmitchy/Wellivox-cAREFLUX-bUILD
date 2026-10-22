@@ -1325,6 +1325,16 @@ fun ApproveMessageView(
     }
 
     if (!canReviewApprovals) {
+        val approvalReadOnlyTitle = if (draft.status == CommunicationStatus.AWAITING_APPROVAL) {
+            "Waiting for pharmacist approval"
+        } else {
+            "Pharmacist review required"
+        }
+        val approvalReadOnlyMessage = when (draft.status) {
+            CommunicationStatus.AWAITING_APPROVAL -> "You can review this message, but only a pharmacist can approve it. Sending remains blocked until approval is recorded."
+            CommunicationStatus.APPROVED -> "This message is marked approved but has no recorded approval reference. Ask a pharmacist to review it before sending."
+            else -> "Only a pharmacist can complete clinical approval for this message."
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1333,12 +1343,12 @@ fun ApproveMessageView(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Waiting for pharmacist approval",
+                text = approvalReadOnlyTitle,
                 style = CarefluxTheme.typography.sectionTitle,
                 fontWeight = FontWeight.Medium
             )
             Text(
-                text = "You can review this message, but only a pharmacist can approve it. Sending remains blocked until approval is recorded.",
+                text = approvalReadOnlyMessage,
                 style = CarefluxTheme.typography.bodySecondary,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
