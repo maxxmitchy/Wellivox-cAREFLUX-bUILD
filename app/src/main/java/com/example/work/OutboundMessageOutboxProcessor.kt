@@ -1,0 +1,84 @@
+package com.example.work
+
+import com.example.data.PharmacyDao
+import com.example.data.PharmacyRepository
+import com.example.data.sync.SyncOutboxRecord
+import com.example.transport.TransportDispatchResult
+
+/**
+ * Replays durable outbound-message outbox records without treating message events as Firestore documents.
+ * INITIATE records can trigger a send attempt; STATUS_UPDATE records only acknowledge a local status
+ * transition that was already produced by the trusted messaging transport or delivery-status lookup.
+ */
+internal suspend fun processOutboundMessageOutbox(
+    record: SyncOutboxRecord,
+    payload: Map<String, Any?>,
+    dao: PharmacyDao,
+    repository: PharmacyRepository,
+    currentUserUid: String?
+): Result<Unit> {
+    if (record.entityType != "OUTBOUND_MESSAGE") {
+        return Result.failure(IllegalArgumentException("Outbound message processor received ${record.entityType}"))
+    }
+
+    val action = (payload["action"] as? String).orEmpty().trim()
+    val payloadGlobalId = (payload["globalId"] as? String).orEmpty().trim()
+    val payloadBranchId = (payload["branchId"] as? String).orEmpty().trim()
+    val payloadActorUid = (payload["originatingUserUid"] as? String)
+        ?: (payload["userUid"] as? String).orEmpty()
+
+    if (record.entityId.isBlank() || payloadGlobalId != record.entityId) {
+        return Result.failure(IllegalStateException("Outbound message globalId does not match the durable outbox identity."))
+    }
+    if (record.branchId.isBlank() || payloadBranchId != record.branchId) {
+        return Result.failure(IllegalStateException("Outbound message branch does not match the durable outbox identity."))
+    }
+    if (record.clientTransactionId.isBlank() || record.originatingUserUid.isBlank() || payloadActorUid != record.originatingUserUid) {
+        return Result.failure(IllegalStateException("Outbound message actor or transaction lineage is missing or inconsistent."))
+    }
+
+    val log = dao.getSmsLogByClientTransactionId(record.clientTransactionId)
+        ?: return Result.failure(IllegalStateException("Outbound message log is missing for ${record.clientTransactionId}."))
+
+    if (log.globalId != record.entityId ||
+        log.clientTransactionId != record.clientTransactionId ||
+        log.branchId != record.branchId
+    ) {
+        return Result.failure(IllegalStateException("Outbound message log identity does not match its outbox record."))
+    }
+
+    return when (action) {
+        "STATUS_UPDATE" -> {
+            if ((payload["status"] as? String).isNullOrBlank()) {
+                Result.failure(IllegalStateException("Outbound message status update is missing its status."))
+            } else {
+                // The send/reconcile operation already applied this status locally; it is not a Firestore upsert.
+                Result.success(Unit)
+            }
+        }
+        "INITIATE" -> when (log.deliveryStatus.uppercase()) {
+            "SENT", "DELIVERED", "FAILED" -> {
+                // A previous attempt already reached a terminal state. Acknowledge without sending again.
+                Result.success(Unit)
+            }
+            "QUEUED", "TRANSIENT_FAILED" -> {
+                val actingUid = currentUserUid?.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(IllegalStateException("Authentication is required to send a queued message."))
+                when (val result = repository.retryFailedMessageDispatch(log.id, actingUid, record.branchId)) {
+                    is TransportDispatchResult.Success -> Result.success(Unit)
+                    is TransportDispatchResult.Blocked -> Result.success(Unit)
+                    is TransportDispatchResult.Failed -> {
+                        if (result.isRetryable) {
+                            Result.failure(IllegalStateException("Outbound message remains retryable: ${result.error}"))
+                        } else {
+                            // A permanent failure is now recorded in the message log; do not retry it forever.
+                            Result.success(Unit)
+                        }
+                    }
+                }
+            }
+            else -> Result.failure(IllegalStateException("Cannot replay outbound message from status ${log.deliveryStatus}."))
+        }
+        else -> Result.failure(IllegalStateException("Unsupported outbound message outbox action: $action"))
+    }
+}
