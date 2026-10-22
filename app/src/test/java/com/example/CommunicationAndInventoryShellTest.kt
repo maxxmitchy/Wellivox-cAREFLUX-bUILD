@@ -188,8 +188,8 @@ class CommunicationAndInventoryShellTest {
 
         // Workspace identity is clear
         composeTestRule.onNodeWithText("COMMUNICATION").assertExists()
-        composeTestRule.onNodeWithText("Communication Workspace").assertExists()
-        composeTestRule.onNodeWithText("New message", ignoreCase = true).assertExists()
+        composeTestRule.onNodeWithText("Communication").assertExists()
+        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertExists()
 
         // Does NOT display raw database branch ID
         composeTestRule.onNodeWithText("BRANCH_RAW_UUID_9999", substring = true).assertDoesNotExist()
