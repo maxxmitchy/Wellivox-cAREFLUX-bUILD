@@ -249,7 +249,9 @@ fun CommunicationWorkspaceScreen(
                         snackbarHostState = snackbarHostState,
                         onOpenDraftInWorkflow = { draft, step ->
                             viewModel.setActiveCommunicationDraft(draft)
-                            if (viewModel.canNavigateToStep(step)) {
+                            if (!canReviewApprovals && draft.status == CommunicationStatus.AWAITING_APPROVAL) {
+                                viewModel.setCommunicationWorkspaceStep(CommunicationLifecycleStep.VERIFY)
+                            } else if (viewModel.canNavigateToStep(step)) {
                                 viewModel.setCommunicationWorkspaceStep(step)
                             } else {
                                 val fallbackStep = if (draft.status == CommunicationStatus.AWAITING_APPROVAL || draft.status == CommunicationStatus.APPROVED) {
