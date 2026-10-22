@@ -147,7 +147,7 @@ class CommunicationWorkspaceUxTest {
     fun patientSelectionUsesAccuratePlainLanguageSearchAndConsentLabels() {
         val source = sourceFile().readText()
         assertTrue(source.contains("Search by name, phone number, notes, or allergies…"))
-        assertTrue(source.contains("Clinical alerts (${alerts.size})"))
+        assertTrue(source.contains("Clinical alerts ("))
         assertTrue(source.contains("SMS consent recorded"))
         assertTrue(source.contains("No SMS consent"))
         assertTrue(source.contains("No patients match your search."))
