@@ -700,6 +700,7 @@ class BatchSyncEndToEndRegressionTest {
             quantity = 30,
             ownerUid = "USER_SRC",
             branchId = "BRANCH_SOURCE",
+            claimantUid = "USER_REC",
             status = "CLAIMED"
         )
 
