@@ -131,6 +131,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     var quantityToSellString by remember { mutableStateOf("") }
     var selectedCustomerForRescueSale by remember { mutableStateOf<Customer?>(null) }
     var isCustomerDropdownExpanded by remember { mutableStateOf(false) }
+    var claimToReceive by remember { mutableStateOf<RescueListing?>(null) }
 
     val currentDeviceId = viewModel.deviceId
 
@@ -398,7 +399,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             modifier = Modifier.weight(1f),
                             icon = Icons.Filled.Inventory2,
                             title = "Your custody is empty",
-                            message = "Claimed stock appears here until you receive it. Received stock then moves into custody for sale.",
+                            message = "Claimed and received rescue stock will appear here.",
                             actionLabel = "Browse opportunities",
                             onAction = { selectedSection = 0 }
                         )
@@ -416,9 +417,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     RescueClaimRow(
                                         listing = claim,
                                         onReceive = {
-                                            viewModel.receiveRescueStock(claim) { _, msg ->
-                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                            }
+                                            claimToReceive = claim
                                         }
                                     )
                                 }
@@ -1585,6 +1584,29 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 TextButton(onClick = { custodyToSell = null }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    claimToReceive?.let { claim ->
+        AlertDialog(
+            onDismissRequest = { claimToReceive = null },
+            title = { Text("Confirm physical receipt") },
+            text = {
+                Text("Confirm that ${claim.quantity} units of ${claim.productName} (batch ${claim.batchNumber}) have physically arrived and been checked before adding them to saleable custody.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        claimToReceive = null
+                        viewModel.receiveRescueStock(claim) { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                ) { Text("Confirm receipt") }
+            },
+            dismissButton = {
+                TextButton(onClick = { claimToReceive = null }) { Text("Not received yet") }
             }
         )
     }
