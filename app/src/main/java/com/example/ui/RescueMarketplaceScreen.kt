@@ -163,30 +163,6 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             }
         }
 
-        val activeOpportunities = listings.count { listing ->
-            listing.ownerDeviceId != currentDeviceId &&
-                listing.quantity > 0 &&
-                listing.status != "Expired" &&
-                RescueEligibilityEngine.evaluate(listing).eligible
-        }
-        val custodyCount = rescueCustody.count { it.status == "IN_CUSTODY" && it.quantityRemaining > 0 }
-        val nearExpiryCount = inventory.count { item ->
-            item.stockQuantity > 0 &&
-                item.expiryDate > 0L &&
-                item.expiryDate <= System.currentTimeMillis() + (30L * 24L * 60L * 60L * 1000L)
-        }
-
-        // The Network workspace is a directory-first task. Keep the global
-        // rescue KPIs out of this mode so the actual pharmacy directory gets
-        // the majority of the available viewport.
-        if (selectedSection != 0 && selectedSection != 3) {
-            RescueOverviewStrip(
-                opportunities = activeOpportunities,
-                custody = custodyCount,
-                nearExpiry = nearExpiryCount
-            )
-        }
-
         // Marketplace mode selector
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
