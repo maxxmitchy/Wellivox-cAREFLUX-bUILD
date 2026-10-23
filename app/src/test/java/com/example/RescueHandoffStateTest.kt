@@ -1,5 +1,8 @@
 package com.example
 
+import com.example.data.RescueCustody
+import com.example.data.RescueListing
+import com.example.domain.rescue.matchesRescueHandoffReplay
 import com.example.domain.rescue.RescueTransfer
 import com.example.domain.rescue.RescueTransferRules
 import com.example.domain.rescue.RescueHandoffReplayState
@@ -145,4 +148,76 @@ class RescueHandoffStateTest {
             )
         )
     }
+
+    @Test
+    fun existingCustodyReplay_requiresMatchingImmutableHandoffLineage() {
+        val listing = RescueListing(
+            firestoreId = "listing-replay",
+            productName = "Medicine",
+            batchNumber = "BATCH-1",
+            inventoryItemId = 11,
+            inventoryItemGlobalId = "product-global-1",
+            inventoryBatchId = 21,
+            inventoryBatchGlobalId = "batch-global-1",
+            quantity = 10,
+            expiryDate = 1_900_000_000_000L,
+            sellingPrice = 800.0,
+            commissionPercentage = 12.5,
+            ownerUid = "owner-1",
+            branchId = "source-branch",
+            claimantUid = "claimant-1",
+            claimantBranchId = "recipient-branch",
+            status = "Accepted"
+        )
+        val custody = RescueCustody(
+            firestoreListingId = listing.firestoreId,
+            sourceBranchId = listing.branchId,
+            recipientBranchId = listing.claimantBranchId,
+            ownerUid = listing.ownerUid,
+            claimantUid = listing.claimantUid,
+            productName = listing.productName,
+            batchNumber = listing.batchNumber,
+            inventoryBatchGlobalId = listing.inventoryBatchGlobalId,
+            inventoryItemId = 31,
+            inventoryBatchId = 41,
+            quantityReceived = listing.quantity,
+            quantityRemaining = 4,
+            expiryDate = listing.expiryDate,
+            acquisitionUnitPrice = 500.0,
+            rescueSaleUnitPrice = listing.sellingPrice,
+            rescueCommissionPercentage = listing.commissionPercentage,
+            status = "IN_CUSTODY",
+            clientTransactionId = "transfer-replay"
+        )
+
+        // A replay after selling some units remains valid.
+        assertTrue(
+            matchesRescueHandoffReplay(
+                listing, custody, "claimant-1", "recipient-branch"
+            )
+        )
+        assertFalse(
+            matchesRescueHandoffReplay(
+                listing, custody, "different-claimant", "recipient-branch"
+            )
+        )
+        assertFalse(
+            matchesRescueHandoffReplay(
+                listing, custody, "claimant-1", "different-branch"
+            )
+        )
+        assertFalse(
+            matchesRescueHandoffReplay(
+                listing.copy(inventoryBatchGlobalId = "different-batch"),
+                custody, "claimant-1", "recipient-branch"
+            )
+        )
+        assertFalse(
+            matchesRescueHandoffReplay(
+                listing.copy(sellingPrice = 999.0),
+                custody, "claimant-1", "recipient-branch"
+            )
+        )
+    }
+
 }
