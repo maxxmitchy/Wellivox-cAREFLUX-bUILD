@@ -799,11 +799,20 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     return@Button
                                 }
 
+                                val selectedBatchGlobalId = selectedBatchForPost?.globalId.orEmpty()
+                                if (selectedBatchGlobalId.isBlank()) {
+                                    Toast.makeText(context, "This physical batch has no global identity. Refresh inventory before listing it.", Toast.LENGTH_LONG).show()
+                                    return@Button
+                                }
                                 val isDuplicate = listings.any {
-                                    it.productName.equals(selectedItemForPost!!.name, ignoreCase = true) &&
+                                    val samePhysicalBatch = it.inventoryBatchGlobalId.isNotBlank() &&
+                                        it.inventoryBatchGlobalId == selectedBatchGlobalId
+                                    val legacySameBatch = it.inventoryBatchGlobalId.isBlank() &&
+                                        it.productName.equals(selectedItemForPost!!.name, ignoreCase = true) &&
                                         it.batchNumber.equals(selectedItemForPost!!.batchNumber, ignoreCase = true) &&
                                         it.ownerUid == currentOwnerUid &&
-                                        it.branchId == currentOwnerBranchId &&
+                                        it.branchId == currentOwnerBranchId
+                                    (samePhysicalBatch || legacySameBatch) &&
                                         (it.status == "Available" || it.status == "Accepted")
                                 }
                                 if (isDuplicate) {
