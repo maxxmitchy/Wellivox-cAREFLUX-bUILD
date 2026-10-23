@@ -371,7 +371,7 @@ class RescueCustodyTransactionIntegrityTest {
             claimantUid = claimantUid, productName = sourceItem.name,
             batchNumber = persistedSourceBatch.batchNumber,
             inventoryBatchGlobalId = physicalBatchGlobalId,
-            inventoryItemId = sourceItem.id, inventoryBatchId = 0,
+            inventoryItemId = persistedRecipientItem.id, inventoryBatchId = 0,
             quantityReceived = qty, quantityRemaining = qty,
             expiryDate = persistedSourceBatch.expiryDate,
             acquisitionUnitPrice = persistedSourceBatch.costPrice,
@@ -435,6 +435,9 @@ class RescueCustodyTransactionIntegrityTest {
         val custodyRows = dao.observeRescueCustody(recipientBranch).first()
         assertEquals(1, custodyRows.size)
         assertEquals(qty, custodyRows.single().quantityRemaining)
+        assertEquals(persistedRecipientItem.id, custodyRows.single().inventoryItemId)
+        assertEquals(destinationBatches.single().id, custodyRows.single().inventoryBatchId)
+        assertEquals(destinationBatches.single().id, first.inventoryBatchId)
 
         assertNotNull(dao.getLedgerEntryByReferenceId(sourceRef))
         assertNotNull(dao.getLedgerEntryByReferenceId(destinationRef))
