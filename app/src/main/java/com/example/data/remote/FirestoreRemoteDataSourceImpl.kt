@@ -2481,6 +2481,33 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun publishRescueListingAtomically(
+        reservationId: String, listingId: String, batchGlobalId: String, ownerUid: String, branchId: String,
+        listingData: Map<String, Any?>, now: Long
+    ): Result<Unit> {
+        if (reservationId.isBlank() || listingId.isBlank() || batchGlobalId.isBlank() || ownerUid.isBlank() || branchId.isBlank() ||
+            auth.currentUser?.uid != ownerUid || listingData["inventoryBatchGlobalId"] != batchGlobalId ||
+            listingData["ownerUid"] != ownerUid || listingData["branchId"] != branchId
+        ) return Result.failure(IllegalArgumentException("Complete, authenticated rescue publication identity is required."))
+        return try {
+            val reservationRef = firestore.collection("rescue_batch_reservations").document(reservationId)
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            firestore.runTransaction { transaction ->
+                val reservation = transaction.get(reservationRef)
+                if (reservation.exists()) {
+                    val priorListingId = reservation.getString("listingId").orEmpty()
+                    if (priorListingId.isBlank()) throw IllegalStateException("The physical batch has an invalid rescue reservation.")
+                    val priorListing = transaction.get(firestore.collection("expiry_rescue_listings").document(priorListingId))
+                    if (priorListing.getString("status").orEmpty() in listOf("Available", "Accepted", "In custody"))
+                        throw IllegalStateException("This physical batch already has an active rescue offer.")
+                }
+                transaction.set(listingRef, listingData)
+                transaction.set(reservationRef, mapOf("batchGlobalId" to batchGlobalId, "listingId" to listingId, "ownerUid" to ownerUid, "branchId" to branchId, "status" to "active", "updatedAt" to now))
+                Unit
+            }.await()
+            Result.success(Unit)
+        } catch (e: Exception) { Result.failure(e) }
+    }
     override suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> {
         return try {
             firestore.collection(collection).document(documentId).set(data).await()
