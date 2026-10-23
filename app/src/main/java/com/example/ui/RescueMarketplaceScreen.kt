@@ -476,7 +476,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 val myOffers = listings.filter {
                     it.ownerUid == currentOwnerUid && it.branchId == currentOwnerBranchId
                 }
-                val selectedBatchForPost = selectedItemForPost?.let(::availableBatchFor)
+                val selectedBatchForPost = selectedItemForPost?.let { selected -> availableBatchFor(selected) }
                 var recoveryEvents by remember { mutableStateOf<Map<String, List<Map<String, Any>>>>(emptyMap()) }
                 var settledSaleEvents by remember { mutableStateOf<Set<String>>(emptySet()) }
                 var isRecoveryExpanded by remember { mutableStateOf(false) }
@@ -555,56 +555,56 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             )
                         }
                         if (isRecoveryExpanded) {
-                        RescueFormSection(
-                            title = "Recovery",
-                            helper = "Recorded sales can be settled once; settlement is tied to the immutable sale event."
-                        ) {
-                            recoveryEvents.entries.forEach { (listingId, events) ->
-                                events.forEach { event ->
-                                    val eventId = event["id"] as? String ?: ""
-                                    val quantity = (event["quantity"] as? Number)?.toInt() ?: 0
-                                    val revenue = (event["saleRevenue"] as? Number)?.toDouble() ?: 0.0
-                                    val share = (event["rescuerShare"] as? Number)?.toDouble() ?: 0.0
-                                    val settled = eventId in settledSaleEvents
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                quantity.toString() + " units • " + formatRescuePrice(revenue),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            Text(
-                                                if (settled) "Settled" else "Recovery due: " + formatRescuePrice(share),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (settled) MaterialTheme.colorScheme.onSurfaceVariant else TealPrimary
-                                            )
-                                        }
-                                        if (!settled && eventId.isNotBlank()) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    viewModel.settleRescueSale(
-                                                        listingId = listingId,
-                                                        saleEventId = eventId,
-                                                        settlementId = "SETTLEMENT_" + eventId
-                                                    ) { ok, msg ->
-                                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                                        if (ok) settledSaleEvents = settledSaleEvents + eventId
-                                                    }
-                                                },
-                                                modifier = Modifier.heightIn(min = 44.dp),
-                                                shape = RoundedCornerShape(9.dp)
-                                            ) {
-                                                Text("Settle")
+                            RescueFormSection(
+                                title = "Recovery",
+                                helper = "Recorded sales can be settled once; settlement is tied to the immutable sale event."
+                            ) {
+                                recoveryEvents.entries.forEach { (listingId, events) ->
+                                    events.forEach { event ->
+                                        val eventId = event["id"] as? String ?: ""
+                                        val quantity = (event["quantity"] as? Number)?.toInt() ?: 0
+                                        val revenue = (event["saleRevenue"] as? Number)?.toDouble() ?: 0.0
+                                        val share = (event["rescuerShare"] as? Number)?.toDouble() ?: 0.0
+                                        val settled = eventId in settledSaleEvents
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    quantity.toString() + " units • " + formatRescuePrice(revenue),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Text(
+                                                    if (settled) "Settled" else "Recovery due: " + formatRescuePrice(share),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (settled) MaterialTheme.colorScheme.onSurfaceVariant else TealPrimary
+                                                )
+                                            }
+                                            if (!settled && eventId.isNotBlank()) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        viewModel.settleRescueSale(
+                                                            listingId = listingId,
+                                                            saleEventId = eventId,
+                                                            settlementId = "SETTLEMENT_" + eventId
+                                                        ) { ok, msg ->
+                                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                                            if (ok) settledSaleEvents = settledSaleEvents + eventId
+                                                        }
+                                                    },
+                                                    modifier = Modifier.heightIn(min = 44.dp),
+                                                    shape = RoundedCornerShape(9.dp)
+                                                ) {
+                                                    Text("Settle")
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
                         }
                     }
 
