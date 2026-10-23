@@ -701,8 +701,17 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             onClick = {
                                 val qtyVal = postQtyString.toIntOrNull() ?: 0
                                 val priceVal = rescuePriceString.toDoubleOrNull() ?: 0.0
-                                val commVal = commissionString.toDoubleOrNull() ?: 15.0
-                                val daysVal = durationDaysString.toIntOrNull() ?: 30
+                                val commVal = commissionString.toDoubleOrNull()
+                                val daysVal = durationDaysString.toIntOrNull()
+
+                                if (commVal == null) {
+                                    Toast.makeText(context, "Enter a valid rescuer share percentage.", Toast.LENGTH_LONG).show()
+                                    return@Button
+                                }
+                                if (daysVal == null) {
+                                    Toast.makeText(context, "Enter a valid listing duration in days.", Toast.LENGTH_LONG).show()
+                                    return@Button
+                                }
 
                                 val inventoryEligibility = RescueEligibilityEngine.evaluateInventory(selectedItemForPost!!)
                                 if (!inventoryEligibility.eligible) {
