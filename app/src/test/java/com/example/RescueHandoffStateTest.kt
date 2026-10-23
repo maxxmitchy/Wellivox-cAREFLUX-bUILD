@@ -1,5 +1,8 @@
 package com.example
 
+import com.example.data.BatchStatus
+import com.example.data.InventoryBatch
+import com.example.data.InventoryItem
 import com.example.data.RescueCustody
 import com.example.data.RescueListing
 import com.example.domain.rescue.matchesRescueHandoffReplay
@@ -190,32 +193,65 @@ class RescueHandoffStateTest {
             clientTransactionId = "transfer-replay"
         )
 
-        // A replay after selling some units remains valid.
+        val recipientItem = InventoryItem(
+            id = 31, name = listing.productName, dosage = "500mg",
+            stockQuantity = 4, minRequiredStock = 0, category = "Test",
+            price = listing.sellingPrice, branchId = "recipient-branch",
+            globalId = listing.inventoryItemGlobalId
+        )
+        val recipientBatch = InventoryBatch(
+            id = 41, inventoryItemId = recipientItem.id,
+            batchNumber = listing.batchNumber, stockQuantity = 4,
+            expiryDate = listing.expiryDate, price = listing.sellingPrice,
+            costPrice = 500.0, status = BatchStatus.ACTIVE,
+            branchId = "recipient-branch",
+            globalId = listing.inventoryBatchGlobalId
+        )
+
+        // A replay after selling some units remains valid only when the physical
+        // batch still agrees with the remaining custody quantity.
         assertTrue(
             matchesRescueHandoffReplay(
-                listing, custody, "claimant-1", "recipient-branch"
+                listing, custody, "claimant-1", "recipient-branch",
+                recipientItem, recipientBatch
             )
         )
         assertFalse(
             matchesRescueHandoffReplay(
-                listing, custody, "different-claimant", "recipient-branch"
+                listing, custody, "different-claimant", "recipient-branch",
+                recipientItem, recipientBatch
             )
         )
         assertFalse(
             matchesRescueHandoffReplay(
-                listing, custody, "claimant-1", "different-branch"
+                listing, custody, "claimant-1", "different-branch",
+                recipientItem, recipientBatch
             )
         )
         assertFalse(
             matchesRescueHandoffReplay(
                 listing.copy(inventoryBatchGlobalId = "different-batch"),
-                custody, "claimant-1", "recipient-branch"
+                custody, "claimant-1", "recipient-branch",
+                recipientItem, recipientBatch
             )
         )
         assertFalse(
             matchesRescueHandoffReplay(
                 listing.copy(sellingPrice = 999.0),
-                custody, "claimant-1", "recipient-branch"
+                custody, "claimant-1", "recipient-branch",
+                recipientItem, recipientBatch
+            )
+        )
+        assertFalse(
+            matchesRescueHandoffReplay(
+                listing, custody, "claimant-1", "recipient-branch",
+                recipientItem, recipientBatch.copy(stockQuantity = 5)
+            )
+        )
+        assertFalse(
+            matchesRescueHandoffReplay(
+                listing, custody, "claimant-1", "recipient-branch",
+                recipientItem, null
             )
         )
     }
