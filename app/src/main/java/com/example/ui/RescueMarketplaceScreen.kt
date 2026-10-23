@@ -155,13 +155,6 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     fontWeight = FontWeight.SemiBold,
                     color = CarefluxTheme.colors.primary
                 )
-                Text(
-                    text = "Recover value from near-expiry stock.",
-                    style = CarefluxTheme.typography.bodySecondary,
-                    color = CarefluxTheme.colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
 
@@ -179,7 +172,12 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 SegmentedButton(
                     selected = selectedSection == section,
                     onClick = { selectedSection = section },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = sections.size),
+                    shape = RoundedCornerShape(
+                        topStart = if (index == 0) 10.dp else 4.dp,
+                        bottomStart = if (index == 0) 10.dp else 4.dp,
+                        topEnd = if (index == sections.lastIndex) 10.dp else 4.dp,
+                        bottomEnd = if (index == sections.lastIndex) 10.dp else 4.dp
+                    ),
                     label = {
                         Text(label, style = CarefluxTheme.typography.buttonLabel, maxLines = 1)
                     },
@@ -224,9 +222,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 ) {
                     Box(modifier = Modifier.testTag("rescue_feed_header")) {
                         RescueSectionHeader(
-                            eyebrow = "COMMUNITY FEED",
+                            eyebrow = "",
                             title = "Find stock to rescue",
-                            subtitle = "Eligible offers near your pharmacy.",
+                            subtitle = "",
                             actionLabel = "Request stock",
                             actionTestTag = "proximity_broadcaster_fab",
                             onAction = { showBroadcasterDialog = true }
@@ -252,23 +250,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Tune,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        "Matching range",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Spacer(modifier = Modifier.weight(1f))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -340,11 +322,13 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     ) {
                         Column {
                             Text("Available now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                            Text(
-                                if (visibleFeedDeals.isEmpty()) "No matching opportunities" else "${visibleFeedDeals.size} opportunities",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (visibleFeedDeals.isNotEmpty()) {
+                                Text(
+                                    "${visibleFeedDeals.size} opportunities",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         if (visibleFeedDeals.isNotEmpty()) {
                             Text(
@@ -358,7 +342,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
                     if (visibleFeedDeals.isEmpty()) {
                         RescueEmptyState(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.heightIn(min = 220.dp),
                             icon = Icons.Filled.SearchOff,
                             title = "Nothing to rescue yet",
                             message = "Try Regional or All network, or request stock from partner pharmacies.",
@@ -512,9 +496,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RescueSectionHeader(
-                        eyebrow = "LIST STOCK",
+                        eyebrow = "",
                         title = "Offer stock for rescue",
-                        subtitle = "Move near-expiry inventory into the Careflux recovery network."
+                        subtitle = ""
                     )
 
                     if (recoveryEvents.isNotEmpty()) {
@@ -609,8 +593,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     }
 
                     RescueFormSection(
-                        title = "1  Select stock",
-                        helper = "Choose an in-stock batch that can be offered to another pharmacy."
+                        title = "1 of 3 · Select batch",
+                        helper = "Choose eligible stock. Next, review the offer before listing it."
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(
@@ -859,9 +843,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     )
 
                     RescueSectionHeader(
-                        eyebrow = "YOUR LISTINGS",
+                        eyebrow = "",
                         title = "Your rescue listings",
-                        subtitle = "Track stock you have placed into the recovery pool."
+                        subtitle = ""
                     )
 
                     if (myOffers.isEmpty()) {
@@ -930,9 +914,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     RescueSectionHeader(
-                        eyebrow = "NETWORK",
+                        eyebrow = "",
                         title = "Find a pharmacy node",
-                        subtitle = "Search verified partners for sourcing, rescue and handoff.",
+                        subtitle = "",
                         actionLabel = "Add contact",
                         actionTestTag = "add_contact_button",
                         onAction = { showAddContactDialog = true }
@@ -1032,12 +1016,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
-                            "Verified partners",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TealPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
+
                     }
 
                     if (filteredPharmacies.isEmpty()) {
