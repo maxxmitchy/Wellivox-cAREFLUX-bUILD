@@ -699,8 +699,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         )
 
                         RescueFormSection(
-                            title = "2  Offer details",
-                            helper = "Set the quantity, recovery price and commercial terms."
+                            title = "2 of 3 · Review offer",
+                            helper = "Confirm quantity, rescue price and commercial terms before publishing."
                         ) {
                             OutlinedTextField(
                                 value = postQtyString,
@@ -848,7 +848,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Publishing offer…", fontWeight = FontWeight.Medium)
                             } else {
-                                Text("Publish rescue offer", fontWeight = FontWeight.Medium)
+                                Text("3 of 3 · Publish rescue offer", fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -2155,9 +2155,13 @@ private fun RescueSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Medium, letterSpacing = 0.7.sp)
+            if (eyebrow.isNotBlank()) {
+                Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Medium, letterSpacing = 0.7.sp)
+            }
             Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium, maxLines = 2)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
+            }
         }
         if (actionLabel != null && onAction != null) {
             TextButton(
