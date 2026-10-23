@@ -590,7 +590,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         )
                                         selectedItemForPost?.let {
                                             Text(
-                                                "Available: \${it.stockQuantity} • \${it.brand}",
+                                                "Item stock: \${it.stockQuantity} • \${it.brand}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -609,7 +609,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             Column {
                                                 Text(invItem.name, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "\${invItem.stockQuantity} units • \${invItem.brand}",
+                                                    "\${invItem.stockQuantity} units in item • \${invItem.brand}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -618,7 +618,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         onClick = {
                                             selectedItemForPost = invItem
                                             isPostingDropdownExpanded = false
-                                            postQtyString = invItem.stockQuantity.toString()
+                                            postQtyString = "1"
                                             rescuePriceString = (invItem.price * 0.7).toString()
                                         }
                                     )
@@ -642,7 +642,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 value = postQtyString,
                                 onValueChange = { postQtyString = it },
                                 label = { Text("Quantity") },
-                                supportingText = { Text("Maximum \${maxQty} units") },
+                                supportingText = { Text("Item stock: \${maxQty}. Physical batch quantity is rechecked before publishing.") },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Next
