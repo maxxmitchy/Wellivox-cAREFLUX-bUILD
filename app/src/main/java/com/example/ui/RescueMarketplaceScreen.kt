@@ -68,6 +68,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     var networkFilterState by remember { mutableStateOf("All") } // All or any state in the directory
     var isNetworkStateMenuExpanded by remember { mutableStateOf(false) }
     var showAddContactDialog by remember { mutableStateOf(false) }
+    var infoDialogContent by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val sharedPrefs = remember { context.getSharedPreferences("verified_network_prefs", android.content.Context.MODE_PRIVATE) }
     
@@ -495,11 +496,26 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    RescueSectionHeader(
-                        eyebrow = "",
-                        title = "Offer stock for rescue",
-                        subtitle = ""
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Offer stock for rescue",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        IconButton(
+                            onClick = {
+                                infoDialogContent = "About rescue offers" to
+                                    "Choose an eligible physical batch, review the quantity, expiry and price, then publish the offer. Only the selected batch quantity can be listed."
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.Filled.Info, contentDescription = "About rescue offers", tint = TealPrimary)
+                        }
+                    }
 
                     if (recoveryEvents.isNotEmpty()) {
                         val recoveryEventCount = recoveryEvents.values.sumOf { it.size }
@@ -913,14 +929,31 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    RescueSectionHeader(
-                        eyebrow = "",
-                        title = "Find a pharmacy node",
-                        subtitle = "",
-                        actionLabel = "Add contact",
-                        actionTestTag = "add_contact_button",
-                        onAction = { showAddContactDialog = true }
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Find a pharmacy node",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        IconButton(
+                            onClick = {
+                                infoDialogContent = "About the network" to
+                                    "Search pharmacy partners by name, location or phone. Filter by partner type or state, then use the available contact actions to coordinate sourcing, rescue and handoff."
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.Filled.Info, contentDescription = "About the pharmacy network", tint = TealPrimary)
+                        }
+                        TextButton(
+                            onClick = { showAddContactDialog = true },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) { Text("Add contact", color = TealPrimary, fontWeight = FontWeight.Medium) }
+                    }
 
                     OutlinedTextField(
                         value = networkSearchQuery,
@@ -1551,6 +1584,17 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 TextButton(onClick = { custodyToSell = null }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    infoDialogContent?.let { (title, message) ->
+        AlertDialog(
+            onDismissRequest = { infoDialogContent = null },
+            title = { Text(title) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { infoDialogContent = null }) { Text("Got it") }
             }
         )
     }
