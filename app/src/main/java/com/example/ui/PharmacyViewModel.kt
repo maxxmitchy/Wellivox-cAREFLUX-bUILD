@@ -8459,8 +8459,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "soldAt" to 0L, "profitShareAmount" to 0.0,
                     "ownerLga" to getPharmacyLga(), "ownerState" to getPharmacyState()
                 )
-                val remote = repository.upsertRemoteDocument("expiry_rescue_listings", firestoreId, data)
-                require(remote.isSuccess) { "Rescue listing publication failed" }
+                // Deterministic key makes every device contend on the same physical-batch reservation.
+                val reservationId = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(sourceBatch.globalId.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                val remote = repository.publishRescueListingAtomically(
+                    reservationId, firestoreId, sourceBatch.globalId, actorUid, branchId, data, now
+                )
+                require(remote.isSuccess) { remote.exceptionOrNull()?.localizedMessage ?: "Rescue listing publication failed" }
                 repository.insertRescueListing(RescueListing(
                     firestoreId = firestoreId, productName = inv.name.trim(), batchNumber = sourceBatch.batchNumber.trim(),
                     inventoryItemId = inv.id, inventoryItemGlobalId = inv.globalId, inventoryBatchId = sourceBatch.id,
