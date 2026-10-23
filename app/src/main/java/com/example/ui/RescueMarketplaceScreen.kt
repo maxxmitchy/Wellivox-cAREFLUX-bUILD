@@ -770,10 +770,13 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     price = priceVal,
                                     commPercentage = commVal,
                                     durationDays = daysVal
-                                )
-                                Toast.makeText(context, "Stock listed for rescue.", Toast.LENGTH_LONG).show()
-                                selectedItemForPost = null
-                                selectedSection = 0
+                                ) { success, message ->
+                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                    if (success) {
+                                        selectedItemForPost = null
+                                        selectedSection = 0
+                                    }
+                                }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
