@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -410,15 +411,46 @@ fun PharmacyHomeContent(
                     }
                 }
             } else {
-                items(
-                    items = displayExceptions.take(2),
-                    key = { "exc_${it.rank}_${it.exceptionData.whatHappened.take(20)}" }
-                ) { exceptionItem ->
-                    OperationalExceptionCard(
-                        exception = exceptionItem.exceptionData,
-                        onPrimaryAction = exceptionItem.onAction,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                val visibleExceptions = displayExceptions.take(2)
+                val compactGridTypes = setOf(
+                    OperationalExceptionType.STOCKOUT,
+                    OperationalExceptionType.LOW_STOCK,
+                    OperationalExceptionType.EXPIRING_STOCK,
+                    OperationalExceptionType.UNASSIGNED_TASK
+                )
+                val canUseTwoColumnGrid = visibleExceptions.size == 2 &&
+                    visibleExceptions.all { it.exceptionData.type in compactGridTypes }
+
+                if (canUseTwoColumnGrid) {
+                    item(key = "needs_attention_compact_grid") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.sm),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            visibleExceptions.forEachIndexed { index, exceptionItem ->
+                                OperationalExceptionCard(
+                                    exception = exceptionItem.exceptionData,
+                                    onPrimaryAction = exceptionItem.onAction,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "needs_attention_card_$index"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(
+                        items = visibleExceptions,
+                        key = { "exc_${it.rank}_${it.exceptionData.whatHappened.take(20)}" }
+                    ) { exceptionItem ->
+                        OperationalExceptionCard(
+                            exception = exceptionItem.exceptionData,
+                            onPrimaryAction = exceptionItem.onAction,
+                            compact = false,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
