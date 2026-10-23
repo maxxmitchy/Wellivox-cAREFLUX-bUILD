@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.controls.CarefluxButton
@@ -91,7 +92,8 @@ fun OperationalExceptionCard(
     onPrimaryAction: () -> Unit,
     onSecondaryAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    testTag: String = "operational_exception_card"
+    testTag: String = "operational_exception_card",
+    compact: Boolean = false
 ) {
     val (icon, tintColor, containerColor, borderColor, categoryLabel) = when (exception.type) {
         OperationalExceptionType.STOCKOUT -> {
@@ -220,7 +222,7 @@ fun OperationalExceptionCard(
         colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = CarefluxTheme.shapes.card
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(if (compact) 10.dp else 12.dp)) {
             // Header Row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -228,7 +230,7 @@ fun OperationalExceptionCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(if (compact) 28.dp else 32.dp)
                         .clip(CircleShape)
                         .background(tintColor.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
@@ -237,63 +239,73 @@ fun OperationalExceptionCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = tintColor,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(if (compact) 16.dp else 18.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = categoryLabel,
                         style = CarefluxTheme.typography.taskStatus,
                         fontWeight = FontWeight.SemiBold,
                         color = tintColor,
-                        letterSpacing = 0.5.sp
+                        letterSpacing = 0.3.sp,
+                        maxLines = if (compact) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (!exception.affectedItem.isNullOrEmpty()) {
                         Text(
                             text = exception.affectedItem,
                             style = CarefluxTheme.typography.cardTitle,
                             fontWeight = FontWeight.SemiBold,
-                            color = CarefluxTheme.colors.onSurface
+                            color = CarefluxTheme.colors.onSurface,
+                            maxLines = if (compact) 2 else 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
 
-            // What happened?
-            Text(
-                text = "What happened?",
-                style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.SemiBold,
-                color = CarefluxTheme.colors.onSurfaceVariant
-            )
+            if (!compact) {
+                Text(
+                    text = "What happened?",
+                    style = CarefluxTheme.typography.metadata,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+            }
             Text(
                 text = exception.whatHappened,
                 style = CarefluxTheme.typography.body,
                 color = CarefluxTheme.colors.onSurface,
-                modifier = Modifier.padding(bottom = 8.dp)
+                maxLines = if (compact) 3 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = if (compact) 6.dp else 8.dp)
             )
 
-            // What should I do?
-            Text(
-                text = "What should I do?",
-                style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.SemiBold,
-                color = tintColor
-            )
+            if (!compact) {
+                Text(
+                    text = "What should I do?",
+                    style = CarefluxTheme.typography.metadata,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tintColor
+                )
+            }
             Text(
                 text = exception.whatShouldIDo,
                 style = CarefluxTheme.typography.body,
                 fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp)
+                maxLines = if (compact) 3 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = if (compact) 8.dp else 12.dp)
             )
 
             // Actions Row
             Row(
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = if (compact) Arrangement.Start else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
