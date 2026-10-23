@@ -63,6 +63,10 @@ class CustomerEngagementSearchRegressionTest {
         }
         composeTestRule.waitForIdle()
 
+        // Search is compact by default; open it explicitly before using the input.
+        composeTestRule.onNodeWithTag("engagement_search_toggle").assertExists().performClick()
+        composeTestRule.waitForIdle()
+
         // 1. Verify the search container exists and meets >= 48dp touch target requirement
         val searchContainer = composeTestRule.onNodeWithTag("engagement_search")
         searchContainer.assertExists()
@@ -142,6 +146,10 @@ class CustomerEngagementSearchRegressionTest {
 
         // Opportunity for Amoxicillin should be displayed
         composeTestRule.onNodeWithText("Refill Due: Amoxicillin 500mg", substring = true).assertExists()
+
+        // Search is opened from the compact toolbar control.
+        composeTestRule.onNodeWithTag("engagement_search_toggle").performClick()
+        composeTestRule.waitForIdle()
 
         // Search for non-matching medication
         val searchInput = composeTestRule.onNodeWithTag("engagement_search_input")
