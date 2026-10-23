@@ -639,7 +639,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         )
                                         selectedItemForPost?.let {
                                             Text(
-                                                "Batch stock: \${maxQty} • \${it.brand}",
+                                                "Batch stock: ${maxQty} • ${it.brand}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -658,7 +658,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             Column {
                                                 Text(invItem.name, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "\${inventoryBatches.firstOrNull { batch -> batch.inventoryItemId == invItem.id && batch.branchId == currentOwnerBranchId && batch.batchNumber.trim() == invItem.batchNumber.trim() && batch.expiryDate == invItem.expiryDate && batch.status == com.example.data.BatchStatus.ACTIVE && batch.stockQuantity > 0 && batch.globalId.isNotBlank() }?.stockQuantity ?: 0} units in batch • \${invItem.brand}",
+                                                    "${inventoryBatches.firstOrNull { batch -> batch.inventoryItemId == invItem.id && batch.branchId == currentOwnerBranchId && batch.batchNumber.trim() == invItem.batchNumber.trim() && batch.expiryDate == invItem.expiryDate && batch.status == com.example.data.BatchStatus.ACTIVE && batch.stockQuantity > 0 && batch.globalId.isNotBlank() }?.stockQuantity ?: 0} units in batch • ${invItem.brand}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -700,7 +700,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 value = postQtyString,
                                 onValueChange = { postQtyString = it },
                                 label = { Text("Quantity") },
-                                supportingText = { Text("Available in this batch: \${maxQty} units.") },
+                                supportingText = { Text("Available in this batch: ${maxQty} units.") },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Next
@@ -780,7 +780,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     Toast.makeText(context, "Invalid quantity offered.", Toast.LENGTH_LONG).show()
                                     return@Button
                                 }
-                                if (priceVal <= 0.0) {
+                                if (!priceVal.isFinite() || priceVal <= 0.0) {
                                     Toast.makeText(context, "Invalid rescue price.", Toast.LENGTH_LONG).show()
                                     return@Button
                                 }
