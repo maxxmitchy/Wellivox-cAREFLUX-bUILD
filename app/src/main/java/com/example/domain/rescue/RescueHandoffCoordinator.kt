@@ -48,7 +48,20 @@ class RescueHandoffCoordinator(
         require(listing.inventoryBatchGlobalId.isNotBlank()) { "Rescue listing has no stable batch identity" }
 
         val existingCustody = repository.getRescueCustodyByListingId(listing.firestoreId)
-        if (existingCustody != null) return Result.AlreadyReceived(existingCustody)
+        if (existingCustody != null) {
+            require(
+                matchesRescueHandoffReplay(
+                    listing = listing,
+                    custody = existingCustody,
+                    actorUid = actorUid,
+                    recipientBranchId = recipientBranchId
+                )
+            ) { "Conflicting Rescue custody record exists for this listing" }
+            // quantityRemaining may legitimately be lower after subsequent sales.
+            // Replay validation therefore checks the immutable handoff lineage,
+            // not the mutable remaining quantity.
+            return Result.AlreadyReceived(existingCustody)
+        }
 
         val sourceItem = repository.getInventoryItemById(listing.inventoryItemId)
             ?: throw IllegalStateException("Source inventory item is no longer available locally")
@@ -256,3 +269,29 @@ class RescueHandoffCoordinator(
             rescueSourceBatchGlobalId?.let { put("rescueHandoffSourceBatchGlobalId", it) }
         }.toString()
 }
+
+
+/**
+ * Validates that a previously persisted custody row represents this exact
+ * listing handoff. Remaining quantity is intentionally excluded because sales
+ * may have occurred since the original receive operation.
+ */
+internal fun matchesRescueHandoffReplay(
+    listing: RescueListing,
+    custody: RescueCustody,
+    actorUid: String,
+    recipientBranchId: String
+): Boolean =
+    custody.firestoreListingId == listing.firestoreId &&
+        custody.sourceBranchId == listing.branchId &&
+        custody.recipientBranchId == recipientBranchId &&
+        custody.ownerUid == listing.ownerUid &&
+        custody.claimantUid == actorUid &&
+        custody.claimantUid == listing.claimantUid &&
+        custody.productName == listing.productName &&
+        custody.batchNumber == listing.batchNumber &&
+        custody.inventoryBatchGlobalId == listing.inventoryBatchGlobalId &&
+        custody.quantityReceived == listing.quantity &&
+        custody.expiryDate == listing.expiryDate &&
+        custody.rescueSaleUnitPrice == listing.sellingPrice &&
+        custody.rescueCommissionPercentage == listing.commissionPercentage
