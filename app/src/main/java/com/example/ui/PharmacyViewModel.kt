@@ -8460,9 +8460,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "ownerLga" to getPharmacyLga(), "ownerState" to getPharmacyState()
                 )
                 // Deterministic key makes every device contend on the same physical-batch reservation.
-                val reservationId = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(sourceBatch.globalId.toByteArray(Charsets.UTF_8))
-                    .joinToString("") { "%02x".format(it) }
+                val reservationId = sourceBatch.globalId
+                require('/' !in reservationId) { "Physical batch identity is not a valid reservation key." }
                 val remote = repository.publishRescueListingAtomically(
                     reservationId, firestoreId, sourceBatch.globalId, actorUid, branchId, data, now
                 )
