@@ -1569,10 +1569,13 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 custody = custody,
                                 qtyToSell = qtySold,
                                 customer = selectedCustomerForRescueSale
-                            ) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+                            ) { success, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                if (success) {
+                                    custodyToSell = null
+                                }
+                            }
                         } ?: Toast.makeText(context, "Rescue custody is no longer available.", Toast.LENGTH_LONG).show()
-                        Toast.makeText(context, "Rescue sale recorded.", Toast.LENGTH_SHORT).show()
-                        custodyToSell = null
                     },
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
@@ -1598,9 +1601,11 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             confirmButton = {
                 Button(
                     onClick = {
-                        claimToReceive = null
-                        viewModel.receiveRescueStock(claim) { _, msg ->
+                        viewModel.receiveRescueStock(claim) { success, msg ->
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            if (success) {
+                                claimToReceive = null
+                            }
                         }
                     }
                 ) { Text("Confirm receipt") }
