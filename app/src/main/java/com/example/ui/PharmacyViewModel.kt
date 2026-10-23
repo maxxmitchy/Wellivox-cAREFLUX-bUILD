@@ -8517,15 +8517,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 val now = System.currentTimeMillis()
-                val result = repository.upsertRemoteDocument(
+                val result = repository.updateRemoteDocumentFields(
                     "expiry_rescue_listings",
                     listing.firestoreId,
                     mapOf(
                         "status" to "Retracted",
-                        "retractedAt" to now,
-                        "retractedByUid" to actorUid,
-                        "retractedByBranchId" to branchId,
-                        "updatedAt" to now
+                        "retractedAt" to now
                     )
                 )
                 result.fold(
