@@ -198,7 +198,18 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("CommunicationLifecycleStep.COMPOSE -> \"Write message\""))
         assertTrue(source.contains("CommunicationLifecycleStep.APPROVE -> \"Get approval\""))
         assertTrue(source.contains("CommunicationLifecycleStep.VERIFY -> \"Check delivery\""))
-        assertTrue(source.contains("viewModel.canNavigateToStep(step)"))
+        assertTrue(source.contains("viewModel.canNavigateToStep(targetStep)"))
+    }
+
+    @Test
+    fun workspaceUsesThreeClearStagesInsteadOfSixSmallStepChips() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains('stageTitles = listOf("Patient", "Message", "Delivery")'))
+        assertTrue(source.contains('stageDescriptions = listOf("Choose & review", "Write & approve", "Send & confirm")'))
+        assertTrue(source.contains('"step_chip_identify"'))
+        assertTrue(source.contains('"step_chip_compose"'))
+        assertTrue(source.contains('"step_chip_send"'))
+        assertTrue(source.contains('text = "Patient communication"'))
     }
 
     @Test
