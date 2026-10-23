@@ -53,6 +53,16 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
+    fun missingWhatsAppConsentUsesCompactClickablePillWithActionableTip() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains('label = { Text(if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp") }'))
+        assertTrue(source.contains('Icons.Default.Block'))
+        assertTrue(source.contains('snackbarHostState.showSnackbar('))
+        assertTrue(source.contains('Update consent in the Patient profile to enable it.'))
+        assertTrue(source.contains('contentDescription = if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp unavailable: consent required"'))
+    }
+
+    @Test
     fun submissionRetainsClientConsentPreflight() {
         val source = vmSourceFile().readText()
         assertTrue(source.contains("channelHasConsent"))
