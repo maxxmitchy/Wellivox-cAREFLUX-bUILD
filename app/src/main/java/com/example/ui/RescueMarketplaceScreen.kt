@@ -738,7 +738,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 val isDuplicate = listings.any {
                                     it.productName.equals(selectedItemForPost!!.name, ignoreCase = true) &&
                                         it.batchNumber.equals(selectedItemForPost!!.batchNumber, ignoreCase = true) &&
-                                        it.ownerDeviceId == viewModel.deviceId &&
+                                        it.ownerUid == currentOwnerUid &&
+                                        it.branchId == currentOwnerBranchId &&
                                         (it.status == "Available" || it.status == "Accepted")
                                 }
                                 if (isDuplicate) {
