@@ -359,6 +359,7 @@ fun SteppedWorkflowView(
                         draft = activeDraft,
                         medications = medications,
                         viewModel = viewModel,
+                        snackbarHostState = snackbarHostState,
                         onProceedToCompose = {
                             viewModel.setCommunicationWorkspaceStep(CommunicationLifecycleStep.COMPOSE)
                         },
@@ -807,6 +808,7 @@ fun ReviewClinicalContextView(
     draft: CommunicationDraftItem?,
     medications: List<com.example.data.CustomerMedication>,
     viewModel: PharmacyViewModel,
+    snackbarHostState: SnackbarHostState,
     onProceedToCompose: () -> Unit,
     onChangeRecipient: () -> Unit
 ) {
@@ -828,6 +830,7 @@ fun ReviewClinicalContextView(
     val whatsappConsent = customer?.consentWhatsApp == true
     val hasChannelConsent = smsConsent || whatsappConsent
     val isQuietHours = remember { CarefluxMessagingManager.isQuietHours() }
+    val coroutineScope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier
@@ -899,13 +902,21 @@ fun ReviewClinicalContextView(
                         }
                     )
                     AssistChip(
-                        onClick = {},
-                        enabled = false,
-                        label = { Text(if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp consent required") },
+                        onClick = {
+                            if (!whatsappConsent) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        "WhatsApp is unavailable because this patient has no recorded WhatsApp consent. Update consent in the Patient profile to enable it."
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !whatsappConsent,
+                        label = { Text(if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp") },
                         leadingIcon = {
                             Icon(
                                 if (whatsappConsent) Icons.Default.CheckCircle else Icons.Default.Block,
-                                contentDescription = null,
+                                contentDescription = if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp unavailable: consent required",
                                 modifier = Modifier.size(14.dp)
                             )
                         }
