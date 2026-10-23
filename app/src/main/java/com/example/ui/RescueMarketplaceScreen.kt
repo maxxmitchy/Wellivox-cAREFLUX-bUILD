@@ -53,6 +53,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     val listings by viewModel.rescueListings.collectAsStateWithLifecycle()
     val rescueCustody by viewModel.activeRescueCustody.collectAsStateWithLifecycle()
     val inventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
+    val inventoryBatches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val medicationSales by viewModel.medicationSales.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -457,11 +458,20 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             }
 
             2 -> {
-                val eligibleInventory = inventory.filter {
-                    RescueEligibilityEngine.evaluateInventory(it).eligible
-                }
                 val currentOwnerUid = viewModel.getCurrentUserUid()
                 val currentOwnerBranchId = viewModel.getActiveBranchId()
+                val eligibleInventory = inventory.filter { item ->
+                    RescueEligibilityEngine.evaluateInventory(item).eligible &&
+                        inventoryBatches.any { batch ->
+                            batch.inventoryItemId == item.id &&
+                                batch.branchId == currentOwnerBranchId &&
+                                batch.batchNumber.trim() == item.batchNumber.trim() &&
+                                batch.expiryDate == item.expiryDate &&
+                                batch.status == com.example.data.BatchStatus.ACTIVE &&
+                                batch.stockQuantity > 0 &&
+                                batch.globalId.isNotBlank()
+                        }
+                }
                 val myOffers = listings.filter {
                     it.ownerUid == currentOwnerUid && it.branchId == currentOwnerBranchId
                 }
@@ -629,7 +639,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         )
                                         selectedItemForPost?.let {
                                             Text(
-                                                "Item stock: \${it.stockQuantity} • \${it.brand}",
+                                                "Batch stock: \${maxQty} • \${it.brand}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -648,7 +658,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             Column {
                                                 Text(invItem.name, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "\${invItem.stockQuantity} units in item • \${invItem.brand}",
+                                                    "\${inventoryBatches.firstOrNull { batch -> batch.inventoryItemId == invItem.id && batch.branchId == currentOwnerBranchId && batch.batchNumber.trim() == invItem.batchNumber.trim() && batch.expiryDate == invItem.expiryDate && batch.status == com.example.data.BatchStatus.ACTIVE && batch.stockQuantity > 0 && batch.globalId.isNotBlank() }?.stockQuantity ?: 0} units in batch • \${invItem.brand}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -667,7 +677,16 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     }
 
                     if (selectedItemForPost != null) {
-                        val maxQty = selectedItemForPost!!.stockQuantity
+                        val selectedBatch = inventoryBatches.firstOrNull { batch ->
+                            batch.inventoryItemId == selectedItemForPost!!.id &&
+                                batch.branchId == currentOwnerBranchId &&
+                                batch.batchNumber.trim() == selectedItemForPost!!.batchNumber.trim() &&
+                                batch.expiryDate == selectedItemForPost!!.expiryDate &&
+                                batch.status == com.example.data.BatchStatus.ACTIVE &&
+                                batch.stockQuantity > 0 &&
+                                batch.globalId.isNotBlank()
+                        }
+                        val maxQty = selectedBatch?.stockQuantity ?: 0
                         val matches = viewModel.calculateRedistributionOpportunities(
                             selectedItemForPost!!.name,
                             selectedItemForPost!!.category
@@ -681,7 +700,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 value = postQtyString,
                                 onValueChange = { postQtyString = it },
                                 label = { Text("Quantity") },
-                                supportingText = { Text("Item stock: \${maxQty}. Physical batch quantity is rechecked before publishing.") },
+                                supportingText = { Text("Available in this batch: \${maxQty} units.") },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Next
