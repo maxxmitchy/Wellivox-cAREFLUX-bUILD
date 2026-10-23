@@ -1527,10 +1527,10 @@ class FirestoreRemoteDataSourceImpl(
         return try {
             val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
             val eventRef = firestore.collection("rescue_transfer_events").document(transferId)
-            val sourceItemRef = firestore.collection("branch_inventory").document("\${sourceBranchId}_\${sourceInventoryItemId}")
-            val destinationItemRef = firestore.collection("branch_inventory").document("\${destinationBranchId}_\${destinationInventoryItemId}")
-            val sourceBatchRef = firestore.collection("branch_inventory").document("\${sourceBranchId}_batch_\${sourceBatchGlobalId}")
-            val destinationBatchRef = firestore.collection("branch_inventory").document("\${destinationBranchId}_batch_\${sourceBatchGlobalId}")
+            val sourceItemRef = firestore.collection("branch_inventory").document("${sourceBranchId}_${sourceInventoryItemId}")
+            val destinationItemRef = firestore.collection("branch_inventory").document("${destinationBranchId}_${destinationInventoryItemId}")
+            val sourceBatchRef = firestore.collection("branch_inventory").document("${sourceBranchId}_batch_${sourceBatchGlobalId}")
+            val destinationBatchRef = firestore.collection("branch_inventory").document("${destinationBranchId}_batch_${sourceBatchGlobalId}")
             val now = System.currentTimeMillis()
 
             val success = firestore.runTransaction { transaction ->
