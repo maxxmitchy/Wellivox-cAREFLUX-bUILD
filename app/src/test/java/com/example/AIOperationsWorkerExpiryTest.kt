@@ -13,6 +13,7 @@ import com.example.data.PharmacyDatabase
 import com.example.data.auth.AuthRepository
 import com.example.data.auth.AuthUser
 import com.example.work.AIOperationsWorker
+import com.example.util.SmartNotificationDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,7 +37,6 @@ import java.util.concurrent.TimeUnit
 class AIOperationsWorkerExpiryTest {
     private lateinit var context: Context
     private lateinit var database: PharmacyDatabase
-    private val originalClock = System.currentTimeMillis()
 
     @Before
     fun setUp() {
@@ -58,6 +58,7 @@ class AIOperationsWorkerExpiryTest {
             .putString("cached_branch_id", "branch-expiry-test")
             .putString("cached_role", "Pharmacist")
             .putBoolean("notifications_enabled", true)
+            .putBoolean("notif_pref_expiry", true)
             .putString("last_morning_expiry_date", "")
             .putString("last_afternoon_expiry_date", "")
             .commit()
@@ -70,6 +71,7 @@ class AIOperationsWorkerExpiryTest {
         database.close()
         ShadowSystemClock.reset()
         AIOperationsWorker.currentTimeMillisProvider = System::currentTimeMillis
+        SmartNotificationDispatcher.currentTimeMillisProvider = System::currentTimeMillis
     }
 
     @Test
@@ -86,6 +88,7 @@ class AIOperationsWorkerExpiryTest {
         }
         val now = calendar.timeInMillis
         AIOperationsWorker.currentTimeMillisProvider = { now }
+        SmartNotificationDispatcher.currentTimeMillisProvider = { now }
         ShadowSystemClock.advanceBy(now - ShadowSystemClock.currentTimeMillis(), TimeUnit.MILLISECONDS)
         val dayMs = 24L * 60 * 60 * 1000L
         val branchId = "branch-expiry-test"
