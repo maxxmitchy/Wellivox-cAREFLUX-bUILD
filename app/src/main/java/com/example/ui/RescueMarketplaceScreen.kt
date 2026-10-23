@@ -475,6 +475,17 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 val myOffers = listings.filter {
                     it.ownerUid == currentOwnerUid && it.branchId == currentOwnerBranchId
                 }
+                val selectedBatchForPost = selectedItemForPost?.let { selected ->
+                    inventoryBatches.firstOrNull { batch ->
+                        batch.inventoryItemId == selected.id &&
+                            batch.branchId == currentOwnerBranchId &&
+                            batch.batchNumber.trim() == selected.batchNumber.trim() &&
+                            batch.expiryDate == selected.expiryDate &&
+                            batch.status == com.example.data.BatchStatus.ACTIVE &&
+                            batch.stockQuantity > 0 &&
+                            batch.globalId.isNotBlank()
+                    }
+                }
                 var recoveryEvents by remember { mutableStateOf<Map<String, List<Map<String, Any>>>>(emptyMap()) }
                 var settledSaleEvents by remember { mutableStateOf<Set<String>>(emptySet()) }
                 var isRecoveryExpanded by remember { mutableStateOf(false) }
@@ -639,7 +650,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         )
                                         selectedItemForPost?.let {
                                             Text(
-                                                "Batch stock: ${maxQty} • ${it.brand}",
+                                                "Batch stock: ${selectedBatchForPost?.stockQuantity ?: 0} • ${it.brand}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -677,16 +688,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     }
 
                     if (selectedItemForPost != null) {
-                        val selectedBatch = inventoryBatches.firstOrNull { batch ->
-                            batch.inventoryItemId == selectedItemForPost!!.id &&
-                                batch.branchId == currentOwnerBranchId &&
-                                batch.batchNumber.trim() == selectedItemForPost!!.batchNumber.trim() &&
-                                batch.expiryDate == selectedItemForPost!!.expiryDate &&
-                                batch.status == com.example.data.BatchStatus.ACTIVE &&
-                                batch.stockQuantity > 0 &&
-                                batch.globalId.isNotBlank()
-                        }
-                        val maxQty = selectedBatch?.stockQuantity ?: 0
+                        val maxQty = selectedBatchForPost?.stockQuantity ?: 0
                         val matches = viewModel.calculateRedistributionOpportunities(
                             selectedItemForPost!!.name,
                             selectedItemForPost!!.category
