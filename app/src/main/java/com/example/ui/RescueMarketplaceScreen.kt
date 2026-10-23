@@ -460,33 +460,23 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             2 -> {
                 val currentOwnerUid = viewModel.getCurrentUserUid()
                 val currentOwnerBranchId = viewModel.getActiveBranchId()
+                fun availableBatchFor(item: InventoryItem) = inventoryBatches.firstOrNull { batch ->
+                    batch.inventoryItemId == item.id &&
+                        batch.branchId == currentOwnerBranchId &&
+                        batch.batchNumber.trim() == item.batchNumber.trim() &&
+                        batch.expiryDate == item.expiryDate &&
+                        batch.status == com.example.data.BatchStatus.ACTIVE &&
+                        batch.stockQuantity > 0 &&
+                        batch.globalId.isNotBlank()
+                }
                 val eligibleInventory = inventory.filter { item ->
                     RescueEligibilityEngine.evaluateInventory(item).eligible &&
-                        inventoryBatches.any { batch ->
-                            batch.inventoryItemId == item.id &&
-                                batch.branchId == currentOwnerBranchId &&
-                                batch.batchNumber.trim() == item.batchNumber.trim() &&
-                                batch.expiryDate == item.expiryDate &&
-                                batch.status == com.example.data.BatchStatus.ACTIVE &&
-                                batch.stockQuantity > 0 &&
-                                batch.globalId.isNotBlank()
-                        }
+                        availableBatchFor(item) != null
                 }
                 val myOffers = listings.filter {
                     it.ownerUid == currentOwnerUid && it.branchId == currentOwnerBranchId
-                }
-                val selectedBatchForPost = selectedItemForPost?.let { selected ->
-                    inventoryBatches.firstOrNull { batch ->
-                        batch.inventoryItemId == selected.id &&
-                            batch.branchId == currentOwnerBranchId &&
-                            batch.batchNumber.trim() == selected.batchNumber.trim() &&
-                            batch.expiryDate == selected.expiryDate &&
-                            batch.status == com.example.data.BatchStatus.ACTIVE &&
-                            batch.stockQuantity > 0 &&
-                            batch.globalId.isNotBlank()
-                    }
-                }
-                var recoveryEvents by remember { mutableStateOf<Map<String, List<Map<String, Any>>>>(emptyMap()) }
+                val selectedBatchForPost = selectedItemForPost?.let(::availableBatchFor)
+                var recoveryEvents
                 var settledSaleEvents by remember { mutableStateOf<Set<String>>(emptySet()) }
                 var isRecoveryExpanded by remember { mutableStateOf(false) }
 
@@ -537,6 +527,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(role = Role.Button) {
                                     isRecoveryExpanded = !isRecoveryExpanded
@@ -669,7 +660,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             Column {
                                                 Text(invItem.name, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "${inventoryBatches.firstOrNull { batch -> batch.inventoryItemId == invItem.id && batch.branchId == currentOwnerBranchId && batch.batchNumber.trim() == invItem.batchNumber.trim() && batch.expiryDate == invItem.expiryDate && batch.status == com.example.data.BatchStatus.ACTIVE && batch.stockQuantity > 0 && batch.globalId.isNotBlank() }?.stockQuantity ?: 0} units in batch • ${invItem.brand}",
+                                                    "units in batch • ${invItem.brand}".let { "${availableBatchFor(invItem)?.stockQuantity ?: 0} $it" },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
