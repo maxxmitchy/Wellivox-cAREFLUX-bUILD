@@ -475,8 +475,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 }
                 val myOffers = listings.filter {
                     it.ownerUid == currentOwnerUid && it.branchId == currentOwnerBranchId
+                }
                 val selectedBatchForPost = selectedItemForPost?.let(::availableBatchFor)
-                var recoveryEvents
+                var recoveryEvents by remember { mutableStateOf<Map<String, List<Map<String, Any>>>>(emptyMap()) }
                 var settledSaleEvents by remember { mutableStateOf<Set<String>>(emptySet()) }
                 var isRecoveryExpanded by remember { mutableStateOf(false) }
 
@@ -660,7 +661,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             Column {
                                                 Text(invItem.name, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "units in batch • ${invItem.brand}".let { "${availableBatchFor(invItem)?.stockQuantity ?: 0} $it" },
+                                                    "${availableBatchFor(invItem)?.stockQuantity ?: 0} units in batch • ${invItem.brand}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
