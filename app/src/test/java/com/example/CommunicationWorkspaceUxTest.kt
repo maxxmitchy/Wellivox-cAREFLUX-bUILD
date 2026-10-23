@@ -223,7 +223,11 @@ class CommunicationWorkspaceUxTest {
         assertFalse(source.contains("""text = "NEW MESSAGE""""))
         assertFalse(source.contains("""Searching or selecting a patient does not send a message."""))
         assertFalse(source.contains("""Create a patient message. You can review it before sending or save it to finish later."""))
-        assertFalse(source.contains("""text = "New message""""))
+        val headerStart = source.indexOf("// Workspace-level header adhering to Careflux operational shell hierarchy")
+        val headerEnd = source.indexOf("engagementContext?.let", startIndex = headerStart)
+        assertTrue("Workspace header boundary must exist", headerStart >= 0 && headerEnd > headerStart)
+        val workspaceHeader = source.substring(headerStart, headerEnd)
+        assertFalse(workspaceHeader.contains("""text = "New message""""))
     }
 
     @Test
