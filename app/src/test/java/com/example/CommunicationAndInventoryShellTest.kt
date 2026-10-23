@@ -160,7 +160,7 @@ class CommunicationAndInventoryShellTest {
 
         // Shell-level navigation and primary action controls exist (back button removed per design request)
         composeTestRule.onNodeWithTag("comm_workspace_back_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertDoesNotExist().assertHasClickAction()
+        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertDoesNotExist()
 
         // Workflow tabs are present
         composeTestRule.onNodeWithTag("tab_workflow_engine").assertExists()
