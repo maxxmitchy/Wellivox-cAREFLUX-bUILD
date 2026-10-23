@@ -260,7 +260,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             .testTag("rescue_feed_reach_control")
                             .clickable(
                                 role = Role.Button,
-                                onClickLabel = if (isSimControlExpanded) "Collapse feed reach controls" else "Expand feed reach controls"
+                                onClickLabel = if (isSimControlExpanded) "Collapse matching range" else "Choose matching range"
                             ) { isSimControlExpanded = !isSimControlExpanded },
                         color = Color.Transparent
                     ) {
@@ -284,7 +284,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        "Network reach",
+                                        "Matching range",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -295,7 +295,11 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        "$simulatedTimelineHour hr",
+                                        when (simulatedTimelineHour) {
+                                            0 -> "Local"
+                                            24 -> "Regional"
+                                            else -> "All network"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TealPrimary,
                                         fontWeight = FontWeight.Medium
@@ -312,7 +316,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             if (isSimControlExpanded) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        "How far the feed searches across the pharmacy network.",
+                                        "Start nearby, then widen the search to more pharmacies.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -325,7 +329,17 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             FilterChip(
                                                 selected = selected,
                                                 onClick = { simulatedTimelineHour = hour },
-                                                label = { Text("$hour hr") },
+                                                label = {
+                                                    Text(
+                                                        when (hour) {
+                                                            0 -> "Local"
+                                                            24 -> "Regional"
+                                                            else -> "All network"
+                                                        },
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                },
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
