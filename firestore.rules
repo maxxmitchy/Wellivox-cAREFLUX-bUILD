@@ -1177,6 +1177,34 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // One authoritative reservation per physical batch. Publication writes this document
+    // and its listing in the same Firestore transaction, preventing cross-device races.
+    match /rescue_batch_reservations/{reservationId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() || resource.data.ownerUid == request.auth.uid ||
+        (exists(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)) &&
+         get(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)).data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() && getBranchId() != null &&
+        request.resource.data.ownerUid == request.auth.uid && request.resource.data.branchId == getBranchId() &&
+        request.resource.data.status == 'active' && request.resource.data.batchGlobalId is string &&
+        request.resource.data.batchGlobalId.size() > 0 && request.resource.data.listingId is string &&
+        existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId == request.resource.data.batchGlobalId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.ownerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status == 'Available';
+      allow update: if isAuth() && isApprovedStaff() && getBranchId() != null &&
+        request.resource.data.ownerUid == request.auth.uid && request.resource.data.branchId == getBranchId() &&
+        request.resource.data.status == 'active' && request.resource.data.batchGlobalId == resource.data.batchGlobalId &&
+        resource.data.listingId is string &&
+        exists(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)) &&
+        get(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)).data.status in ['Retracted', 'Expired', 'Sold'] &&
+        existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId == request.resource.data.batchGlobalId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.ownerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status == 'Available';
+      allow delete: if false;
+    }
     // B2B Expiry Rescue Listings (Nationwide Marketplace)
     match /expiry_rescue_listings/{listingId} {
       allow read: if isAuth() && isApprovedStaff();
