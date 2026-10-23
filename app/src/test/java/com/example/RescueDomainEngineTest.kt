@@ -6,6 +6,7 @@ import com.example.domain.rescue.RescueEconomics
 import com.example.domain.rescue.RescueEligibilityEngine
 import com.example.domain.rescue.RescueLifecycle
 import com.example.domain.rescue.RescueLifecycleRules
+import com.example.domain.rescue.RescueSecurityValidator
 import com.example.domain.rescue.RevenueBasedRescueEconomics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,6 +65,36 @@ class RescueDomainEngineTest {
             RescueEligibilityEngine.IneligibilityReason.MISSING_EXPIRY,
             result.reason
         )
+    }
+
+    @Test
+    fun createValidation_rejectsNonFiniteRescuePrices() {
+        val item = InventoryItem(
+            name = "Test Medicine",
+            dosage = "10 mg",
+            stockQuantity = 10,
+            minRequiredStock = 2,
+            category = "Tablet",
+            batchNumber = "LOT-1",
+            expiryDate = now + 60L * DAY,
+            branchId = "branch-1",
+            globalId = "product-1"
+        )
+
+        listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).forEach { price ->
+            val result = RescueSecurityValidator.validateCreate(
+                inventory = item,
+                actorUid = "actor-1",
+                ownerDeviceId = "device-1",
+                quantity = 1,
+                price = price,
+                commissionPercentage = 15.0,
+                durationDays = 30,
+                now = now
+            )
+            assertFalse(result.valid)
+            assertEquals(RescueSecurityValidator.Failure.INVALID_PRICE, result.failure)
+        }
     }
 
     @Test
