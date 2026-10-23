@@ -899,12 +899,18 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        listOf("All", "Wholesalers", "Retailers").forEach { type ->
-                            FilterChip(
-                                selected = networkFilterType == type,
-                                onClick = { networkFilterType = type },
-                                label = { Text(type, maxLines = 1) }
-                            )
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("All", "Wholesalers", "Retailers").forEach { type ->
+                                FilterChip(
+                                    selected = networkFilterType == type,
+                                    onClick = { networkFilterType = type },
+                                    label = { Text(type, maxLines = 1) }
+                                )
+                            }
                         }
                         Box {
                             FilterChip(
