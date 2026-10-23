@@ -417,22 +417,41 @@ fun CustomerEngagementTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 subTabLabels.forEachIndexed { index, title ->
-                    SegmentedButton(
-                        selected = activeSubTab == index,
+                    Surface(
                         onClick = { activeSubTab = index },
+                        selected = activeSubTab == index,
                         shape = RoundedCornerShape(14.dp),
-                        label = {
+                        color = if (activeSubTab == index) {
+                            CarefluxTheme.colors.primary.copy(alpha = 0.18f)
+                        } else {
+                            CarefluxTheme.colors.surface
+                        },
+                        contentColor = CarefluxTheme.colors.onSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (activeSubTab == index) CarefluxTheme.colors.primary
+                            else CarefluxTheme.colors.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                            .testTag("engagement_view_${title.lowercase().replace(' ', '_')}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = title,
                                 style = CarefluxTheme.typography.buttonLabel,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                    )
+                        }
+                    }
                 }
             }
         }
