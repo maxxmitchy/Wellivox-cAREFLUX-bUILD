@@ -1222,7 +1222,13 @@ service cloud.firestore {
         request.resource.data.commissionPercentage <= 100 &&
         request.resource.data.rescueDurationDays > 0 &&
         request.resource.data.expiryDate > request.time.seconds * 1000 &&
-        request.resource.data.listedAt <= request.time.toMillis();
+        request.resource.data.listedAt <= request.time.toMillis() &&
+        request.resource.data.inventoryBatchGlobalId is string &&
+        existsAfter(/databases/$(database)/documents/rescue_batch_reservations/$(request.resource.data.inventoryBatchGlobalId)) &&
+        getAfter(/databases/$(database)/documents/rescue_batch_reservations/$(request.resource.data.inventoryBatchGlobalId)).data.batchGlobalId == request.resource.data.inventoryBatchGlobalId &&
+        getAfter(/databases/$(database)/documents/rescue_batch_reservations/$(request.resource.data.inventoryBatchGlobalId)).data.listingId == listingId &&
+        getAfter(/databases/$(database)/documents/rescue_batch_reservations/$(request.resource.data.inventoryBatchGlobalId)).data.ownerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/rescue_batch_reservations/$(request.resource.data.inventoryBatchGlobalId)).data.branchId == getBranchId();
 
       allow update: if isAuth() && isApprovedStaff() && (
         isAdmin() ||
