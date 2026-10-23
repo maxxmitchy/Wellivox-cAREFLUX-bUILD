@@ -19,6 +19,9 @@ enum class NotificationUrgency {
 
 object SmartNotificationDispatcher {
 
+    /** Test seam for deterministic deduplication and quiet-window behavior. */
+    internal var currentTimeMillisProvider: () -> Long = System::currentTimeMillis
+
     // Notification Channel IDs
     const val CHANNEL_CRITICAL = "careflux_critical_channel"
     const val CHANNEL_OPERATIONS = "careflux_ops_channel"
@@ -99,7 +102,7 @@ object SmartNotificationDispatcher {
         // 5. Intelligent Deduplication Engine
         val effectiveDedupKey = dedupKey ?: "${title.trim()}_${content.trim()}"
         val lastDispatched = recentDispatches[effectiveDedupKey] ?: 0L
-        val now = System.currentTimeMillis()
+        val now = currentTimeMillisProvider()
         val dedupWindow = if (urgency == NotificationUrgency.CRITICAL) 5 * 60 * 1000L else DEDUPLICATION_WINDOW_MS
         if (now - lastDispatched < dedupWindow) {
             // Suppress duplicate notification within window to prevent notification fatigue
