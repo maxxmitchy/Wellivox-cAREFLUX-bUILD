@@ -2492,14 +2492,16 @@ class FirestoreRemoteDataSourceImpl(
         return try {
             val reservationRef = firestore.collection("rescue_batch_reservations").document(reservationId)
             val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            // Queries are not supported inside Android Firestore transactions. Check legacy
+            // listings before the transaction; new clients are forced by Security Rules to
+            // create the deterministic reservation in the same transaction as their listing.
+            val existingOffers = firestore.collection("expiry_rescue_listings")
+                .whereEqualTo("inventoryBatchGlobalId", batchGlobalId)
+                .get().await()
+            if (existingOffers.documents.any { it.id != listingId && it.getString("status").orEmpty() in listOf("Available", "Accepted", "In custody") }) {
+                throw IllegalStateException("This physical batch already has an active rescue offer.")
+            }
             firestore.runTransaction { transaction ->
-                // Block pre-reservation legacy offers as well as new concurrent attempts.
-                val existingOffers = transaction.get(
-                    firestore.collection("expiry_rescue_listings").whereEqualTo("inventoryBatchGlobalId", batchGlobalId)
-                )
-                if (existingOffers.documents.any { it.id != listingId && it.getString("status").orEmpty() in listOf("Available", "Accepted", "In custody") }) {
-                    throw IllegalStateException("This physical batch already has an active rescue offer.")
-                }
                 val reservation = transaction.get(reservationRef)
                 if (reservation.exists()) {
                     val priorListingId = reservation.getString("listingId").orEmpty()
