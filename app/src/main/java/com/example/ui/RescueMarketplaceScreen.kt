@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -1586,6 +1587,13 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 }
             }
         )
+    }
+
+    LaunchedEffect(infoDialogContent) {
+        if (infoDialogContent != null) {
+            delay(5_000)
+            infoDialogContent = null
+        }
     }
 
     infoDialogContent?.let { (title, message) ->
