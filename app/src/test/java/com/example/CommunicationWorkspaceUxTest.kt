@@ -210,6 +210,10 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains('"step_chip_compose"'))
         assertTrue(source.contains('"step_chip_send"'))
         assertTrue(source.contains('text = "Patient communication"'))
+        assertFalse(source.contains('text = "NEW MESSAGE"'))
+        assertFalse(source.contains('Searching or selecting a patient does not send a message.'))
+        assertFalse(source.contains('Create a patient message. You can review it before sending or save it to finish later.'))
+        assertFalse(source.contains('text = "New message"'))
     }
 
     @Test
