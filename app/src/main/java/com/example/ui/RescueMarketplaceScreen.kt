@@ -495,7 +495,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         .fillMaxWidth()
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RescueSectionHeader(
                         eyebrow = "LIST STOCK",
