@@ -467,6 +467,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 }
                 var recoveryEvents by remember { mutableStateOf<Map<String, List<Map<String, Any>>>>(emptyMap()) }
                 var settledSaleEvents by remember { mutableStateOf<Set<String>>(emptySet()) }
+                var isRecoveryExpanded by remember { mutableStateOf(false) }
 
                 LaunchedEffect(myOffers.map { it.firestoreId to it.status to it.quantity }) {
                     val events = mutableMapOf<String, List<Map<String, Any>>>()
@@ -505,6 +506,42 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     )
 
                     if (recoveryEvents.isNotEmpty()) {
+                        val recoveryEventCount = recoveryEvents.values.sumOf { it.size }
+                        val unsettledRecoveryCount = recoveryEvents.values.sumOf { events ->
+                            events.count { event ->
+                                val eventId = event["id"] as? String ?: ""
+                                eventId.isNotBlank() && eventId !in settledSaleEvents
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button) {
+                                    isRecoveryExpanded = !isRecoveryExpanded
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Recovery and settlement", fontWeight = FontWeight.Medium)
+                                Text(
+                                    if (unsettledRecoveryCount > 0)
+                                        "$unsettledRecoveryCount sale(s) awaiting settlement"
+                                    else
+                                        "$recoveryEventCount sale event(s) recorded",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                if (isRecoveryExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = if (isRecoveryExpanded) "Collapse recovery details" else "Expand recovery details"
+                            )
+                        }
+                        if (isRecoveryExpanded) {
                         RescueFormSection(
                             title = "Recovery",
                             helper = "Recorded sales can be settled once; settlement is tied to the immutable sale event."
@@ -554,6 +591,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     }
                                 }
                             }
+                        }
                         }
                     }
 
