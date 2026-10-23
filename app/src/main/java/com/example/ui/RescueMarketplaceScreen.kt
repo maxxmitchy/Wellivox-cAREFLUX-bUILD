@@ -138,29 +138,26 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-        // Highly polished, space-efficient executive Header Row
+        // Compact workspace heading: keep the task navigation close to the top.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Rescue Marketplace",
                     style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = CarefluxTheme.colors.primary
                 )
                 Text(
-                    text = "Recover value from near-expiry stock through the Careflux pharmacy network.",
+                    text = "Recover value from near-expiry stock.",
                     style = CarefluxTheme.typography.bodySecondary,
-                    color = CarefluxTheme.colors.onSurfaceVariant
+                    color = CarefluxTheme.colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
