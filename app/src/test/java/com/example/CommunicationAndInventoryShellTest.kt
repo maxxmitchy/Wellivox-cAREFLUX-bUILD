@@ -160,7 +160,7 @@ class CommunicationAndInventoryShellTest {
 
         // Shell-level navigation and primary action controls exist (back button removed per design request)
         composeTestRule.onNodeWithTag("comm_workspace_back_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertExists().assertHasClickAction()
+        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertDoesNotExist().assertHasClickAction()
 
         // Workflow tabs are present
         composeTestRule.onNodeWithTag("tab_workflow_engine").assertExists()
@@ -189,7 +189,7 @@ class CommunicationAndInventoryShellTest {
         // Workspace identity is clear
         composeTestRule.onNodeWithText("Patient communication").assertExists()
         composeTestRule.onNodeWithText("COMMUNICATION").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertExists()
+        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertDoesNotExist()
 
         // Does NOT display raw database branch ID
         composeTestRule.onNodeWithText("BRANCH_RAW_UUID_9999", substring = true).assertDoesNotExist()
@@ -396,10 +396,11 @@ class CommunicationAndInventoryShellTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("tab_workflow_engine").assertIsSelected()
 
-        // Starting a new communication returns to workflow tab
-        composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").performClick()
-        composeTestRule.waitForIdle()
+        // The workflow is entered directly; no duplicate header action is needed.
         composeTestRule.onNodeWithTag("tab_workflow_engine").assertIsSelected()
+        composeTestRule.onNodeWithText("1 of 6", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Searching or selecting a patient does not send a message.", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Create a patient message.", substring = true).assertDoesNotExist()
     }
 
     // -------------------------------------------------------------

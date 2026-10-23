@@ -111,16 +111,6 @@ fun CommunicationWorkspaceScreen(
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
-                CarefluxButton(
-                    text = "New message",
-                    onClick = {
-                        viewModel.startNewCommunication()
-                        activeTabMode = 0
-                    },
-                    icon = Icons.Default.AddComment,
-                    modifier = Modifier.testTag("comm_workspace_new_message_btn"),
-                    testTag = "comm_workspace_new_message_button"
-                )
             }
 
             engagementContext?.let { context ->
@@ -199,19 +189,21 @@ fun CommunicationWorkspaceScreen(
                 )
             }
 
-            Text(
-                text = when (activeTabMode) {
-                    0 -> "Create a patient message. You can review it before sending or save it to finish later."
-                    1 -> "Continue drafts, review messages awaiting approval, and resolve items waiting to send."
-                    else -> "Find previous messages and check whether they were sent, delivered, or need attention."
-                },
-                style = CarefluxTheme.typography.metadata,
-                color = CarefluxTheme.colors.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .testTag("comm_workspace_destination_help")
-            )
+            if (activeTabMode != 0) {
+                Text(
+                    text = if (activeTabMode == 1) {
+                        "Continue drafts, review messages awaiting approval, and resolve items waiting to send."
+                    } else {
+                        "Find previous messages and check whether they were sent, delivered, or need attention."
+                    },
+                    style = CarefluxTheme.typography.metadata,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("comm_workspace_destination_help")
+                )
+            }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (activeTabMode) {
@@ -328,34 +320,6 @@ fun SteppedWorkflowView(
     val coroutineScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "NEW MESSAGE",
-                    style = CarefluxTheme.typography.taskStatus,
-                    color = CarefluxTheme.colors.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "${currentStep.stepNumber} of 6 • ${communicationStepDisplayName(currentStep)}",
-                    style = CarefluxTheme.typography.bodySecondary,
-                    fontWeight = FontWeight.Medium,
-                    color = CarefluxTheme.colors.onSurface
-                )
-            }
-            Text(
-                text = if (currentStep.stepNumber >= 6) "Verification" else "In progress",
-                style = CarefluxTheme.typography.metadata,
-                color = CarefluxTheme.colors.primary
-            )
-        }
-
         // Lifecycle Progress Stepper Bar
         LifecycleStepIndicator(
             currentStep = currentStep,
@@ -508,7 +472,7 @@ fun LifecycleStepIndicator(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         stageTitles.indices.forEach { index ->
@@ -522,7 +486,7 @@ fun LifecycleStepIndicator(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 76.dp)
+                    .heightIn(min = 64.dp)
                     .testTag(
                         when (index) {
                             0 -> "step_chip_identify"
@@ -552,7 +516,7 @@ fun LifecycleStepIndicator(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 7.dp, vertical = 7.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
@@ -644,35 +608,8 @@ fun IdentifyRecipientView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
-        // Clinical Scope Callout
-        Surface(
-            color = CarefluxTheme.colors.surface,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    Icons.Default.Info,
-                    contentDescription = null,
-                    tint = CarefluxTheme.colors.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = "Step 1 of 6: Choose a patient. Searching or selecting a patient does not send a message.",
-                    style = CarefluxTheme.typography.bodySecondary,
-                    color = CarefluxTheme.colors.onSurfaceVariant
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
         // Search Bar
         OutlinedTextField(
             value = searchQuery,
@@ -695,7 +632,7 @@ fun IdentifyRecipientView(
                 .testTag("comm_recipient_search_input")
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(5.dp))
 
         // Quick Filter Chips
         Row(
@@ -719,7 +656,7 @@ fun IdentifyRecipientView(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (filteredCustomers.isEmpty()) {
             Box(
@@ -776,7 +713,7 @@ fun PatientIdentifyCard(
             .fillMaxWidth()
             .testTag("patient_card_" + customer.id)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -848,7 +785,7 @@ fun PatientIdentifyCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             CarefluxButton(
                 text = "Select for clinical review",
