@@ -247,7 +247,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         RescueSectionHeader(
                             eyebrow = "COMMUNITY FEED",
                             title = "Find stock to rescue",
-                            subtitle = "Near-expiry opportunities matched to your network.",
+                            subtitle = "Eligible offers near your pharmacy.",
                             actionLabel = "Request stock",
                             actionTestTag = "proximity_broadcaster_fab",
                             onAction = { showBroadcasterDialog = true }
@@ -382,8 +382,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             modifier = Modifier.weight(1f),
                             icon = Icons.Filled.SearchOff,
                             title = "Nothing to rescue yet",
-                            message = "Careflux will surface eligible near-expiry stock as it becomes available to your network.",
-                            actionLabel = "Broadcast a request",
+                            message = "Try Regional or All network, or request stock from partner pharmacies.",
+                            actionLabel = "Request stock",
                             onAction = { showBroadcasterDialog = true }
                         )
                     } else {
