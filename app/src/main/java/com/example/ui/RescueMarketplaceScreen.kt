@@ -63,8 +63,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     
     // Verified Pharmacy Network search & filter states
     var networkSearchQuery by remember { mutableStateOf("") }
-    var networkFilterType by remember { mutableStateOf("All") } // All, Independent, Medplus
-    var networkFilterState by remember { mutableStateOf("All") } // All, Lagos, Abuja, Rivers
+    var networkFilterType by remember { mutableStateOf("All") } // All, wholesalers and retailers
+    var networkFilterState by remember { mutableStateOf("All") } // All or any state in the directory
+    var isNetworkStateMenuExpanded by remember { mutableStateOf(false) }
     var showAddContactDialog by remember { mutableStateOf(false) }
 
     val sharedPrefs = remember { context.getSharedPreferences("verified_network_prefs", android.content.Context.MODE_PRIVATE) }
@@ -891,13 +892,10 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     )
 
-                    // Keep all directory filters on one horizontal rail. Two stacked
-                    // filter rows consumed valuable vertical space and left the
-                    // directory with an unnecessarily small scroll viewport.
+                    // Keep partner type visible and make the complete state list discoverable
+                    // without requiring the pharmacist to horizontally hunt for a chip.
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -905,15 +903,50 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             FilterChip(
                                 selected = networkFilterType == type,
                                 onClick = { networkFilterType = type },
-                                label = { Text(type) }
+                                label = { Text(type, maxLines = 1) }
                             )
                         }
-                        dynamicStates.forEach { stateName ->
+                        Box {
                             FilterChip(
-                                selected = networkFilterState == stateName,
-                                onClick = { networkFilterState = stateName },
-                                label = { Text(if (stateName == "All") "All states" else stateName) }
+                                selected = networkFilterState != "All",
+                                onClick = { isNetworkStateMenuExpanded = true },
+                                label = {
+                                    Text(
+                                        if (networkFilterState == "All") "All states"
+                                        else networkFilterState,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        if (isNetworkStateMenuExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             )
+                            DropdownMenu(
+                                expanded = isNetworkStateMenuExpanded,
+                                onDismissRequest = { isNetworkStateMenuExpanded = false }
+                            ) {
+                                dynamicStates.forEach { stateName ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(if (stateName == "All") "All states" else stateName)
+                                        },
+                                        onClick = {
+                                            networkFilterState = stateName
+                                            isNetworkStateMenuExpanded = false
+                                        },
+                                        leadingIcon = {
+                                            if (networkFilterState == stateName) {
+                                                Icon(Icons.Filled.Check, contentDescription = null)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
 
