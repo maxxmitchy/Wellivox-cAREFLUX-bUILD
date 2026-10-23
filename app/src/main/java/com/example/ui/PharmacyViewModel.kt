@@ -8478,20 +8478,38 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun retractRescueListing(listing: RescueListing) {
+    fun retractRescueListing(
+        listing: RescueListing,
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
         viewModelScope.launch {
             val actorUid = getCurrentUserUid()
             val branchId = getActiveBranchId()
-            if (listing.firestoreId.isBlank() || actorUid.isBlank() || branchId.isBlank()) return@launch
+            if (listing.firestoreId.isBlank() || actorUid.isBlank() || branchId.isBlank()) {
+                onFinished(false, "Cannot retract this offer without a valid listing and branch session.")
+                return@launch
+            }
 
             try {
                 // Retraction is an auditable state transition, never a destructive delete.
                 // Fail closed on branch, actor, ownership, and lifecycle invariants so an
                 // offline/stale client cannot erase or retract another pharmacy's listing.
-                if (!isUserAuthorizedForBranch(branchId)) return@launch
-                if (listing.branchId.isBlank() || listing.branchId != branchId) return@launch
-                if (listing.ownerUid.isBlank() || listing.ownerUid != actorUid) return@launch
-                if (listing.ownerDeviceId != deviceId || !listing.status.equals("Available", ignoreCase = true)) return@launch
+                if (!isUserAuthorizedForBranch(branchId)) {
+                    onFinished(false, "You are not authorized to manage offers for this branch.")
+                    return@launch
+                }
+                if (listing.branchId.isBlank() || listing.branchId != branchId) {
+                    onFinished(false, "This offer belongs to a different branch.")
+                    return@launch
+                }
+                if (listing.ownerUid.isBlank() || listing.ownerUid != actorUid) {
+                    onFinished(false, "Only the offer owner can retract this listing.")
+                    return@launch
+                }
+                if (listing.ownerDeviceId != deviceId || !listing.status.equals("Available", ignoreCase = true)) {
+                    onFinished(false, "Only an available offer created on this device can be retracted.")
+                    return@launch
+                }
 
                 val now = System.currentTimeMillis()
                 val result = repository.upsertRemoteDocument(
@@ -8510,6 +8528,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         // Local projection is removed only after the authoritative remote
                         // state transition succeeds.
                         repository.deleteRescueListingByFirestoreId(listing.firestoreId)
+                        onFinished(true, "Rescue offer retracted.")
                     },
                     onFailure = { error ->
                         android.util.Log.w(
@@ -8517,10 +8536,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             "Rescue retraction rejected; local listing retained",
                             error
                         )
+                        onFinished(false, error.localizedMessage ?: "Could not retract the offer. Check your connection and try again.")
                     }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyViewModel", "Rescue retraction failed", e)
+                onFinished(false, e.localizedMessage ?: "Could not retract the offer.")
             }
         }
     }
