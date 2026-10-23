@@ -419,7 +419,6 @@ fun CustomerEngagementTab(
                 subTabLabels.forEachIndexed { index, title ->
                     Surface(
                         onClick = { activeSubTab = index },
-                        selected = activeSubTab == index,
                         shape = RoundedCornerShape(14.dp),
                         color = if (activeSubTab == index) {
                             CarefluxTheme.colors.primary.copy(alpha = 0.18f)
