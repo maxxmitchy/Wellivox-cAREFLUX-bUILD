@@ -52,6 +52,40 @@ class CustomerEngagementSearchRegressionTest {
     }
 
     @Test
+    fun compactDashboardPreservesMetricsViewsFiltersAndRoundedSelectorActions() {
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CustomerEngagementTab(
+                    viewModel = viewModel,
+                    onNavigateToWorkspace = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("engagement_metrics_summary").assertExists()
+        composeTestRule.onNodeWithTag("engagement_stat_action").assertExists()
+        composeTestRule.onNodeWithTag("engagement_stat_staged").assertExists()
+        composeTestRule.onNodeWithTag("engagement_stat_history").assertExists()
+        composeTestRule.onNodeWithTag("engagement_metric_active").assertExists()
+        composeTestRule.onNodeWithTag("engagement_metric_delivered").assertExists()
+        composeTestRule.onNodeWithTag("engagement_metric_resolved").assertExists()
+        composeTestRule.onNodeWithTag("engagement_metric_refills").assertExists()
+
+        composeTestRule.onNodeWithText("Staged", substring = true).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("History", substring = true).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Needs Action", substring = true).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("engagement_search_toggle").assertExists()
+        composeTestRule.onNodeWithText("All (0)", substring = true).assertExists()
+        composeTestRule.onNodeWithText("Patient (0)", substring = true).assertExists()
+        composeTestRule.onNodeWithText("Inventory (0)", substring = true).assertExists()
+    }
+
+    @Test
     fun testCustomerEngagementSearchFieldHasReliableTouchTargetAndFilters() {
         composeTestRule.setContent {
             MyApplicationTheme {
