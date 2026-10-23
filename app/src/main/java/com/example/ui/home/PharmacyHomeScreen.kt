@@ -419,7 +419,10 @@ fun PharmacyHomeContent(
                     OperationalExceptionType.UNASSIGNED_TASK
                 )
                 val canUseTwoColumnGrid = visibleExceptions.size == 2 &&
-                    visibleExceptions.all { it.exceptionData.type in compactGridTypes }
+                    visibleExceptions.all { item ->
+                        item.exceptionData.type in compactGridTypes &&
+                            !item.exceptionData.severity.equals("CRITICAL", ignoreCase = true)
+                    }
 
                 if (canUseTwoColumnGrid) {
                     item(key = "needs_attention_compact_grid") {
