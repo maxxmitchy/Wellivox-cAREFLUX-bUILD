@@ -8417,7 +8417,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         context.sendBroadcast(intent)
     }
 
-    fun createRescueListing(inv: InventoryItem, qty: Int, price: Double, commPercentage: Double, durationDays: Int) {
+    fun createRescueListing(
+        inv: InventoryItem,
+        qty: Int,
+        price: Double,
+        commPercentage: Double,
+        durationDays: Int,
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
         viewModelScope.launch {
             val actorUid = getCurrentUserUid()
             val branchId = getActiveBranchId()
@@ -8463,8 +8470,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     branchId = branchId, listedAt = now, status = "Available",
                     ownerLga = getPharmacyLga(), ownerState = getPharmacyState()
                 ))
+                onFinished(true, "Rescue offer published.")
             } catch (e: Exception) {
                 android.util.Log.w("PharmacyViewModel", "Rescue listing failed", e)
+                onFinished(false, e.localizedMessage ?: "Could not publish this Rescue offer. Check your connection and stock, then try again.")
             }
         }
     }
