@@ -120,6 +120,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     var commissionString by remember { mutableStateOf("15.0") }
     var durationDaysString by remember { mutableStateOf("45") }
     var isPostingDropdownExpanded by remember { mutableStateOf(false) }
+    var isPublishingOffer by remember { mutableStateOf(false) }
 
     // Selling / checkout dialog state
     var custodyToSell by remember { mutableStateOf<com.example.data.RescueCustody?>(null) }
@@ -764,6 +765,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     return@Button
                                 }
 
+                                isPublishingOffer = true
                                 viewModel.createRescueListing(
                                     inv = selectedItemForPost!!,
                                     qty = qtyVal,
@@ -771,6 +773,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     commPercentage = commVal,
                                     durationDays = daysVal
                                 ) { success, message ->
+                                    isPublishingOffer = false
                                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                     if (success) {
                                         selectedItemForPost = null
@@ -778,6 +781,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     }
                                 }
                             },
+                            enabled = !isPublishingOffer,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -785,7 +789,17 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 contentColor = Color.Black
                             )
                         ) {
-                            Text("Publish rescue offer", fontWeight = FontWeight.Medium)
+                            if (isPublishingOffer) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.Black
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Publishing offer…", fontWeight = FontWeight.Medium)
+                            } else {
+                                Text("Publish rescue offer", fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
 
