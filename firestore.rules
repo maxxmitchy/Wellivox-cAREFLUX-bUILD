@@ -1188,14 +1188,14 @@ service cloud.firestore {
       allow create: if isAuth() && isApprovedStaff() && getBranchId() != null &&
         request.resource.data.ownerUid == request.auth.uid && request.resource.data.branchId == getBranchId() &&
         request.resource.data.status == 'active' && request.resource.data.batchGlobalId is string &&
-        request.resource.data.batchGlobalId.size() > 0 && request.resource.data.listingId is string &&
+        request.resource.data.batchGlobalId.size() > 0 && reservationId == request.resource.data.batchGlobalId && request.resource.data.listingId is string &&
         existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId == request.resource.data.batchGlobalId &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.ownerUid == request.auth.uid &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status == 'Available';
       allow update: if isAuth() && isApprovedStaff() && getBranchId() != null &&
         request.resource.data.ownerUid == request.auth.uid && request.resource.data.branchId == getBranchId() &&
-        request.resource.data.status == 'active' && request.resource.data.batchGlobalId == resource.data.batchGlobalId &&
+        request.resource.data.status == 'active' && request.resource.data.batchGlobalId == resource.data.batchGlobalId && reservationId == request.resource.data.batchGlobalId &&
         resource.data.listingId is string &&
         exists(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)) &&
         get(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)).data.status in ['Retracted', 'Expired', 'Sold'] &&
