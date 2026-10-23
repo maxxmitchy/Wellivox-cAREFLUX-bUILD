@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -129,6 +130,32 @@ data class PharmacyOpportunity(
 )
 
 @Composable
+private fun EngagementCompactMetric(
+    value: Int,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        Text(
+            text = value.toString(),
+            style = CarefluxTheme.typography.kpiNumber,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            style = CarefluxTheme.typography.metadata,
+            color = CarefluxTheme.colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 fun CustomerEngagementTab(
     viewModel: PharmacyViewModel,
     onNavigateToWorkspace: (() -> Unit)? = null
@@ -149,6 +176,7 @@ fun CustomerEngagementTab(
     var activeSubTab by remember { mutableStateOf(0) } // 0 = Needs Action, 1 = Staged / Scheduled, 2 = History / Outcomes
     var categoryFilter by remember { mutableStateOf<OpportunityCategory?>(null) } // null = All
     var searchQuery by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
     var selectedOpportunity by remember { mutableStateOf<PharmacyOpportunity?>(null) }
     var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
     var inventoryActionMessage by remember { mutableStateOf<String?>(null) }
@@ -323,7 +351,7 @@ fun CustomerEngagementTab(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("CUSTOMER ENGAGEMENT", style = CarefluxTheme.typography.taskStatus, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                         Text("Engagement & Opportunities", style = CarefluxTheme.typography.screenTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
-                        Text("Prioritize real customer and pharmacy actions from current Careflux data.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Customer and pharmacy follow-ups", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (onNavigateToWorkspace != null) {
                         CarefluxIconButton(
@@ -335,71 +363,64 @@ fun CustomerEngagementTab(
                         )
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_action") {
-                        Column {
-                            Text("${opportunities.count { it.category == OpportunityCategory.PATIENT }}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("OPPORTUNITIES", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                CarefluxCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    testTag = "engagement_metrics_summary"
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            EngagementCompactMetric(
+                                value = opportunities.count { it.category == OpportunityCategory.PATIENT },
+                                label = "Opportunities",
+                                modifier = Modifier.weight(1f).testTag("engagement_stat_action")
+                            )
+                            EngagementCompactMetric(
+                                value = stagedDrafts.size,
+                                label = "Drafts",
+                                modifier = Modifier.weight(1f).testTag("engagement_stat_staged")
+                            )
+                            EngagementCompactMetric(
+                                value = smsLogs.size,
+                                label = "Messages",
+                                modifier = Modifier.weight(1f).testTag("engagement_stat_history")
+                            )
+                        }
+                        HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.7f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            engagementMetrics.forEach { metric ->
+                                EngagementCompactMetric(
+                                    value = metric.second,
+                                    label = metric.first,
+                                    modifier = Modifier.weight(1f).testTag("engagement_metric_" + metric.first.lowercase())
+                                )
+                            }
                         }
                     }
-                    CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_staged") {
-                        Column {
-                            Text("${stagedDrafts.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("DRAFTS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_history") {
-                        Column {
-                            Text("${smsLogs.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("MESSAGES", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            androidx.compose.foundation.lazy.LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 2.dp)
-            ) {
-                items(engagementMetrics) { metric ->
-                    CarefluxStatCard(
-                        title = metric.first,
-                        value = metric.second.toString(),
-                        icon = when (metric.first) {
-                            "Delivered" -> Icons.Filled.CheckCircle
-                            "Resolved" -> Icons.Filled.TaskAlt
-                            "Refills" -> Icons.Filled.Replay
-                            "Pending" -> Icons.Filled.Schedule
-                            else -> Icons.Filled.Timeline
-                        },
-                        modifier = Modifier.width(120.dp),
-                        testTag = "engagement_metric_" + metric.first.lowercase()
-                    )
                 }
             }
         }
 
         // --- 2. THREE PRIMARY WORKSPACE SUB-TABS ---
         item {
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth()
+            val subTabLabels = listOf("Needs Action", "Staged", "History")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val subTabLabels = listOf(
-                    "Needs Action",
-                    "Staged",
-                    "History"
-                )
                 subTabLabels.forEachIndexed { index, title ->
                     SegmentedButton(
                         selected = activeSubTab == index,
                         onClick = { activeSubTab = index },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = subTabLabels.size
-                        ),
+                        shape = RoundedCornerShape(14.dp),
                         label = {
                             Text(
                                 text = title,
@@ -422,57 +443,67 @@ fun CustomerEngagementTab(
         if (activeSubTab == 0) {
             // Category Filter Chips and Search
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilterChip(
-                            selected = categoryFilter == null,
-                            onClick = { categoryFilter = null },
-                            label = { Text("All (${opportunities.size})", fontSize = 10.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
-                                selectedLabelColor = CarefluxTheme.colors.onSurface
-                            ),
-                            modifier = Modifier.height(30.dp)
-                        )
-
-                        val patientCount = opportunities.count { it.category == OpportunityCategory.PATIENT }
-                        FilterChip(
-                            selected = categoryFilter == OpportunityCategory.PATIENT,
-                            onClick = { categoryFilter = OpportunityCategory.PATIENT },
-                            label = { Text("Patient ($patientCount)", fontSize = 10.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
-                                selectedLabelColor = CarefluxTheme.colors.onSurface
-                            ),
-                            modifier = Modifier.height(30.dp)
-                        )
-
-                        val inventoryCount = opportunities.count { it.category == OpportunityCategory.INVENTORY }
-                        FilterChip(
-                            selected = categoryFilter == OpportunityCategory.INVENTORY,
-                            onClick = { categoryFilter = OpportunityCategory.INVENTORY },
-                            label = { Text("Inventory ($inventoryCount)", fontSize = 10.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
-                                selectedLabelColor = CarefluxTheme.colors.onSurface
-                            ),
-                            modifier = Modifier.height(30.dp)
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = categoryFilter == null,
+                                onClick = { categoryFilter = null },
+                                label = { Text("All (${opportunities.size})", fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
+                                    selectedLabelColor = CarefluxTheme.colors.onSurface
+                                ),
+                                modifier = Modifier.height(30.dp)
+                            )
+                            val patientCount = opportunities.count { it.category == OpportunityCategory.PATIENT }
+                            FilterChip(
+                                selected = categoryFilter == OpportunityCategory.PATIENT,
+                                onClick = { categoryFilter = OpportunityCategory.PATIENT },
+                                label = { Text("Patient ($patientCount)", fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
+                                    selectedLabelColor = CarefluxTheme.colors.onSurface
+                                ),
+                                modifier = Modifier.height(30.dp)
+                            )
+                            val inventoryCount = opportunities.count { it.category == OpportunityCategory.INVENTORY }
+                            FilterChip(
+                                selected = categoryFilter == OpportunityCategory.INVENTORY,
+                                onClick = { categoryFilter = OpportunityCategory.INVENTORY },
+                                label = { Text("Inventory ($inventoryCount)", fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
+                                    selectedLabelColor = CarefluxTheme.colors.onSurface
+                                ),
+                                modifier = Modifier.height(30.dp)
+                            )
+                        }
+                        CarefluxIconButton(
+                            onClick = { showSearch = !showSearch },
+                            icon = Icons.Filled.Search,
+                            contentDescription = if (showSearch) "Hide engagement search" else "Search engagements",
+                            tint = CarefluxTheme.colors.primary,
+                            testTag = "engagement_search_toggle"
                         )
                     }
-
-                    // Search input
-                    Spacer(modifier = Modifier.height(2.dp))
-                    CarefluxSearchField(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholder = "Search by medication, reason, or condition...",
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "engagement_search"
-                    )
+                    if (showSearch || searchQuery.isNotBlank()) {
+                        CarefluxSearchField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "Search by medication, reason, or condition...",
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "engagement_search"
+                        )
+                    }
                 }
             }
 
