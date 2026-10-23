@@ -341,7 +341,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         Column {
                             Text("Available now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                if (visibleFeedDeals.isEmpty()) "No matching opportunities" else "\${visibleFeedDeals.size} opportunities",
+                                if (visibleFeedDeals.isEmpty()) "No matching opportunities" else "${visibleFeedDeals.size} opportunities",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1015,7 +1015,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         Column {
                             Text("Network directory", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "\${filteredPharmacies.size} of \${allPharmacies.size} nodes",
+                                "${filteredPharmacies.size} of ${allPharmacies.size} nodes",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
