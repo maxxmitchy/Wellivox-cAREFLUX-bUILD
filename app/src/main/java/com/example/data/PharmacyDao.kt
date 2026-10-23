@@ -4556,12 +4556,36 @@ interface PharmacyDao {
     ): RescueCustody {
         val existingCustody = getRescueCustodyByListingId(listing.firestoreId)
         if (existingCustody != null) {
+            val existingRecipientItem = getInventoryItemById(existingCustody.inventoryItemId)
+            val existingRecipientBatch = getBatchByIdAndBranchDirect(
+                existingCustody.inventoryBatchId,
+                existingCustody.recipientBranchId
+            )
             require(
-                existingCustody.inventoryBatchGlobalId == custody.inventoryBatchGlobalId &&
+                existingCustody.firestoreListingId == listing.firestoreId &&
+                    existingCustody.sourceBranchId == listing.branchId &&
                     existingCustody.recipientBranchId == custody.recipientBranchId &&
-                    existingCustody.quantityReceived == custody.quantityReceived &&
-                    existingCustody.quantityRemaining == custody.quantityRemaining
-            ) { "Conflicting Rescue handoff replay detected" }
+                    existingCustody.ownerUid == listing.ownerUid &&
+                    existingCustody.claimantUid == listing.claimantUid &&
+                    existingCustody.inventoryBatchGlobalId == listing.inventoryBatchGlobalId &&
+                    existingCustody.batchNumber == listing.batchNumber &&
+                    existingCustody.quantityReceived == listing.quantity &&
+                    existingCustody.expiryDate == listing.expiryDate &&
+                    existingCustody.rescueSaleUnitPrice == listing.sellingPrice &&
+                    existingCustody.rescueCommissionPercentage == listing.commissionPercentage &&
+                    existingCustody.quantityRemaining in 0..existingCustody.quantityReceived &&
+                    existingRecipientItem != null &&
+                    existingRecipientItem.branchId == existingCustody.recipientBranchId &&
+                    existingRecipientItem.globalId == listing.inventoryItemGlobalId &&
+                    existingRecipientBatch != null &&
+                    existingRecipientBatch.inventoryItemId == existingRecipientItem.id &&
+                    existingRecipientBatch.globalId == existingCustody.inventoryBatchGlobalId &&
+                    existingRecipientBatch.batchNumber == existingCustody.batchNumber &&
+                    existingRecipientBatch.expiryDate == existingCustody.expiryDate &&
+                    existingRecipientBatch.stockQuantity == existingCustody.quantityRemaining
+            ) { "Conflicting or incomplete Rescue handoff replay detected" }
+            // Do not compare the mutable remaining quantity to the original
+            // handoff quantity: legitimate sales may have happened after receipt.
             return existingCustody
         }
 
@@ -4584,6 +4608,28 @@ interface PharmacyDao {
         }
         require(recipientBatch.globalId == sourceBatch.globalId) {
             "Destination Rescue batch identity must preserve the source batch globalId"
+        }
+        require(custody.firestoreListingId == listing.firestoreId) {
+            "Rescue custody listing identity does not match the handoff"
+        }
+        require(custody.sourceBranchId == sourceItem.branchId) {
+            "Rescue custody source branch does not match source inventory"
+        }
+        require(custody.recipientBranchId == recipientItem.branchId) {
+            "Rescue custody recipient branch does not match destination inventory"
+        }
+        require(custody.ownerUid == listing.ownerUid && custody.claimantUid == listing.claimantUid) {
+            "Rescue custody owner or claimant does not match the listing"
+        }
+        require(custody.inventoryItemId == recipientItem.id) {
+            "Rescue custody must reference the destination inventory item"
+        }
+        require(custody.inventoryBatchGlobalId == recipientBatch.globalId &&
+            custody.batchNumber == recipientBatch.batchNumber &&
+            custody.expiryDate == recipientBatch.expiryDate &&
+            custody.quantityReceived == listing.quantity
+        ) {
+            "Rescue custody physical batch details do not match the handoff"
         }
         require(sourceItem.globalId == listing.inventoryItemGlobalId) {
             "Source Rescue product identity does not match the listing"
@@ -4643,9 +4689,12 @@ interface PharmacyDao {
             "Stale recipient Rescue inventory state; handoff was not committed"
         }
 
-        if (recipientBatch.id == 0) {
-            insertInventoryBatch(recipientBatch)
+        val persistedRecipientBatchId = if (recipientBatch.id == 0) {
+            insertInventoryBatch(recipientBatch).toInt()
         } else {
+            recipientBatch.id
+        }
+        if (recipientBatch.id != 0) {
             val recipientBatchUpdated = compareAndSwapRescueHandoffBatch(
                 id = recipientBatch.id,
                 branchId = recipientBatch.branchId,
@@ -4662,7 +4711,8 @@ interface PharmacyDao {
         }
 
         insertRescueListing(listing)
-        insertRescueCustody(custody)
+        val persistedCustody = custody.copy(inventoryBatchId = persistedRecipientBatchId)
+        insertRescueCustody(persistedCustody)
         insertInventoryLedgerEntry(sourceLedger)
         insertInventoryLedgerEntry(recipientLedger)
         if (sourceOutbox != null) insertOutboxRecord(sourceOutbox)
@@ -4670,7 +4720,7 @@ interface PharmacyDao {
         if (handoffConfirmationOutbox != null) insertOutboxRecord(handoffConfirmationOutbox)
         if (sourceBatchOutbox != null) insertOutboxRecord(sourceBatchOutbox)
         if (recipientBatchOutbox != null) insertOutboxRecord(recipientBatchOutbox)
-        return custody
+        return persistedCustody
     }
 
     suspend fun isMessagingActorAuthorizedForBranch(actorUid: String, branchId: String): Boolean {
