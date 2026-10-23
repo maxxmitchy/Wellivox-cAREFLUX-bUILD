@@ -49,17 +49,23 @@ class RescueHandoffCoordinator(
 
         val existingCustody = repository.getRescueCustodyByListingId(listing.firestoreId)
         if (existingCustody != null) {
+            val recipientItem = repository.getInventoryItemById(existingCustody.inventoryItemId)
+            val recipientBatch = repository.getBatchByIdAndBranchDirect(
+                existingCustody.inventoryBatchId,
+                recipientBranchId
+            )
             require(
                 matchesRescueHandoffReplay(
                     listing = listing,
                     custody = existingCustody,
                     actorUid = actorUid,
-                    recipientBranchId = recipientBranchId
+                    recipientBranchId = recipientBranchId,
+                    recipientItem = recipientItem,
+                    recipientBatch = recipientBatch
                 )
-            ) { "Conflicting Rescue custody record exists for this listing" }
-            // quantityRemaining may legitimately be lower after subsequent sales.
-            // Replay validation therefore checks the immutable handoff lineage,
-            // not the mutable remaining quantity.
+            ) { "Conflicting or incomplete Rescue custody record exists for this listing" }
+            // Remaining quantity may be lower after sales, but it must still
+            // agree with the dedicated physical batch before replay is accepted.
             return Result.AlreadyReceived(existingCustody)
         }
 
@@ -280,7 +286,9 @@ internal fun matchesRescueHandoffReplay(
     listing: RescueListing,
     custody: RescueCustody,
     actorUid: String,
-    recipientBranchId: String
+    recipientBranchId: String,
+    recipientItem: InventoryItem?,
+    recipientBatch: InventoryBatch?
 ): Boolean =
     custody.firestoreListingId == listing.firestoreId &&
         custody.sourceBranchId == listing.branchId &&
@@ -292,6 +300,19 @@ internal fun matchesRescueHandoffReplay(
         custody.batchNumber == listing.batchNumber &&
         custody.inventoryBatchGlobalId == listing.inventoryBatchGlobalId &&
         custody.quantityReceived == listing.quantity &&
+        custody.quantityRemaining in 0..custody.quantityReceived &&
         custody.expiryDate == listing.expiryDate &&
         custody.rescueSaleUnitPrice == listing.sellingPrice &&
-        custody.rescueCommissionPercentage == listing.commissionPercentage
+        custody.rescueCommissionPercentage == listing.commissionPercentage &&
+        recipientItem != null &&
+        recipientItem.id == custody.inventoryItemId &&
+        recipientItem.branchId == recipientBranchId &&
+        recipientItem.globalId == listing.inventoryItemGlobalId &&
+        recipientBatch != null &&
+        recipientBatch.id == custody.inventoryBatchId &&
+        recipientBatch.branchId == recipientBranchId &&
+        recipientBatch.inventoryItemId == recipientItem.id &&
+        recipientBatch.globalId == custody.inventoryBatchGlobalId &&
+        recipientBatch.batchNumber == custody.batchNumber &&
+        recipientBatch.expiryDate == custody.expiryDate &&
+        recipientBatch.stockQuantity == custody.quantityRemaining
