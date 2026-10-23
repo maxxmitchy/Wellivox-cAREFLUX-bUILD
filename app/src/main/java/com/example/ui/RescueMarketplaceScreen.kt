@@ -388,7 +388,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     RescueSectionHeader(
                         eyebrow = "MY STOCK",
                         title = "Rescued stock",
-                        subtitle = "Accepted claims become sellable stock only after physical receipt.",
+                        subtitle = "",
                         actionLabel = "Find stock",
                         onAction = { selectedSection = 0 }
                     )
