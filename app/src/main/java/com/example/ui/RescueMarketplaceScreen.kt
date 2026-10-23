@@ -827,8 +827,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 RescueOfferRow(
                                     offer = offer,
                                     onRetract = {
-                                        viewModel.retractRescueListing(offer)
-                                        Toast.makeText(context, "Rescue offer retracted.", Toast.LENGTH_LONG).show()
+                                        viewModel.retractRescueListing(offer) { _, message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                        }
                                     }
                                 )
                             }
