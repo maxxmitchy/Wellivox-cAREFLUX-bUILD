@@ -55,11 +55,11 @@ class CommunicationWorkspaceUxTest {
     @Test
     fun missingWhatsAppConsentUsesCompactClickablePillWithActionableTip() {
         val source = sourceFile().readText()
-        assertTrue(source.contains("""label = { Text(if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp") }""")
-        assertTrue(source.contains("""Icons.Default.Block""")
-        assertTrue(source.contains("""snackbarHostState.showSnackbar(""")
-        assertTrue(source.contains("""Update consent in the Patient profile to enable it.""")
-        assertTrue(source.contains("""contentDescription = if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp unavailable: consent required"""")
+        assertTrue(source.contains("""label = { Text(if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp") }"""))
+        assertTrue(source.contains("""Icons.Default.Block"""))
+        assertTrue(source.contains("""snackbarHostState.showSnackbar("""))
+        assertTrue(source.contains("""Update consent in the Patient profile to enable it."""))
+        assertTrue(source.contains("""contentDescription = if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp unavailable: consent required""""))
     }
 
     @Test
@@ -214,16 +214,16 @@ class CommunicationWorkspaceUxTest {
     @Test
     fun workspaceUsesThreeClearStagesInsteadOfSixSmallStepChips() {
         val source = sourceFile().readText()
-        assertTrue(source.contains("""stageTitles = listOf("Patient", "Message", "Delivery")""")
-        assertTrue(source.contains("""stageDescriptions = listOf("Choose & review", "Write & approve", "Send & confirm")""")
-        assertTrue(source.contains(""""step_chip_identify"""")
-        assertTrue(source.contains(""""step_chip_compose"""")
-        assertTrue(source.contains(""""step_chip_send"""")
-        assertTrue(source.contains("""text = "Patient communication"""")
-        assertFalse(source.contains("""text = "NEW MESSAGE"""")
-        assertFalse(source.contains("""Searching or selecting a patient does not send a message.""")
-        assertFalse(source.contains("""Create a patient message. You can review it before sending or save it to finish later.""")
-        assertFalse(source.contains("""text = "New message"""")
+        assertTrue(source.contains("""stageTitles = listOf("Patient", "Message", "Delivery")"""))
+        assertTrue(source.contains("""stageDescriptions = listOf("Choose & review", "Write & approve", "Send & confirm")"""))
+        assertTrue(source.contains(""""step_chip_identify""""))
+        assertTrue(source.contains(""""step_chip_compose""""))
+        assertTrue(source.contains(""""step_chip_send""""))
+        assertTrue(source.contains("""text = "Patient communication""""))
+        assertFalse(source.contains("""text = "NEW MESSAGE""""))
+        assertFalse(source.contains("""Searching or selecting a patient does not send a message."""))
+        assertFalse(source.contains("""Create a patient message. You can review it before sending or save it to finish later."""))
+        assertFalse(source.contains("""text = "New message""""))
     }
 
     @Test
