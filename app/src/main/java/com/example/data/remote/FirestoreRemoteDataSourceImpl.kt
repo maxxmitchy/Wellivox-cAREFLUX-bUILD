@@ -2493,6 +2493,13 @@ class FirestoreRemoteDataSourceImpl(
             val reservationRef = firestore.collection("rescue_batch_reservations").document(reservationId)
             val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
             firestore.runTransaction { transaction ->
+                // Block pre-reservation legacy offers as well as new concurrent attempts.
+                val existingOffers = transaction.get(
+                    firestore.collection("expiry_rescue_listings").whereEqualTo("inventoryBatchGlobalId", batchGlobalId)
+                )
+                if (existingOffers.documents.any { it.id != listingId && it.getString("status").orEmpty() in listOf("Available", "Accepted", "In custody") }) {
+                    throw IllegalStateException("This physical batch already has an active rescue offer.")
+                }
                 val reservation = transaction.get(reservationRef)
                 if (reservation.exists()) {
                     val priorListingId = reservation.getString("listingId").orEmpty()
