@@ -187,8 +187,8 @@ class CommunicationAndInventoryShellTest {
         composeTestRule.waitForIdle()
 
         // Workspace identity is clear
-        composeTestRule.onNodeWithText("COMMUNICATION").assertExists()
-        composeTestRule.onNodeWithText("Communication").assertExists()
+        composeTestRule.onNodeWithText("Patient communication").assertExists()
+        composeTestRule.onNodeWithText("COMMUNICATION").assertDoesNotExist()
         composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertExists()
 
         // Does NOT display raw database branch ID

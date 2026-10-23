@@ -99,21 +99,14 @@ fun CommunicationWorkspaceScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "COMMUNICATION",
-                        style = CarefluxTheme.typography.taskStatus,
-                        color = CarefluxTheme.colors.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Communication",
+                        text = "Patient communication",
                         style = CarefluxTheme.typography.screenTitle,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         color = CarefluxTheme.colors.onSurface
                     )
                     val displayBranch = currentBranchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Careflux Pharmacy"
                     Text(
-                        text = "${drafts.size} draft${if (drafts.size == 1) "" else "s"} • $displayBranch",
+                        text = "$displayBranch • ${drafts.size} draft${if (drafts.size == 1) "" else "s"}",
                         style = CarefluxTheme.typography.metadata,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -491,80 +484,128 @@ fun LifecycleStepIndicator(
     canReviewApprovals: Boolean,
     onStepClicked: (CommunicationLifecycleStep) -> Unit
 ) {
-    val steps = CommunicationLifecycleStep.values().filter { it != CommunicationLifecycleStep.AUDIT }
+    // Group the underlying six guarded lifecycle steps into three understandable
+    // stages. The domain lifecycle and its prerequisite checks remain unchanged.
+    val stageTitles = listOf("Patient", "Message", "Delivery")
+    val stageDescriptions = listOf("Choose & review", "Write & approve", "Send & confirm")
+    val stageTargets = listOf(
+        CommunicationLifecycleStep.IDENTIFY,
+        CommunicationLifecycleStep.COMPOSE,
+        CommunicationLifecycleStep.SEND
+    )
+    val stageLastSteps = listOf(
+        CommunicationLifecycleStep.REVIEW,
+        CommunicationLifecycleStep.APPROVE,
+        CommunicationLifecycleStep.VERIFY
+    )
+    val activeStage = when (currentStep) {
+        CommunicationLifecycleStep.IDENTIFY, CommunicationLifecycleStep.REVIEW -> 0
+        CommunicationLifecycleStep.COMPOSE, CommunicationLifecycleStep.APPROVE -> 1
+        CommunicationLifecycleStep.SEND, CommunicationLifecycleStep.VERIFY -> 2
+        CommunicationLifecycleStep.AUDIT -> 2
+    }
 
-    LazyRow(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(steps) { step ->
-            val isCurrent = step == currentStep
-            val isCompleted = step.stepNumber < currentStep.stepNumber
-            val isAllowed = viewModel.canNavigateToStep(step) &&
-                (step != CommunicationLifecycleStep.APPROVE || canReviewApprovals)
+        stageTitles.indices.forEach { index ->
+            val isCurrent = index == activeStage
+            val isCompleted = currentStep != CommunicationLifecycleStep.AUDIT &&
+                currentStep.stepNumber > stageLastSteps[index].stepNumber
+            val targetStep = stageTargets[index]
+            val isAllowed = viewModel.canNavigateToStep(targetStep) &&
+                (targetStep != CommunicationLifecycleStep.APPROVE || canReviewApprovals)
 
-            FilterChip(
-                selected = isCurrent,
-                onClick = { onStepClicked(step) },
-                enabled = step != CommunicationLifecycleStep.APPROVE || canReviewApprovals,
-                label = {
-                    Text(
-                        text = "${step.stepNumber}. ${communicationStepDisplayName(step)}",
-                        style = CarefluxTheme.typography.metadata,
-                        fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
-                        color = if (!isAllowed && !isCurrent) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface
-                    )
-                },
-                leadingIcon = {
-                    if (isCompleted) {
-                        Icon(
-                            Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = CarefluxTheme.colors.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    } else if (isCurrent) {
-                        Icon(
-                            Icons.Default.RadioButtonChecked,
-                            contentDescription = null,
-                            tint = CarefluxTheme.colors.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    } else if (!isAllowed) {
-                        Icon(
-                            Icons.Default.Lock,
-                            contentDescription = "Step locked: prerequisites not met",
-                            tint = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    } else {
-                        Icon(
-                            Icons.Default.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = CarefluxTheme.colors.outlineVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = CarefluxTheme.colors.surface
-                ),
+            Surface(
                 modifier = Modifier
-                    .testTag("step_chip_${step.name.lowercase()}")
+                    .weight(1f)
+                    .heightIn(min = 76.dp)
+                    .testTag(
+                        when (index) {
+                            0 -> "step_chip_identify"
+                            1 -> "step_chip_compose"
+                            else -> "step_chip_send"
+                        }
+                    )
+                    .clickable { onStepClicked(targetStep) }
                     .semantics {
                         role = Role.Tab
                         stateDescription = when {
-                            isCurrent -> "Current step"
-                            isCompleted -> "Completed step"
-                            !isAllowed -> "Locked step"
-                            else -> "Available step"
+                            isCurrent -> "Current stage"
+                            isCompleted -> "Earlier stage"
+                            !isAllowed -> "Stage has prerequisites"
+                            else -> "Next stage"
                         }
+                    },
+                color = if (isCurrent) CarefluxTheme.colors.primary.copy(alpha = 0.09f)
+                    else CarefluxTheme.colors.surface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    width = if (isCurrent) 1.5.dp else 1.dp,
+                    color = if (isCurrent) CarefluxTheme.colors.primary
+                        else CarefluxTheme.colors.outlineVariant
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(22.dp),
+                            shape = CircleShape,
+                            color = when {
+                                isCurrent -> CarefluxTheme.colors.primary
+                                isCompleted -> CarefluxTheme.colors.primary.copy(alpha = 0.14f)
+                                else -> CarefluxTheme.colors.surfaceVariant
+                            }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isCompleted) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = "Completed",
+                                        tint = CarefluxTheme.colors.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = (index + 1).toString(),
+                                        style = CarefluxTheme.typography.metadata,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isCurrent) Color.White
+                                            else CarefluxTheme.colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = stageTitles[index],
+                            style = CarefluxTheme.typography.bodySecondary,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isCurrent) CarefluxTheme.colors.primary
+                                else CarefluxTheme.colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-            )
+                    Text(
+                        text = stageDescriptions[index],
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
