@@ -642,9 +642,16 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         )
                                         selectedItemForPost?.let {
                                             Text(
-                                                "Batch stock: ${selectedBatchForPost?.stockQuantity ?: 0} • ${it.brand}",
+                                                "Batch ${it.batchNumber} • ${selectedBatchForPost?.stockQuantity ?: 0} units",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                "Expires ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it.expiryDate))} • ${it.brand}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -661,7 +668,12 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             Column {
                                                 Text(invItem.name, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "${availableBatchFor(invItem)?.stockQuantity ?: 0} units in batch • ${invItem.brand}",
+                                                    "${availableBatchFor(invItem)?.stockQuantity ?: 0} units • ${invItem.brand}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    "Batch ${invItem.batchNumber} • Expires ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(invItem.expiryDate))}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
