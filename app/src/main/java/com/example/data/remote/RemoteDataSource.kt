@@ -56,6 +56,7 @@ interface RemoteDataSource {
     suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any): Result<List<Map<String, Any>>>
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
+    suspend fun publishRescueListingAtomically(reservationId: String, listingId: String, batchGlobalId: String, ownerUid: String, branchId: String, listingData: Map<String, Any?>, now: Long): Result<Unit> = Result.failure(UnsupportedOperationException("Atomic rescue publication is not supported by this data source."))
 
     /**
      * Updates only the supplied fields on an existing document. Firebase must use
