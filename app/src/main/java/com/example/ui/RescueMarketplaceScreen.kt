@@ -271,6 +271,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             Text("Request stock", fontWeight = FontWeight.Medium, color = TealPrimary)
                         }
                     }
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Surface(
                         modifier = Modifier
@@ -386,9 +387,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             modifier = Modifier.heightIn(min = 220.dp),
                             icon = Icons.Filled.SearchOff,
                             title = "Nothing to rescue yet",
-                            message = "Try Regional or All network, or request stock from partner pharmacies.",
-                            actionLabel = "Request stock",
-                            onAction = { showBroadcasterDialog = true }
+                            message = "Try Regional or All network, or use Request stock above to contact partner pharmacies."
                         )
                     } else {
                         LazyColumn(
