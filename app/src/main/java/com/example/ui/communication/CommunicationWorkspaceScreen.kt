@@ -71,7 +71,11 @@ fun CommunicationWorkspaceScreen(
     val currentRole by viewModel.currentPharmacistRole.collectAsState()
     val isProfileLoading by viewModel.isProfileLoading.collectAsState()
     // Presentation only: the trusted backend remains the authority for approval permissions.
-    val canReviewApprovals = !isProfileLoading && currentRole?.trim()?.equals("Pharmacist", ignoreCase = true) == true
+    // Branch managers may review operational communications; clinical sign-off remains pharmacist-only.
+    val canReviewApprovals = !isProfileLoading && (
+        currentRole?.trim()?.equals("Pharmacist", ignoreCase = true) == true ||
+            currentRole?.trim()?.equals("Branch Manager", ignoreCase = true) == true
+        )
     val customers by viewModel.customers.collectAsState()
     val alerts by viewModel.customerAlerts.collectAsState()
     val medications by viewModel.customerMedications.collectAsState()
@@ -328,7 +332,7 @@ fun SteppedWorkflowView(
             onStepClicked = { step ->
                 if (step == CommunicationLifecycleStep.APPROVE && !canReviewApprovals) {
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Only a pharmacist can approve a message.")
+                        snackbarHostState.showSnackbar("Only an authorized pharmacist or branch manager can approve this message.")
                     }
                 } else if (!viewModel.canNavigateToStep(step)) {
                     val warning = viewModel.getStepPrerequisiteWarning(step) ?: "Complete the earlier steps before you can ${communicationStepDisplayName(step).lowercase()}."
