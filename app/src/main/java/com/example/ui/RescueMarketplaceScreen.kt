@@ -161,31 +161,54 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             }
         }
 
-        // Marketplace mode selector
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth()
+        // Separate, equal-width tabs with deliberate horizontal breathing room.
+        val sections = listOf(
+            "Feed" to 0,
+            "My Stock" to 1,
+            "List Stock" to 2,
+            "Network" to 3
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val sections = listOf(
-                "Feed" to 0,
-                "My Stock" to 1,
-                "List Stock" to 2,
-                "Network" to 3
-            )
-            sections.forEachIndexed { index, (label, section) ->
-                SegmentedButton(
-                    selected = selectedSection == section,
-                    onClick = { selectedSection = section },
-                    shape = RoundedCornerShape(
-                        topStart = if (index == 0) 10.dp else 4.dp,
-                        bottomStart = if (index == 0) 10.dp else 4.dp,
-                        topEnd = if (index == sections.lastIndex) 10.dp else 4.dp,
-                        bottomEnd = if (index == sections.lastIndex) 10.dp else 4.dp
-                    ),
-                    label = {
-                        Text(label, style = CarefluxTheme.typography.buttonLabel, maxLines = 1)
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                )
+            sections.forEach { (label, section) ->
+                val selected = selectedSection == section
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .heightIn(min = CarefluxTheme.spacing.minTouchTarget)
+                        .clickable(
+                            role = Role.Tab,
+                            onClickLabel = label,
+                            onClick = { selectedSection = section }
+                        )
+                        .testTag("rescue_tab_${section}"),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) TealPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        if (selected) 1.dp else 0.7.dp,
+                        if (selected) TealPrimary.copy(alpha = 0.75f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 2.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            style = CarefluxTheme.typography.buttonLabel,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (selected) TealPrimary else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
 
@@ -223,15 +246,30 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(modifier = Modifier.testTag("rescue_feed_header")) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rescue_feed_header"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         RescueSectionHeader(
                             eyebrow = "",
                             title = "Find stock to rescue",
-                            subtitle = "",
-                            actionLabel = "Request stock",
-                            actionTestTag = "proximity_broadcaster_fab",
-                            onAction = { showBroadcasterDialog = true }
+                            subtitle = ""
                         )
+                        OutlinedButton(
+                            onClick = { showBroadcasterDialog = true },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("proximity_broadcaster_fab"),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.65f)),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Request stock", fontWeight = FontWeight.Medium, color = TealPrimary)
+                        }
                     }
 
                     Surface(
@@ -396,7 +434,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
                     if (pendingClaims.isEmpty() && custodyItems.isEmpty()) {
                         RescueEmptyState(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.heightIn(min = 220.dp),
                             icon = Icons.Filled.Inventory2,
                             title = "Your custody is empty",
                             message = "Claimed and received rescue stock will appear here.",
@@ -2241,7 +2279,7 @@ private fun RescueEmptyState(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f))
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
