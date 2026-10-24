@@ -515,13 +515,29 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
-        // Verify Pharmacist Role
-        val isPharmacist = actor.role.equals("Pharmacist", ignoreCase = true) ||
-                actor.role.equals("SuperAdmin", ignoreCase = true)
-        if (!isPharmacist) {
+        // Role-based approval authority is enforced server-side.
+        // Pharmacists and SuperAdmins may perform clinical sign-off. Branch managers may
+        // approve only explicitly operational message types; unknown types fail closed.
+        val role = actor.role.trim()
+        val isPharmacist = role.equals("Pharmacist", ignoreCase = true) ||
+            role.equals("SuperAdmin", ignoreCase = true)
+        val isBranchManager = role.equals("Branch Manager", ignoreCase = true)
+        val operationalMessageTypes = setOf(
+            "General",
+            "Product Availability",
+            "Order Update",
+            "Refill Reminder",
+            "Appointment Reminder"
+        )
+        val isOperationalMessage = request.messageType.trim() in operationalMessageTypes
+        if (!isPharmacist && !(isBranchManager && isOperationalMessage)) {
             return BackendApprovalResponse(
                 success = false,
-                error = "Unauthorized role: User ${actor.uid} has role ${actor.role}, Pharmacist required.",
+                error = if (isBranchManager) {
+                    "Branch managers may approve operational messages only. Clinical or unclassified messages require pharmacist approval."
+                } else {
+                    "Unauthorized role: User ${actor.uid} has role ${actor.role}; pharmacist approval is required."
+                },
                 errorCode = "UNAUTHORIZED_ROLE"
             )
         }
