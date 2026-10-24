@@ -1547,7 +1547,13 @@ fun UniversalCatalogTabContent(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // The entire catalog, including actions and filters, scrolls as one surface.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .testTag("universal_catalog_scroll")
+    ) {
         // Catalog actions remain together and separate from branch inventory.
         Text(
             "CATALOG ACTIONS",
@@ -1740,7 +1746,7 @@ fun UniversalCatalogTabContent(
         if (filteredInventory.isEmpty()) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1753,11 +1759,13 @@ fun UniversalCatalogTabContent(
                 }
             }
         } else {
-            LazyColumn(
+            Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 80.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 80.dp)
             ) {
-                items(filteredInventory) { item ->
+                filteredInventory.forEach { item ->
                     val isStockLow = item.stockQuantity <= item.minRequiredStock
                     Card(
                         modifier = Modifier.fillMaxWidth(),
