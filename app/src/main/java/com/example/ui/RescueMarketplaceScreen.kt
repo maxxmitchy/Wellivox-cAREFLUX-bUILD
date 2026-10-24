@@ -1006,7 +1006,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     OutlinedTextField(
                         value = networkSearchQuery,
                         onValueChange = { networkSearchQuery = it },
-                        placeholder = { Text("Search pharmacy, LGA, address or phone") },
+                        placeholder = { Text("Search pharmacy, LGA, address or phone", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
                             if (networkSearchQuery.isNotEmpty()) {
