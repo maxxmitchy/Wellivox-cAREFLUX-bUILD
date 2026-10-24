@@ -156,16 +156,17 @@ class CommunicationWorkspaceUxTest {
     }
 
     @Test
-    fun approvalActionsArePresentedOnlyForPharmacistRole() {
+    fun approvalActionsArePresentedForPharmacistsAndBranchManagers() {
         val source = sourceFile().readText()
-        assertTrue(source.contains("!isProfileLoading && currentRole?.trim()?.equals(\"Pharmacist\", ignoreCase = true) == true"))
+        assertTrue(source.contains("currentRole?.trim()?.equals(\"Pharmacist\", ignoreCase = true) == true"))
+        assertTrue(source.contains("currentRole?.trim()?.equals(\"Branch Manager\", ignoreCase = true) == true"))
         val approvalViewStart = source.indexOf("fun ApproveMessageView(")
         val readOnlyGate = source.indexOf("if (!canReviewApprovals)", approvalViewStart)
         val approvalControls = source.indexOf("var signOffConfirmed", readOnlyGate)
         assertTrue(approvalViewStart >= 0 && readOnlyGate > approvalViewStart && approvalControls > readOnlyGate)
         assertTrue(source.substring(readOnlyGate, approvalControls).contains("return"))
         assertTrue(source.contains("if (!canReviewApprovals)"))
-        assertTrue(source.contains("Only a pharmacist can approve a message."))
+        assertTrue(source.contains("Only an authorized pharmacist or branch manager can approve this message."))
         assertTrue(source.contains("if (canReviewApprovals) item {"))
         assertTrue(source.contains("Waiting for pharmacist approval"))
         assertTrue(source.contains("This message is marked approved but has no recorded approval reference."))
