@@ -424,10 +424,12 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     RescueSectionHeader(
-                        eyebrow = "MY STOCK",
-                        title = "Rescued stock",
+                        eyebrow = "",
+                        title = "Rescued Stock",
                         subtitle = "",
                         actionLabel = "Find stock",
+                        actionAsButton = true,
+                        actionTestTag = "my_stock_find_stock",
                         onAction = { selectedSection = 0 }
                     )
 
@@ -2228,14 +2230,15 @@ private fun RescueSectionHeader(
     subtitle: String,
     actionLabel: String? = null,
     actionTestTag: String? = null,
+    actionAsButton: Boolean = false,
     onAction: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (eyebrow.isNotBlank()) {
                 Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Medium, letterSpacing = 0.7.sp)
             }
@@ -2245,18 +2248,28 @@ private fun RescueSectionHeader(
             }
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(
-                onClick = onAction,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    actionLabel,
-                    fontWeight = FontWeight.Medium,
-                    color = TealPrimary
-                )
+            if (actionAsButton) {
+                OutlinedButton(
+                    onClick = onAction,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.7f)),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(actionLabel, fontWeight = FontWeight.Medium, color = TealPrimary)
+                }
+            } else {
+                TextButton(
+                    onClick = onAction,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Text(actionLabel, fontWeight = FontWeight.Medium, color = TealPrimary)
+                }
             }
         }
     }
