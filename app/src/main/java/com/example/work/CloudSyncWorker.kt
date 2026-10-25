@@ -1958,8 +1958,30 @@ class CloudSyncWorker(
                     val batchDocs = remoteInvDocs.filter { doc ->
                         isRemoteInventoryBatchDocument(doc, branchId)
                     }
+                    val pendingInventoryDeletes = dao.getPendingDeleteOutboxRecordsForBranch(branchId)
+                        .filter { it.entityType == "INVENTORY" }
                     val rawProductDocs = remoteInvDocs.filterNot { doc ->
                         isRemoteInventoryBatchDocument(doc, branchId)
+                    }.filterNot { doc ->
+                        val remoteGlobalId = (doc["globalId"] as? String).orEmpty()
+                        val remoteDocId = (doc["firestoreDocumentId"] as? String)
+                            ?: (doc["remoteDocumentId"] as? String)
+                        val pendingDelete = pendingInventoryDeletes.any { deletion ->
+                            val payload = runCatching { org.json.JSONObject(deletion.payloadJson) }.getOrNull()
+                            val deletedGlobalId = payload?.optString("globalId").orEmpty()
+                            val deletedRemoteId = payload?.optString("remoteDocumentId").orEmpty()
+                            val legacyRemoteId = "${branchId}_${deletion.entityId}"
+                            (deletedGlobalId.isNotBlank() && deletedGlobalId == remoteGlobalId) ||
+                                (deletedRemoteId.isNotBlank() && deletedRemoteId == remoteDocId) ||
+                                (remoteDocId != null && remoteDocId == legacyRemoteId)
+                        }
+                        if (pendingDelete) {
+                            android.util.Log.i(
+                                "CloudSyncWorker",
+                                "Skipping inventory hydration because a branch-scoped DELETE is pending: globalId=$remoteGlobalId, documentId=$remoteDocId"
+                            )
+                        }
+                        pendingDelete
                     }
 
                     // Older clients could publish one branch product under multiple
