@@ -776,7 +776,14 @@ fun TransferLedgerContent(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // One scroll container for the full ledger page; avoids nested list scroll areas.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .testTag("transfer_ledger_scroll"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         // Mode + context controls: keep navigation and branch context distinct.
         Column(
             modifier = Modifier
@@ -784,12 +791,15 @@ fun TransferLedgerContent(
                 .padding(bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 SegmentedButton(
                     selected = ledgerMode == 0,
                     onClick = { ledgerMode = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
                     icon = {}
                 ) {
                     Text("Double-Entry Ledger", fontWeight = if (ledgerMode == 0) FontWeight.Medium else FontWeight.Medium)
@@ -797,7 +807,7 @@ fun TransferLedgerContent(
                 SegmentedButton(
                     selected = ledgerMode == 1,
                     onClick = { ledgerMode = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
                     icon = {}
                 ) {
@@ -848,7 +858,7 @@ fun TransferLedgerContent(
             )
             Card(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = CardDefaults.cardColors(containerColor = TealSurface),
                 border = BorderStroke(1.dp, SlateBorderLight)
             ) {
@@ -911,9 +921,9 @@ fun TransferLedgerContent(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 colors = CardDefaults.cardColors(containerColor = TealSurface),
                 border = BorderStroke(1.dp, SlateBorderLight),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(10.dp)
             ) {
-                Column(modifier = Modifier.padding(8.dp)) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(
                         value = ledgerSearchQuery,
                         onValueChange = { ledgerSearchQuery = it },
@@ -988,11 +998,11 @@ fun TransferLedgerContent(
                     )
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 80.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(formattedLedgerEntries) { entry ->
+                    formattedLedgerEntries.forEach { entry ->
                         DoubleEntryCard(entry = entry)
                     }
                 }
@@ -1099,11 +1109,11 @@ fun TransferLedgerContent(
                     )
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 80.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(formattedTransfers) { log ->
+                    formattedTransfers.forEach { log ->
                         val timestamp = (log["timestamp"] as? Number)?.toLong() ?: 0L
                         val details = log["details"] as? String ?: ""
                         val action = log["action"] as? String ?: "TRANSFER"
