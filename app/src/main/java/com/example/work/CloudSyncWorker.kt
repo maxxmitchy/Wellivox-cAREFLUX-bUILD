@@ -853,7 +853,55 @@ class CloudSyncWorker(
                             } else if (targetCollection != null) {
                                 val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
                                     ?.takeIf { it.isNotBlank() }
-                                if (inProgressRecord.entityType == "TASK" && taskGlobalId == null) {
+                                val stableDeleteGlobalId = (payloadMap["globalId"] as? String)
+                                    ?.takeIf { it.isNotBlank() }
+                                if (
+                                    inProgressRecord.entityType in setOf("CUSTOMER", "INVENTORY") &&
+                                    stableDeleteGlobalId != null
+                                ) {
+                                    // Resolve the actual Firestore document key from the
+                                    // branch-scoped stable identity. Room IDs are device-local,
+                                    // and older inventory documents may use a legacy key.
+                                    val remoteDocsResult = repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
+                                        targetCollection,
+                                        "branchId",
+                                        inProgressRecord.branchId
+                                    )
+                                    uploadResult = remoteDocsResult.fold(
+                                        onSuccess = { remoteDocs ->
+                                            val matches = remoteDocs.filter { doc ->
+                                                (doc["branchId"] as? String) == inProgressRecord.branchId &&
+                                                    (doc["globalId"] as? String) == stableDeleteGlobalId &&
+                                                    (inProgressRecord.entityType != "INVENTORY" ||
+                                                        (doc["entityType"] as? String) != "INVENTORY_BATCH")
+                                            }
+                                            val remoteIds = matches.mapNotNull { doc ->
+                                                (doc["firestoreDocumentId"] as? String)
+                                                    ?.takeIf { it.isNotBlank() }
+                                                    ?: (doc["remoteDocumentId"] as? String)
+                                                        ?.takeIf { it.isNotBlank() }
+                                            }.distinct()
+                                            if (remoteIds.isEmpty()) {
+                                                val fallbackDocId = (payloadMap["remoteDocumentId"] as? String)
+                                                    ?.takeIf { it.isNotBlank() }
+                                                    ?: "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                                repository.deleteRemoteDocument(targetCollection, fallbackDocId)
+                                            } else {
+                                                var deleteFailure: Throwable? = null
+                                                for (remoteId in remoteIds) {
+                                                    val result = repository.deleteRemoteDocument(targetCollection, remoteId)
+                                                    if (result.isFailure) {
+                                                        deleteFailure = result.exceptionOrNull()
+                                                        break
+                                                    }
+                                                }
+                                                if (deleteFailure == null) kotlin.Result.success(Unit)
+                                                else kotlin.Result.failure(deleteFailure!!)
+                                            }
+                                        },
+                                        onFailure = { error -> kotlin.Result.failure(error) }
+                                    )
+                                } else if (inProgressRecord.entityType == "TASK" && taskGlobalId == null) {
                                     // A legacy task's Room ID is installation-local and must never
                                     // be used as a fallback remote deletion key.
                                     uploadResult = kotlin.Result.failure(
