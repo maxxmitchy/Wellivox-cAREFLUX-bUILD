@@ -185,7 +185,11 @@ class AIOperationsWorker(
         val todayReceipts = receipts.filter { it.timestamp >= startOfDayMs && !it.paymentStatus.equals("Cancelled", ignoreCase = true) }
         val todaySalesAmount = todayReceipts.sumOf { it.totalAmount }
         val todaySalesCount = todayReceipts.size
-        val todayRegisteredCustomers = customers.count { it.dateAdded >= startOfDayMs }
+        val todayRegisteredCustomers = RefillNotificationSchedule.countRegistrationsToday(
+            dateAddedTimestamps = customers.asSequence().map { it.dateAdded }.asIterable(),
+            startOfDayMs = startOfDayMs,
+            nowMs = now
+        )
         val todayCompletedTasks = tasks.count { it.isCompleted && ((it.verifiedAt ?: it.createdAt) >= startOfDayMs) }
         val pendingTasks = tasks.count { !it.isCompleted }
 
