@@ -1482,7 +1482,9 @@ class CloudSyncWorker(
                         val notes = doc["notes"] as? String ?: ""
                         val loyaltyPoints = (doc["loyaltyPoints"] as? Number)?.toInt() ?: 0
                         val refillStreak = (doc["refillStreak"] as? Number)?.toInt() ?: 0
-                        val dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: syncTime
+                        // A missing legacy timestamp is unknown, not evidence that this
+                        // patient was registered during the current sync.
+                        val remoteDateAdded = (doc["dateAdded"] as? Number)?.toLong()?.takeIf { it > 0L } ?: 0L
                         val age = (doc["age"] as? Number)?.toInt() ?: 0
                         val gender = doc["gender"] as? String ?: ""
                         val state = doc["state"] as? String ?: ""
@@ -1491,7 +1493,7 @@ class CloudSyncWorker(
                         val consentPrescriptionTracking = doc["consentPrescriptionTracking"] as? Boolean ?: true
                         val consentSmsRefills = doc["consentSmsRefills"] as? Boolean ?: false
                         val consentCloudSync = doc["consentCloudSync"] as? Boolean ?: false
-                        val consentLastUpdated = (doc["consentLastUpdated"] as? Number)?.toLong() ?: dateAdded
+                        val remoteConsentLastUpdated = (doc["consentLastUpdated"] as? Number)?.toLong()?.takeIf { it > 0L } ?: 0L
                         val consentChannel = doc["consentChannel"] as? String ?: "Verbal Consent"
 
                         val stableGlobalId = globalId ?: java.util.UUID.nameUUIDFromBytes(
@@ -1499,6 +1501,13 @@ class CloudSyncWorker(
                                 .toByteArray(Charsets.UTF_8)
                         ).toString()
                         val localCust = dao.getCustomerByGlobalId(stableGlobalId)
+                        // Preserve the known local registration timestamp when old cloud
+                        // documents omit it. For a genuinely unknown legacy timestamp,
+                        // use 0L so it can never be misreported as a new registration today.
+                        val dateAdded = remoteDateAdded.takeIf { it > 0L } ?: localCust?.dateAdded ?: 0L
+                        val consentLastUpdated = remoteConsentLastUpdated.takeIf { it > 0L }
+                            ?: localCust?.consentLastUpdated
+                            ?: dateAdded
                         val localCustomerId = if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
                             val newLocalCust = com.example.data.Customer(
                                 id = localCust?.id ?: 0,
