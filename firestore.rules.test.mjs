@@ -1672,3 +1672,21 @@ test('Dispense item initial sync accepts a valid locally-advanced version while 
     quantity: 1
   }));
 });
+
+
+test('Inventory ledger entries are idempotent, immutable, and branch-authorized', async () => {
+  const dbA = testEnv.authenticatedContext('pharm_a').firestore();
+  const dbB = testEnv.authenticatedContext('pharm_b').firestore();
+  const ledger = { globalId: 'ledger_global_001', branchId: 'BRANCH_A', inventoryItemId: 17,
+    itemName: 'Paracetamol 500mg', batchNumber: 'BATCH-1', transactionType: 'PURCHASE',
+    debitAccount: 'INVENTORY:BRANCH_A', creditAccount: 'SUPPLIER:Supplier A', quantity: 10,
+    unitPrice: 100, totalValue: 1000, referenceId: 'purchase-001', actorName: 'Pharmacist A',
+    notes: '', timestamp: 1700000000000 };
+  await assertSucceeds(dbA.doc('branch_inventory_ledger_entries/ledger_global_001').set(ledger));
+  await assertSucceeds(dbA.doc('branch_inventory_ledger_entries/ledger_global_001').set(ledger));
+  await assertSucceeds(dbA.doc('branch_inventory_ledger_entries/ledger_global_001').get());
+  await assertFails(dbA.doc('branch_inventory_ledger_entries/ledger_global_001').update({ totalValue: 999 }));
+  await assertFails(dbA.doc('branch_inventory_ledger_entries/ledger_global_002').set({ ...ledger, globalId: 'ledger_global_002', branchId: 'BRANCH_B' }));
+  await assertFails(dbB.doc('branch_inventory_ledger_entries/ledger_global_001').get());
+  await assertFails(dbB.doc('branch_inventory_ledger_entries/ledger_global_001').set(ledger));
+});
