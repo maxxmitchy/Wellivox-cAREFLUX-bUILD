@@ -27,7 +27,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,17 +78,12 @@ fun InventoryItemCard(
         ?.let { dateFormat.format(Date(it)) }
         ?: "—"
 
-    val statusColors = when {
-        status.isOutOfStock || status.isExpired || status.hasExpiredBatch ->
-            Triple(Color(0xFFFEE7E7), Color(0xFFB42318), Color(0xFFF6C7C7))
-        status.isLowStock ->
-            Triple(Color(0xFFFFF2D8), Color(0xFFB95C00), Color(0xFFF4D9A3))
-        status.isExpiringSoon || status.hasExpiringBatch ->
-            Triple(Color(0xFFFFF0E3), Color(0xFFB45309), Color(0xFFF6D1B4))
-        status.needsReview ->
-            Triple(Color(0xFFE9EEFF), Color(0xFF2449C5), Color(0xFFD2DBFF))
-        else ->
-            Triple(Color(0xFFE1F7EC), Color(0xFF087443), Color(0xFFB6E8CE))
+    val statusColor = when {
+        status.isOutOfStock || status.isExpired || status.hasExpiredBatch -> Color(0xFFB42318)
+        status.isLowStock -> Color(0xFFB95C00)
+        status.isExpiringSoon || status.hasExpiringBatch -> Color(0xFFB45309)
+        status.needsReview -> Color(0xFF2449C5)
+        else -> Color(0xFF087443)
     }
     val quantityColor = when {
         status.isOutOfStock || status.isExpired || status.hasExpiredBatch -> Color(0xFFD71920)
@@ -198,7 +192,7 @@ fun InventoryItemCard(
                         lineHeight = 12.sp,
                         letterSpacing = 0.4.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = statusColors.second,
+                        color = statusColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
