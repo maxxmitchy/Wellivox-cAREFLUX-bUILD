@@ -105,8 +105,8 @@ class CloudSyncInboundHydrationRegressionTest {
 
         val resolved = com.example.work.resolveCanonicalProductDocuments(listOf(doc1, doc2), "CF-171047")
         assertEquals(1, resolved.size)
-        // doc1 matches expectedId "CF-171047_101", so it is preferred as canonical
-        assertEquals("CF-171047_101", resolved.first()["firestoreDocumentId"])
+        // The newer copy wins even if the older copy has a legacy document key.
+        assertEquals("CF-171047_alt_doc_id", resolved.first()["firestoreDocumentId"])
     }
 
     @Test
@@ -129,5 +129,59 @@ class CloudSyncInboundHydrationRegressionTest {
         val resolved = com.example.work.resolveCanonicalProductDocuments(listOf(doc1, doc2), "CF-171047")
         assertEquals(1, resolved.size)
         assertEquals("doc_newer", resolved.first()["firestoreDocumentId"])
+    }
+
+    @Test
+    fun equallyRecentDuplicateDocumentsWithDifferentStock_areSkippedAsAmbiguous() {
+        val doc1 = mapOf<String, Any>(
+            "branchId" to "CF-171047",
+            "globalId" to "ITEM_GLOBAL_STOCK",
+            "lastUpdated" to 2000L,
+            "firestoreDocumentId" to "doc_a",
+            "name" to "Paracetamol",
+            "stockQuantity" to 12,
+            "price" to 100.0
+        )
+        val doc2 = mapOf<String, Any>(
+            "branchId" to "CF-171047",
+            "globalId" to "ITEM_GLOBAL_STOCK",
+            "lastUpdated" to 2000L,
+            "firestoreDocumentId" to "doc_b",
+            "name" to "Paracetamol",
+            "stockQuantity" to 30,
+            "price" to 100.0
+        )
+
+        val resolved = com.example.work.resolveCanonicalProductDocuments(listOf(doc1, doc2), "CF-171047")
+        assertTrue(resolved.isEmpty())
+    }
+
+    @Test
+    fun equallyRecentEquivalentDuplicates_resolveDeterministically() {
+        val docA = mapOf<String, Any>(
+            "branchId" to "CF-171047",
+            "globalId" to "ITEM_GLOBAL_EQUIVALENT",
+            "lastUpdated" to 2000L,
+            "firestoreDocumentId" to "doc_a",
+            "name" to "Amoxicillin",
+            "stockQuantity" to 25,
+            "price" to 500.0
+        )
+        val docB = mapOf<String, Any>(
+            "branchId" to "CF-171047",
+            "globalId" to "ITEM_GLOBAL_EQUIVALENT",
+            "lastUpdated" to 2000L,
+            "firestoreDocumentId" to "doc_b",
+            "name" to "Amoxicillin",
+            "stockQuantity" to 25,
+            "price" to 500.0
+        )
+
+        val forward = com.example.work.resolveCanonicalProductDocuments(listOf(docA, docB), "CF-171047")
+        val reversed = com.example.work.resolveCanonicalProductDocuments(listOf(docB, docA), "CF-171047")
+
+        assertEquals(1, forward.size)
+        assertEquals(1, reversed.size)
+        assertEquals(forward.first()["firestoreDocumentId"], reversed.first()["firestoreDocumentId"])
     }
 }
