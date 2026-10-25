@@ -2486,7 +2486,6 @@ class CloudSyncWorker(
                 android.util.Log.e("CloudSyncWorker", "Skipping ambiguous ledger globalId " + globalId)
                 continue
             }
-            if (dao.getLedgerOutboxByGlobalId(globalId) != null) continue
             val payload = org.json.JSONObject().apply {
                 put("globalId", globalId); put("inventoryItemId", row.inventoryItemId)
                 put("itemName", row.itemName); put("batchNumber", row.batchNumber)
@@ -2497,7 +2496,7 @@ class CloudSyncWorker(
                 put("notes", row.notes); put("timestamp", row.timestamp)
                 put("branchId", row.branchId); put("originatingUserUid", userUid)
             }
-            dao.insertOutboxRecord(com.example.data.sync.SyncOutboxRecord(
+            dao.enqueueLedgerOutboxIfAbsent(globalId, com.example.data.sync.SyncOutboxRecord(
                 branchId = branchId, entityType = "LEDGER_ENTRY", entityId = globalId,
                 operationType = "UPSERT", payloadJson = payload.toString(),
                 clientTransactionId = "ledger:" + globalId, originatingUserUid = userUid
