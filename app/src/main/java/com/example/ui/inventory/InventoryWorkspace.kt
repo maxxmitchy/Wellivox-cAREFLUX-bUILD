@@ -473,7 +473,7 @@ fun InventoryWorkspace(
                         key = { item -> item.id }
                     ) { item ->
                         val itemBatches = batchesByItem[item.id] ?: emptyList()
-                        Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                             InventoryItemCard(
                                 item = item,
                                 batches = itemBatches,
