@@ -3046,53 +3046,79 @@ internal fun resolveLegacyLowStockInventoryItem(
 }
 
 /**
- * Hydrates each stable product identity once from inbound remote documents,
- * preferring the legacy branch-local key when present, otherwise the most
- * recently updated copy with a deterministic document-ID tie break.
+ * Resolves duplicate remote product documents conservatively.
+ *
+ * The newest timestamp wins. A legacy document key is only a tie-breaker when
+ * timestamps are equal; it must never override a newer copy. If equally recent
+ * copies disagree on inventory-affecting fields, the identity is omitted from
+ * hydration rather than guessing which stock/price is correct. This does not
+ * delete remote duplicates; cloud cleanup needs a separate audited operation.
  */
 internal fun resolveCanonicalProductDocuments(
     rawProductDocs: List<Map<String, Any>>,
     branchId: String
 ): List<Map<String, Any>> {
+    val inventoryAffectingFields = listOf(
+        "name", "dosage", "stockQuantity", "minRequiredStock", "category", "price",
+        "expiryDate", "batchNumber", "supplier", "unitForm", "lastSoldDate", "isActive"
+    )
+
     return rawProductDocs
         .groupBy { doc ->
             val globalId = (doc["globalId"] as? String).orEmpty()
             if (globalId.isNotBlank()) {
-                "global:$branchId:$globalId"
+                "global:" + branchId + ":" + globalId
             } else {
-                "document:${doc["firestoreDocumentId"] ?: doc["remoteDocumentId"] ?: doc["id"]}"
+                "document:" + (doc["firestoreDocumentId"] ?: doc["remoteDocumentId"] ?: doc["id"])
             }
         }
         .values
-        .map { duplicates ->
+        .mapNotNull { duplicates ->
             if (duplicates.size == 1) {
                 duplicates.single()
             } else {
-                val canonical = duplicates.maxWithOrNull(
-                    compareBy<Map<String, Any>> {
-                        val numericId = (it["inventoryItemId"] as? Number)?.toInt()
-                            ?: (it["legacyInventoryItemId"] as? Number)?.toInt()
-                            ?: (it["id"] as? Number)?.toInt()
-                        val expectedId = numericId?.let { id -> "${branchId}_$id" }
-                        val actualId = (it["firestoreDocumentId"] as? String)
-                            ?: (it["remoteDocumentId"] as? String)
-                        if (expectedId != null && actualId == expectedId) 1 else 0
-                    }.thenBy {
-                        (it["lastUpdated"] as? Number)?.toLong() ?: 0L
-                    }.thenBy {
-                        ((it["firestoreDocumentId"] as? String)
-                            ?: (it["remoteDocumentId"] as? String)
-                            ?: (it["id"]?.toString()).orEmpty())
-                    }
-                ) ?: duplicates.first()
-                runCatching {
-                    android.util.Log.w(
-                        "CloudSyncWorker",
-                        "Found ${duplicates.size} remote inventory documents for one stable identity in branch $branchId; hydrating one deterministic canonical copy."
-                    )
+                val latestTimestamp = duplicates.maxOf { doc ->
+                    (doc["lastUpdated"] as? Number)?.toLong() ?: 0L
                 }
-                canonical
+                val latestCopies = duplicates.filter { doc ->
+                    ((doc["lastUpdated"] as? Number)?.toLong() ?: 0L) == latestTimestamp
+                }
+                val signatures = latestCopies.map { doc ->
+                    inventoryAffectingFields.map { field -> doc[field] }
+                }.distinct()
+
+                if (signatures.size > 1) {
+                    runCatching {
+                        android.util.Log.w(
+                            "CloudSyncWorker",
+                            "Skipping ambiguous duplicate inventory identity in branch " + branchId +
+                                ": " + latestCopies.size +
+                                " equally recent documents disagree on inventory fields."
+                        )
+                    }
+                    null
+                } else {
+                    val canonical = latestCopies.maxByOrNull { doc ->
+                        val numericId = (doc["inventoryItemId"] as? Number)?.toInt()
+                            ?: (doc["legacyInventoryItemId"] as? Number)?.toInt()
+                            ?: (doc["id"] as? Number)?.toInt()
+                        val expectedId = numericId?.let { id -> branchId + "_" + id }
+                        val actualId = (doc["firestoreDocumentId"] as? String)
+                            ?: (doc["remoteDocumentId"] as? String)
+                        val legacyKeyRank = if (expectedId != null && actualId == expectedId) 1 else 0
+                        legacyKeyRank.toString().padStart(2, '0') + ":" +
+                            (actualId ?: doc["id"]?.toString().orEmpty())
+                    } ?: latestCopies.first()
+                    runCatching {
+                        android.util.Log.w(
+                            "CloudSyncWorker",
+                            "Found " + duplicates.size +
+                                " remote inventory documents for one stable identity in branch " + branchId +
+                                "; hydrating the newest unambiguous copy. Remote duplicates were not deleted."
+                        )
+                    }
+                    canonical
+                }
             }
         }
 }
-
