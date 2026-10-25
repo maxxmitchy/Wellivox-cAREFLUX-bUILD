@@ -2853,6 +2853,9 @@ interface PharmacyDao {
     """)
     suspend fun getRecoverableBlockedOutboxRecords(branchId: String): List<com.example.data.sync.SyncOutboxRecord>
 
+    @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId AND operationType = 'DELETE' AND status IN ('PENDING', 'IN_PROGRESS', 'FAILED', 'BLOCKED') ORDER BY createdAt ASC")
+    suspend fun getPendingDeleteOutboxRecordsForBranch(branchId: String): List<com.example.data.sync.SyncOutboxRecord>
+
     @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId ORDER BY createdAt ASC")
     fun getOutboxRecordsForBranch(branchId: String): Flow<List<com.example.data.sync.SyncOutboxRecord>>
 
