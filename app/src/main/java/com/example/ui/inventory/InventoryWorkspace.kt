@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -461,63 +459,72 @@ fun InventoryWorkspace(
                     }
                 }
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(
-                        items = filteredItems,
-                        key = { item -> item.id }
-                    ) { item ->
-                        val itemBatches = batchesByItem[item.id] ?: emptyList()
-                        Box(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                            InventoryItemCard(
-                                item = item,
-                                batches = itemBatches,
-                                cartQuantity = cartQuantityByItemId[item.id] ?: 0,
-                                modifier = Modifier.fillMaxWidth(),
-                                onSelect = {
-                                    if (!bulkSelectionMode) {
-                                        selectedItemForDetail = item
-                                    } else {
-                                        selectedBulkItemIds = if (item.id in selectedBulkItemIds) {
-                                            selectedBulkItemIds - item.id
-                                        } else {
-                                            selectedBulkItemIds + item.id
-                                        }
+                        items = filteredItems.chunked(2),
+                        key = { rowItems -> rowItems.first().id }
+                    ) { rowItems ->
+                        // Row intrinsic sizing gives both cards the height of the taller card.
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            rowItems.forEach { item ->
+                                val itemBatches = batchesByItem[item.id] ?: emptyList()
+                                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                    InventoryItemCard(
+                                        item = item,
+                                        batches = itemBatches,
+                                        cartQuantity = cartQuantityByItemId[item.id] ?: 0,
+                                        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                                        onSelect = {
+                                            if (!bulkSelectionMode) {
+                                                selectedItemForDetail = item
+                                            } else {
+                                                selectedBulkItemIds = if (item.id in selectedBulkItemIds) {
+                                                    selectedBulkItemIds - item.id
+                                                } else {
+                                                    selectedBulkItemIds + item.id
+                                                }
+                                            }
+                                        },
+                                        onAddToCart = {
+                                            if (item.stockQuantity <= 0) {
+                                                Toast.makeText(context, "Item out of stock", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                onAddToCart(item)
+                                                Toast.makeText(context, "Added " + item.name + " to dispense", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onQuickAdjust = { itemForAdjustDialog = item },
+                                        onQuickReceive = { itemForReceiveDialog = item }
+                                    )
+                                    if (bulkSelectionMode) {
+                                        Checkbox(
+                                            checked = item.id in selectedBulkItemIds,
+                                            onCheckedChange = { checked ->
+                                                selectedBulkItemIds = if (checked) {
+                                                    selectedBulkItemIds + item.id
+                                                } else {
+                                                    selectedBulkItemIds - item.id
+                                                }
+                                            },
+                                            modifier = Modifier.align(Alignment.TopStart).padding(2.dp)
+                                        )
                                     }
-                                },
-                                onAddToCart = {
-                                    if (item.stockQuantity <= 0) {
-                                        Toast.makeText(context, "Item out of stock", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        onAddToCart(item)
-                                        Toast.makeText(context, "Added " + item.name + " to dispense", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onQuickAdjust = { itemForAdjustDialog = item },
-                                onQuickReceive = { itemForReceiveDialog = item }
-                            )
-                            if (bulkSelectionMode) {
-                                Checkbox(
-                                    checked = item.id in selectedBulkItemIds,
-                                    onCheckedChange = { checked ->
-                                        selectedBulkItemIds = if (checked) {
-                                            selectedBulkItemIds + item.id
-                                        } else {
-                                            selectedBulkItemIds - item.id
-                                        }
-                                    },
-                                    modifier = Modifier.align(Alignment.TopStart).padding(2.dp)
-                                )
+                                }
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
-
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item {
                         Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
