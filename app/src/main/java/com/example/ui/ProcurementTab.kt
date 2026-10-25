@@ -793,25 +793,39 @@ fun TransferLedgerContent(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SegmentedButton(
-                    selected = ledgerMode == 0,
+                OutlinedButton(
                     onClick = { ledgerMode = 0 },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
-                    icon = {}
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        width = if (ledgerMode == 0) 1.5.dp else 1.dp,
+                        color = if (ledgerMode == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (ledgerMode == 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                        contentColor = if (ledgerMode == 0) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 ) {
-                    Text("Double-Entry Ledger", fontWeight = if (ledgerMode == 0) FontWeight.Medium else FontWeight.Medium)
+                    Text("Double-Entry Ledger", fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
                 }
-                SegmentedButton(
-                    selected = ledgerMode == 1,
+                OutlinedButton(
                     onClick = { ledgerMode = 1 },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
-                    icon = {}
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        width = if (ledgerMode == 1) 1.5.dp else 1.dp,
+                        color = if (ledgerMode == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (ledgerMode == 1) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                        contentColor = if (ledgerMode == 1) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 ) {
-                    Text("Audit Logs", fontWeight = if (ledgerMode == 1) FontWeight.Medium else FontWeight.Medium)
+                    Text("Audit Logs", fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
                 }
             }
 
