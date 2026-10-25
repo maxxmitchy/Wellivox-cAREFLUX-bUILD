@@ -797,7 +797,7 @@ fun TransferLedgerContent(
             ) {
                 OutlinedButton(
                     onClick = { ledgerMode = 0 },
-                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("ledger_mode_double_entry"),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(
                         width = if (ledgerMode == 0) 1.5.dp else 1.dp,
@@ -813,7 +813,7 @@ fun TransferLedgerContent(
                 }
                 OutlinedButton(
                     onClick = { ledgerMode = 1 },
-                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("ledger_mode_audit_logs"),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(
                         width = if (ledgerMode == 1) 1.5.dp else 1.dp,
