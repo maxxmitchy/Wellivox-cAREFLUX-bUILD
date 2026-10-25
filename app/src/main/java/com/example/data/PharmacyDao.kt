@@ -1316,6 +1316,15 @@ interface PharmacyDao {
     suspend fun getLedgerOutboxByGlobalId(globalId: String): com.example.data.sync.SyncOutboxRecord?
 
     @Transaction
+    suspend fun enqueueLedgerOutboxIfAbsent(globalId: String, record: com.example.data.sync.SyncOutboxRecord): Boolean {
+        require(globalId.isNotBlank() && record.entityType == "LEDGER_ENTRY" && record.entityId == globalId) {
+            "Ledger outbox must use the stable globalId as entity identity"
+        }
+        if (getLedgerOutboxByGlobalId(globalId) != null) return false
+        return insertOutboxRecord(record) != -1L
+    }
+
+    @Transaction
     suspend fun upsertSynchronizedLedgerEntry(entry: InventoryLedgerEntry): Boolean {
         require(entry.globalId.isNotBlank()) { "Ledger globalId is required" }
         require(entry.branchId.isNotBlank()) { "Ledger branchId is required" }
