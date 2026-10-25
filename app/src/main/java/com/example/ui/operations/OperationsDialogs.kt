@@ -1564,11 +1564,11 @@ fun OperationsManagerApprovalDialog(
     var isSavingApproval by remember { mutableStateOf(false) }
     val approvalNoteSuggestions = remember {
         listOf(
-            "Verified records match. Approved.",
-            "Physical stock count verified.",
-            "Discrepancies reviewed and resolved.",
-            "Documentation checked and complete.",
-            "Approved; follow-up action recorded."
+            "Records match" to "Verified records match. Approved.",
+            "Stock count verified" to "Physical stock count verified.",
+            "Discrepancies resolved" to "Discrepancies reviewed and resolved.",
+            "Documentation checked" to "Documentation checked and complete.",
+            "Follow-up recorded" to "Approved; follow-up action recorded."
         )
     }
 
@@ -1640,13 +1640,13 @@ fun OperationsManagerApprovalDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowSuggestions.forEachIndexed { columnIndex, suggestion ->
-                                val isSelected = approvalNotes.trim() == suggestion
+                                val isSelected = approvalNotes.trim() == suggestion.second
                                 FilterChip(
                                     selected = isSelected,
-                                    onClick = { approvalNotes = suggestion },
+                                    onClick = { approvalNotes = suggestion.second },
                                     label = {
                                         Text(
-                                            text = suggestion,
+                                            text = suggestion.first,
                                             fontSize = 11.sp,
                                             maxLines = 2
                                         )
