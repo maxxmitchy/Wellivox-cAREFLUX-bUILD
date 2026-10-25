@@ -1260,7 +1260,7 @@ class CloudSyncWorker(
                                             // duplicates deterministically, so stale copies cannot
                                             // repeatedly overwrite the local record.
                                             if (existingRemoteDocumentIds.size > 1) {
-                                                android.util.Log.e(
+                                                android.util.Log.w(
                                                     "CloudSyncWorker",
                                                     "Duplicate remote inventory documents for globalId=$canonicalGlobalId " +
                                                         "in branch ${inProgressRecord.branchId}; reusing one canonical document and " +
@@ -2036,44 +2036,7 @@ class CloudSyncWorker(
                     // Firestore document keys. Hydrate each stable product identity once,
                     // preferring the legacy branch-local key when present, otherwise the
                     // most recently updated copy with a deterministic document-ID tie break.
-                    val productDocs = rawProductDocs
-                        .groupBy { doc ->
-                            val globalId = (doc["globalId"] as? String).orEmpty()
-                            if (globalId.isNotBlank()) {
-                                "global:$branchId:$globalId"
-                            } else {
-                                "document:${doc["firestoreDocumentId"] ?: doc["remoteDocumentId"] ?: doc["id"]}"
-                            }
-                        }
-                        .values
-                        .map { duplicates ->
-                            if (duplicates.size == 1) {
-                                duplicates.single()
-                            } else {
-                                val canonical = duplicates.maxWithOrNull(
-                                    compareBy<Map<String, Any>> {
-                                        val numericId = (it["inventoryItemId"] as? Number)?.toInt()
-                                            ?: (it["legacyInventoryItemId"] as? Number)?.toInt()
-                                            ?: (it["id"] as? Number)?.toInt()
-                                        val expectedId = numericId?.let { id -> "${branchId}_$id" }
-                                        val actualId = (it["firestoreDocumentId"] as? String)
-                                            ?: (it["remoteDocumentId"] as? String)
-                                        if (expectedId != null && actualId == expectedId) 1 else 0
-                                    }.thenBy {
-                                        (it["lastUpdated"] as? Number)?.toLong() ?: 0L
-                                    }.thenBy {
-                                        ((it["firestoreDocumentId"] as? String)
-                                            ?: (it["remoteDocumentId"] as? String)
-                                            ?: (it["id"]?.toString()).orEmpty())
-                                    }
-                                ) ?: duplicates.first()
-                                android.util.Log.e(
-                                    "CloudSyncWorker",
-                                    "Found ${duplicates.size} remote inventory documents for one stable identity in branch $branchId; hydrating one deterministic canonical copy."
-                                )
-                                canonical
-                            }
-                        }
+                    val productDocs = resolveCanonicalProductDocuments(rawProductDocs, branchId)
 
                     // Phase 1: products first. A remote Firestore document id is a
                     // transport key; it is never used as InventoryItem.globalId.
@@ -3081,3 +3044,55 @@ internal fun resolveLegacyLowStockInventoryItem(
     }
     return candidates.singleOrNull()
 }
+
+/**
+ * Hydrates each stable product identity once from inbound remote documents,
+ * preferring the legacy branch-local key when present, otherwise the most
+ * recently updated copy with a deterministic document-ID tie break.
+ */
+internal fun resolveCanonicalProductDocuments(
+    rawProductDocs: List<Map<String, Any>>,
+    branchId: String
+): List<Map<String, Any>> {
+    return rawProductDocs
+        .groupBy { doc ->
+            val globalId = (doc["globalId"] as? String).orEmpty()
+            if (globalId.isNotBlank()) {
+                "global:$branchId:$globalId"
+            } else {
+                "document:${doc["firestoreDocumentId"] ?: doc["remoteDocumentId"] ?: doc["id"]}"
+            }
+        }
+        .values
+        .map { duplicates ->
+            if (duplicates.size == 1) {
+                duplicates.single()
+            } else {
+                val canonical = duplicates.maxWithOrNull(
+                    compareBy<Map<String, Any>> {
+                        val numericId = (it["inventoryItemId"] as? Number)?.toInt()
+                            ?: (it["legacyInventoryItemId"] as? Number)?.toInt()
+                            ?: (it["id"] as? Number)?.toInt()
+                        val expectedId = numericId?.let { id -> "${branchId}_$id" }
+                        val actualId = (it["firestoreDocumentId"] as? String)
+                            ?: (it["remoteDocumentId"] as? String)
+                        if (expectedId != null && actualId == expectedId) 1 else 0
+                    }.thenBy {
+                        (it["lastUpdated"] as? Number)?.toLong() ?: 0L
+                    }.thenBy {
+                        ((it["firestoreDocumentId"] as? String)
+                            ?: (it["remoteDocumentId"] as? String)
+                            ?: (it["id"]?.toString()).orEmpty())
+                    }
+                ) ?: duplicates.first()
+                runCatching {
+                    android.util.Log.w(
+                        "CloudSyncWorker",
+                        "Found ${duplicates.size} remote inventory documents for one stable identity in branch $branchId; hydrating one deterministic canonical copy."
+                    )
+                }
+                canonical
+            }
+        }
+}
+
