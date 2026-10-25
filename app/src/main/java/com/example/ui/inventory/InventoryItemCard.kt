@@ -496,7 +496,7 @@ private fun ViewDetailsAction(
 @Composable
 private fun AddStockAction(
     modifier: Modifier,
-    itemId: String,
+    itemId: Any?,
     onClick: () -> Unit
 ) {
     Button(
