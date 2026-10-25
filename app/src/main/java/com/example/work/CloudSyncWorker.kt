@@ -109,7 +109,7 @@ class CloudSyncWorker(
 
             // A worker run is only successful when the durable queue has drained.
             val remainingDurableOutbox = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
-            val hasRetryableOutbox = remainingDurableOutbox.any { record ->
+            var hasRetryableOutbox = remainingDurableOutbox.any { record ->
                 record.status == "PENDING" ||
                     (record.status == "FAILED" && record.errorMessage?.contains("Version conflict") != true) ||
                     (record.status == "IN_PROGRESS" && record.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
@@ -136,6 +136,19 @@ class CloudSyncWorker(
                 syncBranchInventoryAndTasks(dao, repository, branchId, syncTime, imageStorage)
                 syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
                 syncBranchProcurement(dao, repository, branchId, syncTime)
+                enqueueLegacyLedgerRowsForSync(dao, branchId, currentUserUid)
+                drainDurableOutbox(
+                    dao = dao, repository = repository, deviceId = deviceId, deviceModel = deviceModel,
+                    branchId = branchId, currentUserUid = currentUserUid, isSystemAdmin = isSystemAdmin,
+                    isPinned = isPinned, pinnedBranch = pinnedBranch, imageStorage = imageStorage
+                )
+                syncBranchLedgerEntries(dao, repository, branchId)
+                val pendingAfterLedgerSync = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
+                hasRetryableOutbox = pendingAfterLedgerSync.any { record ->
+                    record.status == "PENDING" ||
+                        (record.status == "FAILED" && record.errorMessage?.contains("Version conflict") != true) ||
+                        (record.status == "IN_PROGRESS" && record.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
+                }
             }
 
             if (hasRetryableOutbox) {
@@ -861,6 +874,16 @@ class CloudSyncWorker(
                             }
                         } else {
                             when (inProgressRecord.entityType) {
+                                "LEDGER_ENTRY" -> {
+                                    val globalId = (resolvedPayloadMap["globalId"] as? String).orEmpty().trim()
+                                    val payloadBranch = (resolvedPayloadMap["branchId"] as? String).orEmpty().trim()
+                                    if (globalId.isBlank() || globalId != inProgressRecord.entityId ||
+                                        payloadBranch.isBlank() || payloadBranch != inProgressRecord.branchId || resolvedPayloadMap.isEmpty()) {
+                                        uploadResult = kotlin.Result.failure(IllegalStateException("Ledger outbox identity/branch validation failed"))
+                                    } else {
+                                        uploadResult = repository.upsertRemoteDocument("branch_inventory_ledger_entries", globalId, resolvedPayloadMap)
+                                    }
+                                }
                                 "ENGAGEMENT" -> {
                                     val docId = inProgressRecord.entityId
                                     if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
@@ -2451,6 +2474,63 @@ class CloudSyncWorker(
                     e.printStackTrace()
                 }
 
+    }
+
+    private suspend fun enqueueLegacyLedgerRowsForSync(dao: com.example.data.PharmacyDao, branchId: String, userUid: String) {
+        require(branchId.isNotBlank() && userUid.isNotBlank()) { "Ledger sync requires authenticated branch and user" }
+        for (row in dao.getInventoryLedgerEntriesForBranchDirect(branchId)) {
+            val globalId = row.globalId.trim()
+            if (globalId.isBlank() || row.branchId != branchId) continue
+            val sameIdentity = dao.getLedgerEntriesByGlobalId(globalId)
+            if (sameIdentity.size != 1) {
+                android.util.Log.e("CloudSyncWorker", "Skipping ambiguous ledger globalId " + globalId)
+                continue
+            }
+            if (dao.getLedgerOutboxByGlobalId(globalId) != null) continue
+            val payload = org.json.JSONObject().apply {
+                put("globalId", globalId); put("inventoryItemId", row.inventoryItemId)
+                put("itemName", row.itemName); put("batchNumber", row.batchNumber)
+                put("transactionType", row.transactionType); put("debitAccount", row.debitAccount)
+                put("creditAccount", row.creditAccount); put("quantity", row.quantity)
+                put("unitPrice", row.unitPrice); put("totalValue", row.totalValue)
+                put("referenceId", row.referenceId); put("actorName", row.actorName)
+                put("notes", row.notes); put("timestamp", row.timestamp)
+                put("branchId", row.branchId); put("originatingUserUid", userUid)
+            }
+            dao.insertOutboxRecord(com.example.data.sync.SyncOutboxRecord(
+                branchId = branchId, entityType = "LEDGER_ENTRY", entityId = globalId,
+                operationType = "UPSERT", payloadJson = payload.toString(),
+                clientTransactionId = "ledger:" + globalId, originatingUserUid = userUid
+            ))
+        }
+    }
+
+    private suspend fun syncBranchLedgerEntries(dao: com.example.data.PharmacyDao, repository: PharmacyRepository, branchId: String) {
+        require(branchId.isNotBlank()) { "Cannot sync ledger without authorized branch" }
+        val remoteRows = repository.getRemoteDocumentsWhereEquals("branch_inventory_ledger_entries", "branchId", branchId)
+            .getOrElse { error -> throw IllegalStateException("Ledger download failed for branch " + branchId, error) }
+        for (doc in remoteRows) {
+            val globalId = (doc["globalId"] as? String)?.trim().orEmpty()
+            val remoteBranch = (doc["branchId"] as? String)?.trim().orEmpty()
+            if (globalId.isBlank() || remoteBranch != branchId) continue
+            val docId = (doc["firestoreDocumentId"] as? String) ?: (doc["documentId"] as? String)
+            if (docId != null && docId != globalId) continue
+            val transactionType = (doc["transactionType"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+            val debit = (doc["debitAccount"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+            val credit = (doc["creditAccount"] as? String)?.takeIf { it.isNotBlank() } ?: continue
+            val quantity = (doc["quantity"] as? Number)?.toInt() ?: continue
+            val totalValue = (doc["totalValue"] as? Number)?.toDouble() ?: continue
+            val timestamp = (doc["timestamp"] as? Number)?.toLong() ?: continue
+            dao.upsertSynchronizedLedgerEntry(com.example.data.InventoryLedgerEntry(
+                id = 0, globalId = globalId,
+                inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt() ?: 0,
+                itemName = (doc["itemName"] as? String).orEmpty(), batchNumber = (doc["batchNumber"] as? String).orEmpty(),
+                transactionType = transactionType, debitAccount = debit, creditAccount = credit, quantity = quantity,
+                unitPrice = (doc["unitPrice"] as? Number)?.toDouble() ?: 0.0, totalValue = totalValue,
+                referenceId = (doc["referenceId"] as? String).orEmpty(), actorName = (doc["actorName"] as? String) ?: "Pharmacist",
+                notes = (doc["notes"] as? String).orEmpty(), timestamp = timestamp, syncStatus = "SYNCED", branchId = remoteBranch
+            ))
+        }
     }
 
     private suspend fun syncBranchSalesAndReceipts(
