@@ -6645,7 +6645,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     entityType = "CUSTOMER",
                     entityId = customer.id.toString(),
                     operationType = "DELETE",
-                    payloadJson = "{}",
+                    payloadJson = org.json.JSONObject()
+                        .put("id", customer.id)
+                        .put("globalId", customer.globalId)
+                        .put("branchId", customer.branchId)
+                        .put("originatingUserUid", customer.originatingUserUid)
+                        .put("remoteDocumentId", "${customer.branchId}_${customer.id}")
+                        .toString(),
                     originatingUserUid = customer.originatingUserUid
                 )
                 repository.deleteCustomerAndOutbox(customer, outboxRecord)
