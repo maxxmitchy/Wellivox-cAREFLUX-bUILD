@@ -415,7 +415,10 @@ fun PharmacyHomeContent(
                     OperationalExceptionType.STOCKOUT,
                     OperationalExceptionType.LOW_STOCK,
                     OperationalExceptionType.EXPIRING_STOCK,
-                    OperationalExceptionType.UNASSIGNED_TASK
+                    OperationalExceptionType.UNASSIGNED_TASK,
+                    // SLA-breach cards are compact-grid eligible alongside stockouts
+                    // when neither displayed exception is marked CRITICAL.
+                    OperationalExceptionType.OVERDUE_TASK
                 )
                 val canUseTwoColumnGrid = visibleExceptions.size == 2 &&
                     visibleExceptions.all { item ->
