@@ -1459,10 +1459,33 @@ class CloudSyncWorker(
                         "CloudSyncWorker",
                         "Downloaded ${remoteCustDocs.size} customer document(s) for branch $branchId."
                     )
+                    // A delete is a local tombstone until the remote DELETE is acknowledged.
+                    // Do not resurrect the same cloud document earlier in this sync pass.
+                    val pendingCustomerDeletes = dao.getPendingDeleteOutboxRecordsForBranch(branchId)
+                        .filter { it.entityType == "CUSTOMER" }
                     for (doc in remoteCustDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
                             android.util.Log.w("CloudSyncWorker", "Skipping customer doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
+                            continue
+                        }
+                        val remoteCustomerGlobalId = (doc["globalId"] as? String).orEmpty()
+                        val remoteCustomerDocId = (doc["firestoreDocumentId"] as? String)
+                            ?: (doc["remoteDocumentId"] as? String)
+                        val pendingDelete = pendingCustomerDeletes.any { deletion ->
+                            val payload = runCatching { org.json.JSONObject(deletion.payloadJson) }.getOrNull()
+                            val deletedGlobalId = payload?.optString("globalId").orEmpty()
+                            val deletedRemoteId = payload?.optString("remoteDocumentId").orEmpty()
+                            val legacyRemoteId = "${branchId}_${deletion.entityId}"
+                            (deletedGlobalId.isNotBlank() && deletedGlobalId == remoteCustomerGlobalId) ||
+                                (deletedRemoteId.isNotBlank() && deletedRemoteId == remoteCustomerDocId) ||
+                                (remoteCustomerDocId != null && remoteCustomerDocId == legacyRemoteId)
+                        }
+                        if (pendingDelete) {
+                            android.util.Log.i(
+                                "CloudSyncWorker",
+                                "Skipping customer hydration because a branch-scoped DELETE is pending: globalId=$remoteCustomerGlobalId, documentId=$remoteCustomerDocId"
+                            )
                             continue
                         }
                         // Customer documents use a branch-prefixed Firestore document ID,
