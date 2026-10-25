@@ -1100,6 +1100,147 @@ fun CustomerCard(
             }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val refillWindowEnd = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000
+            val refillAttentionCount = medications.count {
+                it.nextRefillDate > 0L && it.nextRefillDate <= refillWindowEnd
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Card(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
+                                .background(CarefluxTheme.colors.primary.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Medication, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(21.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = medications.size.toString(),
+                                style = CarefluxTheme.typography.cardTitle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CarefluxTheme.colors.onSurface
+                            )
+                            Text(
+                                text = if (medications.size == 1) "Medication record" else "Medication records",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1.15f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (refillAttentionCount > 0) CarefluxTheme.colors.errorContainer.copy(alpha = 0.42f)
+                        else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f)
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (refillAttentionCount > 0) CarefluxTheme.colors.error.copy(alpha = 0.20f)
+                        else CarefluxTheme.colors.outlineVariant.copy(alpha = 0.65f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (refillAttentionCount > 0) CarefluxTheme.colors.error.copy(alpha = 0.10f)
+                                    else CarefluxTheme.colors.primary.copy(alpha = 0.10f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.CalendarMonth,
+                                contentDescription = null,
+                                tint = if (refillAttentionCount > 0) CarefluxTheme.colors.error else CarefluxTheme.colors.primary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (refillAttentionCount > 0) "Refill attention" else "Refills on track",
+                                style = CarefluxTheme.typography.body,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (refillAttentionCount > 0) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (refillAttentionCount > 0) "$refillAttentionCount due within 7 days" else "Nothing due in 7 days",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onAddMedClick,
+                    modifier = Modifier.weight(1.15f).heightIn(min = 46.dp).testTag("patient_card_add_medication_${customer.id}"),
+                    shape = RoundedCornerShape(11.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Add medication", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onAddInterventionClick,
+                    modifier = Modifier.weight(1.1f).heightIn(min = 46.dp).testTag("patient_card_record_care_${customer.id}"),
+                    shape = RoundedCornerShape(11.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.28f))
+                ) {
+                    Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(17.dp), tint = CarefluxTheme.colors.primary)
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Record care", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.SemiBold, maxLines = 1, color = CarefluxTheme.colors.primary)
+                }
+                OutlinedButton(
+                    onClick = onEditClick,
+                    modifier = Modifier.weight(0.65f).heightIn(min = 46.dp).testTag("patient_card_edit_${customer.id}"),
+                    shape = RoundedCornerShape(11.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                ) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit customer", modifier = Modifier.size(17.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Edit", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.SemiBold, maxLines = 1, color = CarefluxTheme.colors.onSurface)
+                }
+            }
+
             if (expanded) {
                 Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(color = SlateBorderLight)
