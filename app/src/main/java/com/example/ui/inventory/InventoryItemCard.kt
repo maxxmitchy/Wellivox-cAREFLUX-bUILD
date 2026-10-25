@@ -235,7 +235,7 @@ fun InventoryItemCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                     InventoryMetadataText(
                         modifier = Modifier.weight(1f),
-                        label = "PRICE / PACK",
+                        label = "PRICE",
                         value = if (item.price > 0.0) "₦${"%,.2f".format(Locale.US, item.price)}" else "Not set",
                         valueTag = "inventory_item_card_price_${item.id}"
                     )
