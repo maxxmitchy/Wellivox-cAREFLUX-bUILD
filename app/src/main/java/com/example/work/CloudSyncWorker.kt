@@ -2512,7 +2512,9 @@ class CloudSyncWorker(
             val globalId = (doc["globalId"] as? String)?.trim().orEmpty()
             val remoteBranch = (doc["branchId"] as? String)?.trim().orEmpty()
             if (globalId.isBlank() || remoteBranch != branchId) continue
-            val docId = (doc["firestoreDocumentId"] as? String) ?: (doc["documentId"] as? String)
+            val docId = (doc["firestoreDocumentId"] as? String)
+                ?: (doc["documentId"] as? String)
+                ?: (doc["id"] as? String)
             if (docId != null && docId != globalId) continue
             val transactionType = (doc["transactionType"] as? String)?.takeIf { it.isNotBlank() } ?: continue
             val debit = (doc["debitAccount"] as? String)?.takeIf { it.isNotBlank() } ?: continue
