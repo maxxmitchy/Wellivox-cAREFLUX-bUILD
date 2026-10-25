@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -216,13 +217,21 @@ fun OperationalExceptionCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            // Compact Home attention cards share one fixed height across inventory,
+            // SLA and task exceptions so the two-column row stays visually aligned.
+            .then(if (compact) Modifier.height(196.dp) else Modifier)
             .clip(CarefluxTheme.shapes.card)
             .border(1.5.dp, borderColor, CarefluxTheme.shapes.card)
             .testTag(testTag),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = CarefluxTheme.shapes.card
     ) {
-        Column(modifier = Modifier.padding(if (compact) 10.dp else 12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (compact) Modifier.fillMaxHeight() else Modifier)
+                .padding(if (compact) 10.dp else 12.dp)
+        ) {
             // Header Row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -302,6 +311,11 @@ fun OperationalExceptionCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = if (compact) 8.dp else 12.dp)
             )
+
+            // Keep actions anchored to the bottom edge of every compact card.
+            if (compact) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
 
             // Actions Row
             Row(
