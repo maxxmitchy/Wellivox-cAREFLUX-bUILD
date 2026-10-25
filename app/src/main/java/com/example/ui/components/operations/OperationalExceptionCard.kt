@@ -33,10 +33,16 @@ import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.controls.CarefluxButton
@@ -96,6 +103,8 @@ fun OperationalExceptionCard(
     testTag: String = "operational_exception_card",
     compact: Boolean = false
 ) {
+    var showDetails by remember(exception, testTag) { mutableStateOf(false) }
+
     val (icon, tintColor, containerColor, borderColor, categoryLabel) = when (exception.type) {
         OperationalExceptionType.STOCKOUT -> {
             val isCritical = exception.severity.equals("CRITICAL", ignoreCase = true)
@@ -221,6 +230,12 @@ fun OperationalExceptionCard(
             // SLA and task exceptions so the two-column row stays visually aligned.
             .then(if (compact) Modifier.height(196.dp) else Modifier)
             .clip(CarefluxTheme.shapes.card)
+            .then(
+                if (compact) Modifier.clickable(
+                    role = Role.Button,
+                    onClickLabel = "View full exception details"
+                ) { showDetails = true } else Modifier
+            )
             .border(1.5.dp, borderColor, CarefluxTheme.shapes.card)
             .testTag(testTag),
         colors = CardDefaults.cardColors(containerColor = containerColor),
@@ -364,6 +379,65 @@ fun OperationalExceptionCard(
                 }
             }
         }
+    }
+
+    if (showDetails) {
+        AlertDialog(
+            onDismissRequest = { showDetails = false },
+            title = {
+                Text(
+                    text = categoryLabel,
+                    color = tintColor,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!exception.affectedItem.isNullOrBlank()) {
+                        Text(
+                            text = exception.affectedItem,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                    }
+                    Text(
+                        text = "What happened?",
+                        fontWeight = FontWeight.SemiBold,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                    Text(text = exception.whatHappened, color = CarefluxTheme.colors.onSurface)
+                    Text(
+                        text = "What should I do?",
+                        fontWeight = FontWeight.SemiBold,
+                        color = tintColor
+                    )
+                    Text(text = exception.whatShouldIDo, color = CarefluxTheme.colors.onSurface)
+                    if (!exception.severity.isNullOrBlank()) {
+                        Text(
+                            text = "Priority: " + exception.severity,
+                            fontWeight = FontWeight.Medium,
+                            color = tintColor
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDetails = false
+                        onPrimaryAction()
+                    },
+                    modifier = Modifier.testTag("${testTag}_details_primary")
+                ) {
+                    Text(exception.primaryActionLabel)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDetails = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
 
