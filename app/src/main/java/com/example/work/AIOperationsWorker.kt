@@ -186,7 +186,7 @@ class AIOperationsWorker(
         val todaySalesAmount = todayReceipts.sumOf { it.totalAmount }
         val todaySalesCount = todayReceipts.size
         val todayRegisteredCustomers = RefillNotificationSchedule.countRegistrationsToday(
-            dateAddedTimestamps = customers.asSequence().map { it.dateAdded }.asIterable(),
+            dateAddedTimestamps = customers.map { it.dateAdded },
             startOfDayMs = startOfDayMs,
             nowMs = now
         )
