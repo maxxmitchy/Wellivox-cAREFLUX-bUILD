@@ -1562,6 +1562,15 @@ fun OperationsManagerApprovalDialog(
     val context = LocalContext.current
     var approvalNotes by remember { mutableStateOf("") }
     var isSavingApproval by remember { mutableStateOf(false) }
+    val approvalNoteSuggestions = remember {
+        listOf(
+            "Verified records match. Approved.",
+            "Physical stock count verified.",
+            "Discrepancies reviewed and resolved.",
+            "Documentation checked and complete.",
+            "Approved; follow-up action recorded."
+        )
+    }
 
     AlertDialog(
         onDismissRequest = { if (!isSavingApproval) onDismiss() },
@@ -1614,11 +1623,62 @@ fun OperationsManagerApprovalDialog(
                     color = AppThemeManager.slateTextMedium
                 )
 
+                Text(
+                    text = "QUICK NOTES",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                    color = AppThemeManager.slateTextMedium
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    approvalNoteSuggestions.chunked(2).forEachIndexed { rowIndex, rowSuggestions ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowSuggestions.forEachIndexed { columnIndex, suggestion ->
+                                val isSelected = approvalNotes.trim() == suggestion
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { approvalNotes = suggestion },
+                                    label = {
+                                        Text(
+                                            text = suggestion,
+                                            fontSize = 11.sp,
+                                            maxLines = 2
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .testTag("manager_approval_note_pill_${rowIndex * 2 + columnIndex}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = TealPrimary.copy(alpha = 0.14f),
+                                        selectedLabelColor = TealPrimary,
+                                        selectedLeadingIconColor = TealPrimary
+                                    )
+                                )
+                            }
+                            if (rowSuggestions.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "Select a suggestion or enter your own notes below. Selecting a note does not submit approval.",
+                    fontSize = 10.sp,
+                    color = AppThemeManager.slateTextMedium
+                )
                 OutlinedTextField(
                     value = approvalNotes,
                     onValueChange = { approvalNotes = it },
                     label = { Text("Manager Review / Sign-off Notes", fontSize = 12.sp) },
-                    placeholder = { Text("e.g. Verified records match. Approved.") },
+                    placeholder = { Text("Choose a quick note or type a custom note...") },
                     minLines = 2,
                     maxLines = 4,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1626,7 +1686,7 @@ fun OperationsManagerApprovalDialog(
                         focusedLabelColor = TealPrimary,
                         unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
                     ),
-                    modifier = Modifier.fillMaxWidth().testTag("cold_chain_notes_input")
+                    modifier = Modifier.fillMaxWidth().testTag("manager_approval_notes_input")
                 )
             }
         },
