@@ -539,234 +539,247 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // Completed Compliance Audit Block
+                // Completed Compliance Audit Block — refined Option A approval card.
+                // Keep approval controls inside the verified record and preserve existing workflow callbacks.
                 if (task.isCompleted) {
-                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
-                    Box(
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CarefluxTheme.colors.successContainer.copy(alpha = 0.4f))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CarefluxTheme.colors.successContainer.copy(alpha = 0.34f))
                             .border(
-                                BorderStroke(1.dp, CarefluxTheme.colors.successBorder.copy(alpha = 0.4f)),
-                                RoundedCornerShape(8.dp)
+                                BorderStroke(1.dp, CarefluxTheme.colors.successBorder.copy(alpha = 0.65f)),
+                                RoundedCornerShape(12.dp)
                             )
-                            .padding(10.dp)
-                            .testTag("${testTag}_audit_block")
+                            .padding(14.dp)
+                            .testTag("${testTag}_audit_block"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(CarefluxTheme.colors.successContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = CarefluxTheme.colors.success,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (
+                                        task.requiresVerification &&
+                                        task.verifiedAt != null &&
+                                        !task.verifiedBy.isNullOrBlank()
+                                    ) "VERIFIED BY ${task.verifiedBy?.uppercase() ?: "STAFF"}" else "COMPLETED",
+                                    style = CarefluxTheme.typography.taskStatus,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CarefluxTheme.colors.success
+                                )
+                                Text(
+                                    text = if (task.requiresVerification && task.verifiedAt != null) {
+                                        sdf.format(Date(task.verifiedAt))
+                                    } else {
+                                        "Completion record"
+                                    },
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (!task.verificationChannel.isNullOrBlank()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = "Verified",
-                                        tint = CarefluxTheme.colors.success,
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                Icon(
+                                    imageVector = Icons.Filled.Rule,
+                                    contentDescription = null,
+                                    tint = CarefluxTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp).size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Channel", style = CarefluxTheme.typography.helperText, color = CarefluxTheme.colors.onSurfaceVariant)
                                     Text(
-                                        text = if (
-                                            task.requiresVerification &&
-                                            task.verifiedAt != null &&
-                                            !task.verifiedBy.isNullOrBlank()
-                                        ) {
-                                            "VERIFIED BY ${task.verifiedBy?.uppercase() ?: "STAFF"}"
-                                        } else {
-                                            "COMPLETED"
-                                        },
-                                        style = CarefluxTheme.typography.taskStatus,
-                                        color = CarefluxTheme.colors.success
-                                    )
-                                }
-                                if (task.requiresVerification && task.verifiedAt != null) {
-                                    Text(
-                                        text = sdf.format(Date(task.verifiedAt)),
-                                        style = CarefluxTheme.typography.helperText,
-                                        color = CarefluxTheme.colors.onSurfaceVariant
+                                        text = task.verificationChannel,
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurface
                                     )
                                 }
                             }
-
-                            if (!task.verificationChannel.isNullOrBlank()) {
-                                Text(
-                                    text = "Channel: ${task.verificationChannel}",
-                                    style = CarefluxTheme.typography.metadata,
-                                    color = CarefluxTheme.colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                        }
+                        if (!task.verificationCustomerName.isNullOrBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = null,
+                                    tint = CarefluxTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp).size(18.dp)
                                 )
-                            }
-                            if (!task.verificationCustomerName.isNullOrBlank()) {
-                                Text(
-                                    text = "Patient: ${task.verificationCustomerName}",
-                                    style = CarefluxTheme.typography.metadata,
-                                    color = CarefluxTheme.colors.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            if (!task.verificationNotes.isNullOrBlank()) {
-                                Text(
-                                    text = "“${task.verificationNotes}”",
-                                    style = CarefluxTheme.typography.bodySecondary,
-                                    fontStyle = FontStyle.Italic,
-                                    color = CarefluxTheme.colors.onSurface,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            // Manager approval is a post-completion state, never a pre-completion action.
-                            // A task may require approval by policy while it is still being worked,
-                            // but the manager must not be presented with sign-off controls until the
-                            // task has actually reached the completed state.
-                            if (task.isCompleted && task.requiresApproval && task.isApproved) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(CarefluxTheme.colors.primaryContainer.copy(alpha = 0.5f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.TaskAlt,
-                                        contentDescription = "Approved",
-                                        tint = CarefluxTheme.colors.primary,
-                                        modifier = Modifier.size(14.dp)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Patient / context", style = CarefluxTheme.typography.helperText, color = CarefluxTheme.colors.onSurfaceVariant)
+                                    Text(
+                                        text = task.verificationCustomerName,
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                            }
+                        }
+                        if (!task.verificationNotes.isNullOrBlank()) {
+                            Text(
+                                text = "“${task.verificationNotes}”",
+                                style = CarefluxTheme.typography.bodySecondary,
+                                fontStyle = FontStyle.Italic,
+                                color = CarefluxTheme.colors.onSurface,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        if (task.requiresApproval && task.isApproved) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(CarefluxTheme.colors.primaryContainer.copy(alpha = 0.6f))
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.TaskAlt,
+                                    contentDescription = null,
+                                    tint = CarefluxTheme.colors.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         text = "APPROVED BY ${task.approvedBy?.uppercase() ?: "MANAGER"}",
                                         style = CarefluxTheme.typography.taskStatus,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = CarefluxTheme.colors.primary
                                     )
                                     if (!task.approvalNotes.isNullOrBlank()) {
                                         Text(
-                                            text = "• “${task.approvalNotes}”",
-                                            style = CarefluxTheme.typography.metadata,
+                                            text = task.approvalNotes,
+                                            style = CarefluxTheme.typography.helperText,
                                             color = CarefluxTheme.colors.onSurfaceVariant,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                            } else if (task.isCompleted && task.requiresApproval) {
-                                // The status badge above is the single source of workflow status.
-                                // Keep this action rail neutral so Approve/Reject remain the focus.
+                            }
+                        } else if (task.requiresApproval) {
+                            HorizontalDivider(color = CarefluxTheme.colors.successBorder.copy(alpha = 0.55f))
+                            if (isUserSupervisor) {
+                                Text(
+                                    text = "MANAGER REVIEW REQUIRED",
+                                    style = CarefluxTheme.typography.taskStatus,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.45f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.End
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        if (isUserSupervisor) {
-                                            // Supervisor Reject Button
-                                            if (onRejectClick != null) {
-                                                val canReject = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
-                                                Box(
-                                                    modifier = Modifier
-                                                        .sizeIn(
-                                                            minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                                            minHeight = CarefluxTheme.spacing.minTouchTarget
-                                                        )
-                                                        .clip(CarefluxTheme.shapes.button)
-                                                        .background(if (canReject) CarefluxTheme.colors.errorContainer else CarefluxTheme.colors.surfaceVariant)
-                                                        .clickable(
-                                                            enabled = canReject,
-                                                            onClick = { onRejectClick(task) },
-                                                            role = Role.Button,
-                                                            onClickLabel = "Reject Task"
-                                                        )
-                                                        .testTag("${testTag}_reject_btn"),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.ThumbDown,
-                                                            contentDescription = "Reject",
-                                                            modifier = Modifier.size(13.dp),
-                                                            tint = if (canReject) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(
-                                                            text = "Reject",
-                                                            style = CarefluxTheme.typography.taskStatus,
-                                                            color = if (canReject) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
-                                                            fontWeight = FontWeight.Medium
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            // Supervisor Approve Button
-                                            if (onApproveClick != null) {
-                                                val canApprove = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
-                                                Box(
-                                                    modifier = Modifier
-                                                        .sizeIn(
-                                                            minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                                            minHeight = CarefluxTheme.spacing.minTouchTarget
-                                                        )
-                                                        .clip(CarefluxTheme.shapes.button)
-                                                        .background(if (canApprove) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant)
-                                                        .clickable(
-                                                            enabled = canApprove,
-                                                            onClick = { onApproveClick(task) },
-                                                            role = Role.Button,
-                                                            onClickLabel = "Approve Task"
-                                                        )
-                                                        .testTag("${testTag}_approve_btn"),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                                                            contentDescription = "Approve",
-                                                            modifier = Modifier.size(13.dp),
-                                                            tint = if (canApprove) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(
-                                                            text = "Approve",
-                                                            style = CarefluxTheme.typography.taskStatus,
-                                                            color = if (canApprove) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                                            fontWeight = FontWeight.Medium
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            // Non-supervisor explanation
+                                    if (onRejectClick != null) {
+                                        val canReject = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (canReject) CarefluxTheme.colors.errorContainer else CarefluxTheme.colors.surfaceVariant)
+                                                .clickable(
+                                                    enabled = canReject,
+                                                    onClick = { onRejectClick(task) },
+                                                    role = Role.Button,
+                                                    onClickLabel = "Reject Task"
+                                                )
+                                                .testTag("${testTag}_reject_btn")
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.ThumbDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = if (canReject) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = "Supervisor role required",
-                                                style = CarefluxTheme.typography.helperText,
-                                                color = CarefluxTheme.colors.onSurfaceVariant,
-                                                modifier = Modifier.testTag("${testTag}_approve_disabled_explanation")
+                                                text = "Reject",
+                                                style = CarefluxTheme.typography.bodySecondary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (canReject) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (onApproveClick != null) {
+                                        val canApprove = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1.15f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (canApprove) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant)
+                                                .clickable(
+                                                    enabled = canApprove,
+                                                    onClick = { onApproveClick(task) },
+                                                    role = Role.Button,
+                                                    onClickLabel = "Approve Task"
+                                                )
+                                                .testTag("${testTag}_approve_btn")
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = if (canApprove) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Approve",
+                                                style = CarefluxTheme.typography.bodySecondary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (canApprove) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         }
                                     }
                                 }
+                            } else {
+                                Text(
+                                    text = "Manager approval is required to close this task.",
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier.testTag("${testTag}_approve_disabled_explanation")
+                                )
                             }
                         }
                     }
