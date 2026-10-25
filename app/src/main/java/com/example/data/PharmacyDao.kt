@@ -738,6 +738,9 @@ interface PharmacyDao {
     @Query("DELETE FROM customer_branches WHERE customerId = :customerId AND branchId = :branchId")
     suspend fun deleteCustomerBranchLink(customerId: Int, branchId: String): Int
 
+    @Query("DELETE FROM customer_branches WHERE customerId = :customerId")
+    suspend fun deleteAllCustomerBranchLinks(customerId: Int): Int
+
     @Delete
     suspend fun deleteCustomerInternal(customer: Customer)
 
@@ -751,6 +754,10 @@ interface PharmacyDao {
     suspend fun deleteCustomer(customer: Customer) {
         deleteMedicationsForCustomer(customer.id)
         deleteInterventionsForCustomer(customer.id)
+        // The customer row is hard-deleted, so remove every join row too. Otherwise
+        // later rehydration can leave stale branch links and make identity debugging
+        // and future merges inconsistent.
+        deleteAllCustomerBranchLinks(customer.id)
         deleteCustomerInternal(customer)
     }
 
