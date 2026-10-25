@@ -7,6 +7,20 @@ import java.util.Locale
 
 object RefillNotificationSchedule {
 
+    /**
+     * Count only known registration timestamps within the current local-day window.
+     * Unknown (0), historical, and future timestamps must not be reported as today's registrations.
+     */
+    fun countRegistrationsToday(
+        dateAddedTimestamps: Iterable<Long>,
+        startOfDayMs: Long,
+        nowMs: Long
+    ): Int {
+        if (startOfDayMs > nowMs) return 0
+        return dateAddedTimestamps.count { it in startOfDayMs..nowMs }
+    }
+
+
     // 1. 7:00 AM – 7:29 AM: Morning Opening Operational Readiness & AI Stock Briefing
     fun isMorningOpeningWindow(currentTimeMs: Long = System.currentTimeMillis()): Boolean {
         val cal = Calendar.getInstance().apply { timeInMillis = currentTimeMs }
