@@ -358,29 +358,57 @@ fun InventoryItemCard(
             ) {
                 OutlinedButton(
                     onClick = onSelect,
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("inventory_item_card_view_details_${item.id}"),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("inventory_item_card_view_details_${item.id}"),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, InventoryTeal),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = InventoryTealDark),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
                 ) {
-                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(7.dp))
-                    Text("View Details", fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Icon(
+                        Icons.Default.Visibility,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(
+                        text = "View Details",
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
                 }
                 Button(
                     onClick = onQuickReceive,
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("inventory_item_card_add_stock_${item.id}"),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("inventory_item_card_add_stock_${item.id}"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = InventoryTeal,
                         contentColor = Color.White
                     ),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(19.dp))
-                    Spacer(modifier = Modifier.size(7.dp))
-                    Text("Add Stock", fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(
+                        text = "Add Stock",
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
                 }
             }
         }
