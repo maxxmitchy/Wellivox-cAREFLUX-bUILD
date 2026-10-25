@@ -854,11 +854,11 @@ fun TransferLedgerContent(
                 fontWeight = FontWeight.Medium,
                 color = SlateTextMedium,
                 letterSpacing = 0.5.sp,
-                modifier = Modifier.padding(bottom = 6.dp)
+                modifier = Modifier.padding(bottom = 2.dp, top = 2.dp)
             )
             Card(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(containerColor = TealSurface),
                 border = BorderStroke(1.dp, SlateBorderLight)
             ) {
@@ -915,13 +915,13 @@ fun TransferLedgerContent(
                 fontWeight = FontWeight.Medium,
                 color = SlateTextMedium,
                 letterSpacing = 0.5.sp,
-                modifier = Modifier.padding(bottom = 6.dp)
+                modifier = Modifier.padding(bottom = 2.dp, top = 4.dp)
             )
             Card(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = TealSurface),
                 border = BorderStroke(1.dp, SlateBorderLight),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(
@@ -1014,12 +1014,12 @@ fun TransferLedgerContent(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = TealSurface),
                 border = BorderStroke(1.dp, SlateBorderLight),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(6.dp),
+                        .padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1130,7 +1130,7 @@ fun TransferLedgerContent(
 
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = CardDefaults.cardColors(containerColor = TealSurface),
                             border = BorderStroke(1.dp, SlateBorderLight)
                         ) {
