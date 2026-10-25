@@ -459,69 +459,62 @@ fun InventoryWorkspace(
                     }
                 }
             } else {
-                // Active Stock List
-                // Pair items into explicit rows so both cards share the height
-                // of the taller card, while still growing with their content.
+                // Full-width product cards match the approved design and preserve
+                // sufficient room for price, manufacturer, batch/expiry and primary actions.
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
-                        items = filteredItems.chunked(2),
-                        key = { rowItems -> rowItems.first().id }
-                    ) { rowItems ->
+                        items = filteredItems,
+                        key = { item -> item.id }
+                    ) { item ->
+                        val itemBatches = batchesByItem[item.id] ?: emptyList()
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            rowItems.forEach { item ->
-                                val itemBatches = batchesByItem[item.id] ?: emptyList()
-                                Row(
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    if (bulkSelectionMode) {
-                                        Checkbox(
-                                            checked = item.id in selectedBulkItemIds,
-                                            onCheckedChange = { checked ->
-                                                selectedBulkItemIds = if (checked) selectedBulkItemIds + item.id else selectedBulkItemIds - item.id
-                                            }
-                                        )
+                            if (bulkSelectionMode) {
+                                Checkbox(
+                                    checked = item.id in selectedBulkItemIds,
+                                    onCheckedChange = { checked ->
+                                        selectedBulkItemIds = if (checked) {
+                                            selectedBulkItemIds + item.id
+                                        } else {
+                                            selectedBulkItemIds - item.id
+                                        }
                                     }
-                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                        InventoryItemCard(
-                                            item = item,
-                                            batches = itemBatches,
-                                            cartQuantity = cartQuantityByItemId[item.id] ?: 0,
-                                            modifier = Modifier.fillMaxHeight(),
-                                            onSelect = {
-                                                if (!bulkSelectionMode) {
-                                                    selectedItemForDetail = item
-                                                } else {
-                                                    selectedBulkItemIds = if (item.id in selectedBulkItemIds) selectedBulkItemIds - item.id else selectedBulkItemIds + item.id
-                                                }
-                                            },
-                                            onAddToCart = {
-                                                if (item.stockQuantity <= 0) {
-                                                    Toast.makeText(context, "Item out of stock", Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    onAddToCart(item)
-                                                    Toast.makeText(context, "Added " + item.name + " to dispense", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            onQuickAdjust = { itemForAdjustDialog = item },
-                                            onQuickReceive = { itemForReceiveDialog = item }
-                                        )
+                                )
+                            }
+                            InventoryItemCard(
+                                item = item,
+                                batches = itemBatches,
+                                cartQuantity = cartQuantityByItemId[item.id] ?: 0,
+                                modifier = Modifier.weight(1f),
+                                onSelect = {
+                                    if (!bulkSelectionMode) {
+                                        selectedItemForDetail = item
+                                    } else {
+                                        selectedBulkItemIds = if (item.id in selectedBulkItemIds) {
+                                            selectedBulkItemIds - item.id
+                                        } else {
+                                            selectedBulkItemIds + item.id
+                                        }
                                     }
-                                }
-                            }
-                            if (rowItems.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                                },
+                                onAddToCart = {
+                                    if (item.stockQuantity <= 0) {
+                                        Toast.makeText(context, "Item out of stock", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onAddToCart(item)
+                                        Toast.makeText(context, "Added " + item.name + " to dispense", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onQuickAdjust = { itemForAdjustDialog = item },
+                                onQuickReceive = { itemForReceiveDialog = item }
+                            )
                         }
                     }
 
