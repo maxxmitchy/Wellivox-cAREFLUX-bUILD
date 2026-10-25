@@ -858,6 +858,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Immutable inventory ledger facts are isolated by the active authorized branch.
+    // Document IDs are stable globalIds, never device-local Room integer IDs.
+    match /branch_inventory_ledger_entries/{globalId} {
+      allow get, list: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+      allow create: if isAuth() && getBranchId() != null &&
+        request.resource.data.branchId == getBranchId() && request.resource.data.globalId == globalId &&
+        request.resource.data.debitAccount is string && request.resource.data.debitAccount != '' &&
+        request.resource.data.creditAccount is string && request.resource.data.creditAccount != '' &&
+        request.resource.data.timestamp is int;
+      allow update: if isAuth() && getBranchId() != null && resource.data.branchId == getBranchId() &&
+        request.resource.data.branchId == resource.data.branchId && request.resource.data.globalId == globalId &&
+        request.resource.data == resource.data;
+      allow delete: if false;
+    }
+
     match /branch_inventory/{docId} {
       allow get: if isAuth() && (
         isAdmin() ||
