@@ -469,7 +469,7 @@ private fun InventoryMetadataCell(
 @Composable
 private fun ViewDetailsAction(
     modifier: Modifier,
-    itemId: String,
+    itemId: Any?,
     onClick: () -> Unit
 ) {
     OutlinedButton(
