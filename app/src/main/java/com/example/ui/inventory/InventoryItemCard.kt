@@ -192,13 +192,15 @@ fun InventoryItemCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        text = "STOCK AVAILABLE",
+                        text = status.label.uppercase(Locale.getDefault()),
+                        modifier = Modifier.testTag("inventory_item_card_status_${item.id}"),
                         fontSize = 10.sp,
                         lineHeight = 12.sp,
-                        letterSpacing = 0.6.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = InventoryMuted,
-                        maxLines = 1
+                        letterSpacing = 0.4.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColors.second,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${item.stockQuantity} ${if (item.stockQuantity == 1) "unit" else "units"}",
@@ -210,23 +212,7 @@ fun InventoryItemCard(
                         softWrap = false
                     )
                 }
-                Surface(
-                    color = statusColors.first,
-                    shape = RoundedCornerShape(9.dp),
-                    border = BorderStroke(1.dp, statusColors.third),
-                    modifier = Modifier.testTag("inventory_item_card_status_${item.id}")
-                ) {
-                    Text(
-                        text = status.label,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = statusColors.second,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+
             }
 
             androidx.compose.material3.HorizontalDivider(color = InventoryDivider)
