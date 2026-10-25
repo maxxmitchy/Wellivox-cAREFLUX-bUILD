@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -211,6 +212,10 @@ fun InventoryItemCard(
                         onDismissRequest = { actionMenuExpanded = false }
                     ) {
                         DropdownMenuItem(
+                            text = { Text("View details") },
+                            onClick = { actionMenuExpanded = false; onSelect() }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Dispense") },
                             onClick = { actionMenuExpanded = false; onAddToCart() },
                             enabled = item.stockQuantity > 0
@@ -351,63 +356,50 @@ fun InventoryItemCard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = onSelect,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("inventory_item_card_view_details_${item.id}"),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, InventoryTeal),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = InventoryTealDark),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Visibility,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.size(4.dp))
-                    Text(
-                        text = "View Details",
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
-                }
-                Button(
-                    onClick = onQuickReceive,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("inventory_item_card_add_stock_${item.id}"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = InventoryTeal,
-                        contentColor = Color.White
-                    ),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.size(4.dp))
-                    Text(
-                        text = "Add Stock",
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val showSideBySide = maxWidth >= 340.dp
+                val showViewDetailsButton = maxWidth >= 260.dp
+
+                if (showSideBySide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ViewDetailsAction(
+                            modifier = Modifier.weight(1f),
+                            itemId = item.id,
+                            onClick = onSelect
+                        )
+                        AddStockAction(
+                            modifier = Modifier.weight(1f),
+                            itemId = item.id,
+                            onClick = onQuickReceive
+                        )
+                    }
+                } else if (showViewDetailsButton) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ViewDetailsAction(
+                            modifier = Modifier.fillMaxWidth(),
+                            itemId = item.id,
+                            onClick = onSelect
+                        )
+                        AddStockAction(
+                            modifier = Modifier.fillMaxWidth(),
+                            itemId = item.id,
+                            onClick = onQuickReceive
+                        )
+                    }
+                } else {
+                    // On extremely narrow cards, keep the primary stock action visible.
+                    // View Details remains available in the overflow menu.
+                    AddStockAction(
+                        modifier = Modifier.fillMaxWidth(),
+                        itemId = item.id,
+                        onClick = onQuickReceive
                     )
                 }
             }
@@ -470,5 +462,62 @@ private fun InventoryMetadataCell(
                 modifier = Modifier.testTag(testTag)
             )
         }
+    }
+}
+
+
+@Composable
+private fun ViewDetailsAction(
+    modifier: Modifier,
+    itemId: String,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.height(48.dp).testTag("inventory_item_card_view_details_\$itemId"),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, InventoryTeal),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = InventoryTealDark),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
+    ) {
+        Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.size(4.dp))
+        Text(
+            text = "View Details",
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
+        )
+    }
+}
+
+@Composable
+private fun AddStockAction(
+    modifier: Modifier,
+    itemId: String,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(48.dp).testTag("inventory_item_card_add_stock_\$itemId"),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = InventoryTeal,
+            contentColor = Color.White
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.size(4.dp))
+        Text(
+            text = "Add Stock",
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
+        )
     }
 }
