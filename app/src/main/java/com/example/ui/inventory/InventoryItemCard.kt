@@ -116,27 +116,7 @@ fun InventoryItemCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Box(
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFE0F7F2)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!item.imageUri.isNullOrBlank()) {
-                        AsyncImage(
-                            model = item.imageUri,
-                            contentDescription = "Product image: ${item.name}",
-                            modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Inventory2,
-                            contentDescription = "Product image unavailable",
-                            tint = InventoryTealDark,
-                            modifier = Modifier.size(25.dp)
-                        )
-                    }
-                }
+
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
