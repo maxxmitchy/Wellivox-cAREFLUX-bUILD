@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -459,40 +460,24 @@ fun InventoryWorkspace(
                     }
                 }
             } else {
-                // Full-width product cards match the approved design and preserve
-                // sufficient room for price, manufacturer, batch/expiry and primary actions.
-                LazyColumn(
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(
                         items = filteredItems,
                         key = { item -> item.id }
                     ) { item ->
                         val itemBatches = batchesByItem[item.id] ?: emptyList()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (bulkSelectionMode) {
-                                Checkbox(
-                                    checked = item.id in selectedBulkItemIds,
-                                    onCheckedChange = { checked ->
-                                        selectedBulkItemIds = if (checked) {
-                                            selectedBulkItemIds + item.id
-                                        } else {
-                                            selectedBulkItemIds - item.id
-                                        }
-                                    }
-                                )
-                            }
+                        Box(modifier = Modifier.fillMaxWidth()) {
                             InventoryItemCard(
                                 item = item,
                                 batches = itemBatches,
                                 cartQuantity = cartQuantityByItemId[item.id] ?: 0,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                                 onSelect = {
                                     if (!bulkSelectionMode) {
                                         selectedItemForDetail = item
@@ -515,14 +500,26 @@ fun InventoryWorkspace(
                                 onQuickAdjust = { itemForAdjustDialog = item },
                                 onQuickReceive = { itemForReceiveDialog = item }
                             )
+                            if (bulkSelectionMode) {
+                                Checkbox(
+                                    checked = item.id in selectedBulkItemIds,
+                                    onCheckedChange = { checked ->
+                                        selectedBulkItemIds = if (checked) {
+                                            selectedBulkItemIds + item.id
+                                        } else {
+                                            selectedBulkItemIds - item.id
+                                        }
+                                    },
+                                    modifier = Modifier.align(Alignment.TopStart).padding(2.dp)
+                                )
+                            }
                         }
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
-                }
-            }
+                }            }
         }
     }
 
