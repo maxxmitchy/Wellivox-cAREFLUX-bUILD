@@ -1306,6 +1306,43 @@ interface PharmacyDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertInventoryLedgerEntry(entry: InventoryLedgerEntry): Long
 
+    @Query("SELECT * FROM inventory_ledger_entries WHERE globalId = :globalId ORDER BY id ASC")
+    suspend fun getLedgerEntriesByGlobalId(globalId: String): List<InventoryLedgerEntry>
+
+    @Query("SELECT * FROM inventory_ledger_entries WHERE branchId = :branchId ORDER BY timestamp DESC")
+    suspend fun getInventoryLedgerEntriesForBranchDirect(branchId: String): List<InventoryLedgerEntry>
+
+    @Query("SELECT * FROM sync_outbox WHERE entityType = 'LEDGER_ENTRY' AND entityId = :globalId ORDER BY createdAt DESC LIMIT 1")
+    suspend fun getLedgerOutboxByGlobalId(globalId: String): com.example.data.sync.SyncOutboxRecord?
+
+    @Transaction
+    suspend fun upsertSynchronizedLedgerEntry(entry: InventoryLedgerEntry): Boolean {
+        require(entry.globalId.isNotBlank()) { "Ledger globalId is required" }
+        require(entry.branchId.isNotBlank()) { "Ledger branchId is required" }
+        val matches = getLedgerEntriesByGlobalId(entry.globalId)
+        if (matches.size > 1) {
+            throw IllegalStateException("Duplicate local ledger globalId " + entry.globalId + "; refusing ambiguous reconciliation")
+        }
+        val existing = matches.singleOrNull()
+        if (existing == null) {
+            insertInventoryLedgerEntry(entry.copy(id = 0, syncStatus = "SYNCED"))
+            return true
+        }
+        require(existing.branchId == entry.branchId) {
+            "Ledger globalId " + entry.globalId + " is already associated with another branch"
+        }
+        val sameFact = existing.inventoryItemId == entry.inventoryItemId &&
+            existing.itemName == entry.itemName && existing.batchNumber == entry.batchNumber &&
+            existing.transactionType == entry.transactionType &&
+            existing.debitAccount == entry.debitAccount && existing.creditAccount == entry.creditAccount &&
+            existing.quantity == entry.quantity &&
+            kotlin.math.abs(existing.unitPrice - entry.unitPrice) < 0.000001 &&
+            kotlin.math.abs(existing.totalValue - entry.totalValue) < 0.000001 &&
+            existing.referenceId == entry.referenceId && existing.timestamp == entry.timestamp
+        if (!sameFact) throw IllegalStateException("Ledger identity conflict for " + entry.globalId)
+        return false
+    }
+
     @Query("SELECT COUNT(*) FROM inventory_ledger_entries WHERE inventoryItemId = :itemId")
     suspend fun getLedgerEntryCountForItem(itemId: Int): Int
 
