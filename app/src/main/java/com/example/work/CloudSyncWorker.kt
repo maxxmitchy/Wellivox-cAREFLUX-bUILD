@@ -17,6 +17,10 @@ class CloudSyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        // A durable outbox row gets at most one delivery attempt per worker execution.
+        // Later sync phases may drain newly-enqueued rows, but must not immediately retry
+        // a transient failure and inflate retry counts or hammer an unavailable backend.
+        val attemptedOutboxIdsThisRun = mutableSetOf<String>()
         return try {
             val database = PharmacyDatabase.getDatabase(applicationContext)
             val dao = database.pharmacyDao()
@@ -104,7 +108,8 @@ class CloudSyncWorker(
                 isSystemAdmin = isSystemAdmin,
                 isPinned = isPinned,
                 pinnedBranch = pinnedBranch,
-                imageStorage = imageStorage
+                imageStorage = imageStorage,
+                attemptedOutboxIdsThisRun = attemptedOutboxIdsThisRun
             )
 
             // A worker run is only successful when the durable queue has drained.
@@ -140,7 +145,8 @@ class CloudSyncWorker(
                 drainDurableOutbox(
                     dao = dao, repository = repository, deviceId = deviceId, deviceModel = deviceModel,
                     branchId = branchId, currentUserUid = currentUserUid, isSystemAdmin = isSystemAdmin,
-                    isPinned = isPinned, pinnedBranch = pinnedBranch, imageStorage = imageStorage
+                    isPinned = isPinned, pinnedBranch = pinnedBranch, imageStorage = imageStorage,
+                    attemptedOutboxIdsThisRun = attemptedOutboxIdsThisRun
                 )
                 syncBranchLedgerEntries(dao, repository, branchId)
                 val pendingAfterLedgerSync = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
@@ -360,7 +366,8 @@ class CloudSyncWorker(
         isSystemAdmin: Boolean,
         isPinned: Boolean,
         pinnedBranch: String?,
-        imageStorage: InventoryImageStorage
+        imageStorage: InventoryImageStorage,
+        attemptedOutboxIdsThisRun: MutableSet<String>
     ) {
             // ==========================================
             // 0. Drain Durable Outbox
@@ -369,6 +376,9 @@ class CloudSyncWorker(
                 val stuckThreshold = System.currentTimeMillis() - (5 * 60 * 1000L)
                 val pendingOutbox = dao.getPendingOutboxRecords(stuckThreshold)
                 for (record in pendingOutbox) {
+                    // The same worker run can drain twice (before and after branch sync).
+                    // Skip records already attempted earlier in this run; WorkManager owns retries.
+                    if (!attemptedOutboxIdsThisRun.add(record.id.toString())) continue
                     // Rescue handoff inventory mutations are owned by the
                     // RESCUE_HANDOFF_CONFIRM atomic transaction. The related generic
                     // inventory outboxes are projections of that transaction, not
