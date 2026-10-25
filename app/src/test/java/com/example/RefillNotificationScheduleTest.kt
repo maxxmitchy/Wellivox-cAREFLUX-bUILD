@@ -268,4 +268,50 @@ class RefillNotificationScheduleTest {
         assertFalse(RefillNotificationSchedule.isEveningClosingWindow(t0600))
         assertTrue(RefillNotificationSchedule.isOvernightQuietWindow(t0600))
     }
+
+    @Test
+    fun countRegistrationsToday_countsOnlyKnownTimestampsWithinTodayAndNotInFuture() {
+        val startOfDay = 1_000_000L
+        val now = startOfDay + 50_000L
+        val timestamps = listOf(
+            0L,                         // Unknown legacy registration date
+            startOfDay - 1L,             // Yesterday
+            startOfDay,                 // Start boundary
+            startOfDay + 10_000L,        // Registered today
+            now,                         // Current-time boundary
+            now + 1L                     // Future/corrupt timestamp
+        )
+
+        assertEquals(
+            3,
+            RefillNotificationSchedule.countRegistrationsToday(timestamps, startOfDay, now)
+        )
+    }
+
+    @Test
+    fun countRegistrationsToday_returnsZeroWhenNoKnownRegistrationHappenedToday() {
+        val startOfDay = 1_000_000L
+        val now = startOfDay + 50_000L
+
+        assertEquals(
+            0,
+            RefillNotificationSchedule.countRegistrationsToday(
+                listOf(0L, startOfDay - 1L, now + 1L),
+                startOfDay,
+                now
+            )
+        )
+    }
+
+    @Test
+    fun countRegistrationsToday_returnsZeroForInvalidDayWindow() {
+        assertEquals(
+            0,
+            RefillNotificationSchedule.countRegistrationsToday(
+                listOf(1_500L, 2_000L),
+                startOfDayMs = 2_000L,
+                nowMs = 1_999L
+            )
+        )
+    }
 }
