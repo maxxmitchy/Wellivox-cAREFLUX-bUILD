@@ -259,7 +259,7 @@ fun InventoryItemCard(
                     else "Stock reconciliation is due.",
                     fontSize = 10.sp,
                     lineHeight = 13.sp,
-                    color = statusColors.second,
+                    color = statusColor,
                     modifier = Modifier.testTag("inventory_item_card_review_hint_${item.id}")
                 )
             }
