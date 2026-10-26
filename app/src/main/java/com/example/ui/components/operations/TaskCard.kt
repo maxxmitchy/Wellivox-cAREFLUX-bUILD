@@ -374,7 +374,7 @@ fun CarefluxTaskCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
-                    if (!isOverdue && status != TaskStatusType.COMPLETED) {
+                    if (!isOverdue && !task.isCompleted && status != TaskStatusType.RESOLVED) {
                         TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
                     }
                     if (isSyncPending) {
