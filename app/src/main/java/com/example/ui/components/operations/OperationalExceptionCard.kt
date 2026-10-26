@@ -124,7 +124,7 @@ fun OperationalExceptionCard(
         OperationalExceptionType.APPROVAL_REQUIRED,
         OperationalExceptionType.COMMUNICATION_FAILED -> CarefluxTheme.colors.onWarningContainer
 
-        OperationalExceptionType.CLINICAL_REVIEW_REQUIRED -> CarefluxTheme.colors.onClinicalReviewContainer
+        OperationalExceptionType.CLINICAL_REVIEW_REQUIRED -> CarefluxTheme.colors.clinicalReview
 
         else -> CarefluxTheme.colors.onPrimaryContainer
     }
