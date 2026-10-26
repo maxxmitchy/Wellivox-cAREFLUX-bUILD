@@ -308,12 +308,6 @@ private fun PatientWorkspaceCard(
         refillDayKey == todayKey -> "Due today"
         else -> "Due ${refillDateLabel}"
     }
-    val refillSupporting = when {
-        !refillAttention -> "Next 7 days clear"
-        nextRefill == null -> "Check medication schedule"
-        else -> "Next scheduled refill"
-    }
-
     Card(
         modifier = Modifier.fillMaxWidth().testTag("patient_card_${patient.id}"),
         shape = RoundedCornerShape(18.dp),
@@ -386,7 +380,7 @@ private fun PatientWorkspaceCard(
                 verticalAlignment = Alignment.Top
             ) {
                 Card(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(82.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                     border = BorderStroke(1.dp, SlateBorderLight)
@@ -410,13 +404,6 @@ private fun PatientWorkspaceCard(
                             fontWeight = FontWeight.SemiBold,
                             color = if (refillAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            refillSupporting,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SlateTextMedium,
-                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
