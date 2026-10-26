@@ -227,62 +227,66 @@ fun CarefluxTaskCard(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(
-                    modifier = Modifier
-                        .width(78.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
-                        .background(
-                            if (isOverdue) CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f)
-                            else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f)
+                // Completed tasks should not reserve a status rail; the review record is the focus.
+                if (!task.isCompleted) {
+                    Column(
+                        modifier = Modifier
+                            .width(78.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                            .background(
+                                if (isOverdue) CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f)
+                                else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 12.dp)
+                            .testTag("${testTag}_urgency_panel"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isOverdue || effectiveState == OperationTaskState.LEGACY_UNRESOLVED)
+                                Icons.Filled.ErrorOutline else if (task.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.HourglassEmpty,
+                            contentDescription = if (isOverdue) "Overdue task" else "Task status",
+                            tint = if (isOverdue) CarefluxTheme.colors.taskOverdue else if (task.isCompleted) CarefluxTheme.colors.success else CarefluxTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(23.dp)
                         )
-                        .padding(horizontal = 6.dp, vertical = 12.dp)
-                        .testTag("${testTag}_urgency_panel"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (isOverdue || effectiveState == OperationTaskState.LEGACY_UNRESOLVED)
-                            Icons.Filled.ErrorOutline else if (task.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.HourglassEmpty,
-                        contentDescription = if (isOverdue) "Overdue task" else "Task status",
-                        tint = if (isOverdue) CarefluxTheme.colors.taskOverdue else if (task.isCompleted) CarefluxTheme.colors.success else CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(23.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    if (isOverdue) {
-                        val dueAt = task.dueTimestamp ?: 0L
-                        if (dueAt > 0L) {
-                            val overdueDays = ((System.currentTimeMillis() - dueAt).coerceAtLeast(0L) / 86_400_000L).toInt().coerceAtLeast(1)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        if (isOverdue) {
+                            val dueAt = task.dueTimestamp ?: 0L
+                            if (dueAt > 0L) {
+                                val overdueDays = ((System.currentTimeMillis() - dueAt).coerceAtLeast(0L) / 86_400_000L).toInt().coerceAtLeast(1)
+                                Text(
+                                    text = "${overdueDays}d",
+                                    style = CarefluxTheme.typography.cardTitle.copy(fontSize = 22.sp, lineHeight = 25.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = CarefluxTheme.colors.taskOverdue,
+                                    maxLines = 1
+                                )
+                            }
                             Text(
-                                text = "${overdueDays}d",
-                                style = CarefluxTheme.typography.cardTitle.copy(fontSize = 22.sp, lineHeight = 25.sp),
-                                fontWeight = FontWeight.Bold,
+                                text = "Overdue",
+                                style = CarefluxTheme.typography.helperText,
                                 color = CarefluxTheme.colors.taskOverdue,
                                 maxLines = 1
                             )
+                        } else {
+                            val stateLabel = when {
+                                task.isCompleted -> "Done"
+                                isAwaitingApproval -> "Review"
+                                effectiveState == OperationTaskState.LEGACY_UNRESOLVED -> "Blocked"
+                                else -> "Active"
+                            }
+                            Text(
+                                text = stateLabel,
+                                style = CarefluxTheme.typography.metadata,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                maxLines = 1
+                            )
                         }
-                        Text(
-                            text = "Overdue",
-                            style = CarefluxTheme.typography.helperText,
-                            color = CarefluxTheme.colors.taskOverdue,
-                            maxLines = 1
-                        )
-                    } else {
-                        val stateLabel = when {
-                            task.isCompleted -> "Done"
-                            isAwaitingApproval -> "Review"
-                            effectiveState == OperationTaskState.LEGACY_UNRESOLVED -> "Blocked"
-                            else -> "Active"
-                        }
-                        Text(
-                            text = stateLabel,
-                            style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.SemiBold,
-                            color = CarefluxTheme.colors.onSurfaceVariant,
-                            maxLines = 1
-                        )
                     }
                 }
+
 
                 Column(
                     modifier = Modifier
@@ -667,52 +671,6 @@ fun CarefluxTaskCard(
                             }
                         }
 
-                        if (!task.verificationChannel.isNullOrBlank()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Rule,
-                                    contentDescription = null,
-                                    tint = CarefluxTheme.colors.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp).size(18.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Channel", style = CarefluxTheme.typography.helperText, color = CarefluxTheme.colors.onSurfaceVariant)
-                                    Text(
-                                        text = task.verificationChannel,
-                                        style = CarefluxTheme.typography.bodySecondary,
-                                        color = CarefluxTheme.colors.onSurface
-                                    )
-                                }
-                            }
-                        }
-                        if (!task.verificationCustomerName.isNullOrBlank()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Person,
-                                    contentDescription = null,
-                                    tint = CarefluxTheme.colors.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp).size(18.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Patient / context", style = CarefluxTheme.typography.helperText, color = CarefluxTheme.colors.onSurfaceVariant)
-                                    Text(
-                                        text = task.verificationCustomerName,
-                                        style = CarefluxTheme.typography.bodySecondary,
-                                        color = CarefluxTheme.colors.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
                         if (!task.verificationNotes.isNullOrBlank()) {
                             Text(
                                 text = "“${task.verificationNotes}”",
