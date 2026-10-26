@@ -375,12 +375,12 @@ private fun PatientWorkspaceCard(
 
             Spacer(Modifier.height(10.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 Card(
-                    modifier = Modifier.weight(1f).height(82.dp),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                     border = BorderStroke(1.dp, SlateBorderLight)
@@ -391,7 +391,7 @@ private fun PatientWorkspaceCard(
                     }
                 }
                 Card(
-                    modifier = Modifier.weight(1f).height(82.dp),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                     border = BorderStroke(1.dp, SlateBorderLight)
