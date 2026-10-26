@@ -48,7 +48,7 @@ import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -905,7 +905,7 @@ fun CarefluxTaskCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, bottom = 10.dp),
+                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1049,7 +1049,7 @@ fun CarefluxTaskCard(
                                     if (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) {
                                         DropdownMenuItem(
                                             text = { Text("Escalate") },
-                                            leadingIcon = { Icon(Icons.Filled.TrendingUp, contentDescription = null) },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null) },
                                             onClick = {
                                                 showMoreActions = false
                                                 if (isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED) onEscalateClick(task)
