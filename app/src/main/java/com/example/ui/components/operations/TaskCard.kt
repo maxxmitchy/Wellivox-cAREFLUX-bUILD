@@ -459,22 +459,33 @@ fun CarefluxTaskCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
-                            .background(CarefluxTheme.colors.secondaryContainer.copy(alpha = 0.5f))
-                            .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.52f))
+                            .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.8f)), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                             .testTag("${testTag}_inventory_requirement_banner")
                     ) {
                         Row(
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Inventory,
-                                contentDescription = "Inventory Requirement",
-                                tint = CarefluxTheme.colors.primary,
-                                modifier = Modifier.size(15.dp).padding(top = 1.dp)
-                            )
-                            Column {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(CarefluxTheme.colors.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Inventory,
+                                    contentDescription = "Inventory Requirement",
+                                    tint = CarefluxTheme.colors.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 val reqTitle = when (task.taskType) {
                                     "CYCLE_COUNT" -> "Physical Cycle Count & Stock Reconciliation Required"
                                     "EXPIRY_AUDIT" -> "Batch Expiry Audit & FEFO Markdown Required"
@@ -486,12 +497,12 @@ fun CarefluxTaskCard(
                                 }
                                 Text(
                                     text = reqTitle,
-                                    style = CarefluxTheme.typography.taskStatus,
-                                    fontWeight = FontWeight.Medium,
-                                    color = CarefluxTheme.colors.primary
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CarefluxTheme.colors.onSurface
                                 )
                                 Text(
-                                    text = "Requires authoritative verification: inspect physical shelf stock, record physical counted quantity, and log compliance notes.",
+                                    text = "Inspect physical stock, record the counted quantity, and add compliance notes.",
                                     style = CarefluxTheme.typography.helperText,
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
