@@ -2,7 +2,6 @@ package com.example.ui.inventory
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -71,7 +67,6 @@ fun InventoryItemCard(
     val status = InventoryEvaluation.evaluateItem(item, batches, System.currentTimeMillis())
     var actionMenuExpanded by remember(item.id) { mutableStateOf(false) }
     val activeBatchCount = status.activeBatchCount
-    val manufacturer = item.brand.trim().ifBlank { item.supplier.trim() }
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val expiryLabel = status.nearestExpiryDate
         ?.takeIf { it > 0L }
@@ -96,8 +91,7 @@ fun InventoryItemCard(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .testTag(testTag)
-            .clickable(onClickLabel = "View details for ${item.name}", onClick = onSelect),
+            .testTag(testTag),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
         border = BorderStroke(1.dp, Color(0xFFE5EAF0)),
@@ -159,7 +153,7 @@ fun InventoryItemCard(
                     }
                     DropdownMenu(expanded = actionMenuExpanded, onDismissRequest = { actionMenuExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("View details") },
+                            text = { Text("View details / Edit item") },
                             onClick = { actionMenuExpanded = false; onSelect() }
                         )
                         DropdownMenuItem(
@@ -168,7 +162,7 @@ fun InventoryItemCard(
                             enabled = item.stockQuantity > 0
                         )
                         DropdownMenuItem(
-                            text = { Text("Add new batch") },
+                            text = { Text("Add stock") },
                             onClick = { actionMenuExpanded = false; onQuickReceive() }
                         )
                         DropdownMenuItem(
@@ -222,25 +216,6 @@ fun InventoryItemCard(
                     Box(modifier = Modifier.width(1.dp).height(39.dp).background(InventoryDivider))
                     InventoryMetadataText(
                         modifier = Modifier.weight(1f),
-                        label = if (item.brand.isNotBlank()) "MANUFACTURER" else "SUPPLIER",
-                        value = manufacturer.ifBlank { "Not recorded" },
-                        valueTag = "inventory_item_card_manufacturer_${item.id}"
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    InventoryMetadataText(
-                        modifier = Modifier.weight(1f),
-                        label = "BATCHES",
-                        value = when {
-                            activeBatchCount > 0 -> "$activeBatchCount ${if (activeBatchCount == 1) "batch" else "batches"}"
-                            item.batchNumber.isNotBlank() -> item.batchNumber
-                            else -> "0 batches"
-                        },
-                        valueTag = "inventory_item_card_batches_${item.id}"
-                    )
-                    Box(modifier = Modifier.width(1.dp).height(39.dp).background(InventoryDivider))
-                    InventoryMetadataText(
-                        modifier = Modifier.weight(1f),
                         label = "EXPIRY",
                         value = expiryLabel,
                         valueColor = when {
@@ -253,39 +228,36 @@ fun InventoryItemCard(
                 }
             }
 
-            if (status.hasBatchDiscrepancy || status.needsReview && !status.isLowStock) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = if (status.hasBatchDiscrepancy) "Batch totals differ from recorded stock. Review required."
-                    else "Stock reconciliation is due.",
+                    text = "${activeBatchCount} ${if (activeBatchCount == 1) "batch" else "batches"}",
                     fontSize = 10.sp,
                     lineHeight = 13.sp,
-                    color = statusColor,
-                    modifier = Modifier.testTag("inventory_item_card_review_hint_${item.id}")
-                )
-            }
-
-            // Consume spare row height here so action buttons stay aligned at the bottom.
-            Spacer(modifier = Modifier.weight(1f))
-
-            Button(
-                onClick = onQuickReceive,
-                modifier = Modifier.fillMaxWidth().height(44.dp)
-                    .testTag("inventory_item_card_add_stock_${item.id}"),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = InventoryTeal, contentColor = Color.White),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                Spacer(modifier = Modifier.size(5.dp))
-                Text(
-                    text = "Add Stock",
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.onSurface,
                     maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("inventory_item_card_batches_${item.id}")
                 )
+                if (status.hasBatchDiscrepancy || status.needsReview && !status.isLowStock) {
+                    Text(
+                        text = if (status.hasBatchDiscrepancy) "Batch totals differ from recorded stock. Review required."
+                        else "Stock reconciliation is due.",
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        color = statusColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).testTag("inventory_item_card_review_hint_${item.id}")
+                    )
+                }
             }
+
+            // Keep card content compact; all item actions live in the ellipsis menu.
         }
     }
 }
