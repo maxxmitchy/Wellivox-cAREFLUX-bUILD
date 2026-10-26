@@ -106,6 +106,29 @@ fun OperationalExceptionCard(
 ) {
     var showDetails by remember(exception, testTag) { mutableStateOf(false) }
 
+    // Action links use semantic foreground colors with strong contrast in both themes,
+    // rather than applying the brand teal to every kind of exception.
+    val actionColor = when (exception.type) {
+        OperationalExceptionType.STOCKOUT,
+        OperationalExceptionType.EXPIRED_STOCK,
+        OperationalExceptionType.COLD_CHAIN_EXCURSION,
+        OperationalExceptionType.SYNC_FAILURE,
+        OperationalExceptionType.CLINICAL_CRITICAL,
+        OperationalExceptionType.OVERDUE_TASK -> CarefluxTheme.colors.onErrorContainer
+
+        OperationalExceptionType.LOW_STOCK,
+        OperationalExceptionType.EXPIRING_STOCK,
+        OperationalExceptionType.SYNC_DELAY,
+        OperationalExceptionType.PAYMENT_DISCREPANCY,
+        OperationalExceptionType.RECONCILIATION_GAP,
+        OperationalExceptionType.APPROVAL_REQUIRED,
+        OperationalExceptionType.COMMUNICATION_FAILED -> CarefluxTheme.colors.onWarningContainer
+
+        OperationalExceptionType.CLINICAL_REVIEW_REQUIRED -> CarefluxTheme.colors.onClinicalReviewContainer
+
+        else -> CarefluxTheme.colors.onPrimaryContainer
+    }
+
     val (icon, tintColor, containerColor, borderColor, categoryLabel) = when (exception.type) {
         OperationalExceptionType.STOCKOUT -> {
             val isCritical = exception.severity.equals("CRITICAL", ignoreCase = true)
@@ -355,13 +378,13 @@ fun OperationalExceptionCard(
                         Text(
                             text = exception.secondaryActionLabel,
                             style = CarefluxTheme.typography.buttonLabel,
-                            color = CarefluxTheme.colors.primary,
+                            color = actionColor,
                             fontWeight = FontWeight.Medium
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
-                            tint = CarefluxTheme.colors.primary,
+                            tint = actionColor,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -379,7 +402,7 @@ fun OperationalExceptionCard(
                     Text(
                         text = exception.primaryActionLabel,
                         style = CarefluxTheme.typography.buttonLabel,
-                        color = CarefluxTheme.colors.primary,
+                        color = actionColor,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -387,7 +410,7 @@ fun OperationalExceptionCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = CarefluxTheme.colors.primary,
+                        tint = actionColor,
                         modifier = Modifier.size(15.dp)
                     )
                 }
