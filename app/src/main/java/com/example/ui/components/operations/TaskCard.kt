@@ -236,7 +236,7 @@ fun CarefluxTaskCard(
                                 .background(
                                     when {
                                         effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE -> CarefluxTheme.colors.taskOverdueBorder
-                                        priority == TaskPriority.CRITICAL || priority == TaskPriority.HIGH -> CarefluxTheme.colors.warning
+                                        priority.name == "CRITICAL" || priority.name == "HIGH" -> CarefluxTheme.colors.warning
                                         task.isCompleted -> CarefluxTheme.colors.outlineVariant
                                         else -> CarefluxTheme.colors.primary
                                     }
