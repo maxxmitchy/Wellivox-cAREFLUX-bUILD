@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CloudOff
@@ -332,49 +333,62 @@ fun OperationalExceptionCard(
                 Spacer(modifier = Modifier.weight(1f))
             }
 
-            // Actions Row
+            // Keep exception actions lightweight: text links with a trailing arrow,
+            // rather than another row of filled buttons.
             Row(
-                horizontalArrangement = if (compact) Arrangement.Start else Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (exception.secondaryActionLabel != null && onSecondaryAction != null) {
-                    CarefluxSecondaryButton(
-                        text = exception.secondaryActionLabel,
-                        onClick = onSecondaryAction,
-                        testTag = "${testTag}_secondary"
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button, onClickLabel = exception.secondaryActionLabel) {
+                                onSecondaryAction()
+                            }
+                            .padding(vertical = 6.dp)
+                            .testTag("${testTag}_secondary"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = exception.secondaryActionLabel,
+                            style = CarefluxTheme.typography.buttonLabel,
+                            color = CarefluxTheme.colors.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = CarefluxTheme.colors.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
 
-                when (exception.type) {
-                    OperationalExceptionType.STOCKOUT,
-                    OperationalExceptionType.EXPIRED_STOCK,
-                    OperationalExceptionType.COLD_CHAIN_EXCURSION,
-                    OperationalExceptionType.SYNC_FAILURE,
-                    OperationalExceptionType.CLINICAL_CRITICAL,
-                    OperationalExceptionType.OVERDUE_TASK -> CarefluxDestructiveButton(
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button, onClickLabel = exception.primaryActionLabel, onClick = onPrimaryAction)
+                        .padding(vertical = 6.dp)
+                        .testTag("${testTag}_primary"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
                         text = exception.primaryActionLabel,
-                        onClick = onPrimaryAction,
-                        testTag = "${testTag}_primary"
+                        style = CarefluxTheme.typography.buttonLabel,
+                        color = CarefluxTheme.colors.primary,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-
-                    OperationalExceptionType.LOW_STOCK,
-                    OperationalExceptionType.EXPIRING_STOCK,
-                    OperationalExceptionType.SYNC_DELAY,
-                    OperationalExceptionType.PAYMENT_DISCREPANCY,
-                    OperationalExceptionType.RECONCILIATION_GAP,
-                    OperationalExceptionType.APPROVAL_REQUIRED,
-                    OperationalExceptionType.COMMUNICATION_FAILED -> CarefluxWarningButton(
-                        text = exception.primaryActionLabel,
-                        onClick = onPrimaryAction,
-                        testTag = "${testTag}_primary"
-                    )
-
-                    else -> CarefluxButton(
-                        text = exception.primaryActionLabel,
-                        onClick = onPrimaryAction,
-                        testTag = "${testTag}_primary"
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = CarefluxTheme.colors.primary,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
