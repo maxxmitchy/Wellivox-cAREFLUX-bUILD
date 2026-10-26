@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
@@ -153,9 +154,9 @@ fun CarefluxTaskCard(
             }
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isHighlighted) 4.dp else 2.dp
+            defaultElevation = if (isHighlighted) 1.dp else 0.dp
         ),
-        shape = RoundedCornerShape(18.dp)
+        shape = CarefluxTheme.shapes.card
     ) {
         Column {
             // Notification Highlight Banner (if targeted by smart notification)
@@ -219,47 +220,36 @@ fun CarefluxTaskCard(
             }
 
             Column(modifier = Modifier.padding(CarefluxTheme.spacing.cardPadding)) {
-                // Task-first hierarchy: title and deadline lead; workflow metadata follows.
-                // This makes each card scannable without relying on a row of tiny badges.
+                // Task identity leads; deadline and controls share a compact rail.
                 if (!task.isInventoryWorkflowTask && task.title.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 3.dp)
-                                .width(4.dp)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    when {
-                                        effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE -> CarefluxTheme.colors.taskOverdueBorder
-                                        priority.name == "CRITICAL" || priority.name == "HIGH" -> CarefluxTheme.colors.warning
-                                        task.isCompleted -> CarefluxTheme.colors.outlineVariant
-                                        else -> CarefluxTheme.colors.primary
-                                    }
-                                )
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
                                 text = task.title,
-                                style = CarefluxTheme.typography.cardTitle,
+                                style = CarefluxTheme.typography.cardTitle.copy(
+                                    fontSize = 16.sp,
+                                    lineHeight = 21.sp
+                                ),
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (task.isCompleted) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface,
-                                maxLines = 2,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             if (!task.category.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = task.category.trim()
                                         .replace('_', ' ')
                                         .lowercase()
                                         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() },
-                                    style = CarefluxTheme.typography.metadata,
+                                    style = CarefluxTheme.typography.bodySecondary,
                                     color = CarefluxTheme.colors.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -268,53 +258,55 @@ fun CarefluxTaskCard(
                         }
                         Column(
                             horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            TaskSlaIndicator(
-                                dueTimestampMs = task.dueTimestamp,
-                                modifier = Modifier
-                            )
-                            if (isUserSupervisor && onDeleteClick != null) {
-                                val canDelete = isBranchValid && effectiveState != OperationTaskState.RESOLVED
+                            TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                            ) {
+                                if (isUserSupervisor && onDeleteClick != null) {
+                                    val canDelete = isBranchValid && effectiveState != OperationTaskState.RESOLVED
+                                    Box(
+                                        modifier = Modifier
+                                            .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                enabled = canDelete,
+                                                onClick = { onDeleteClick(task) },
+                                                role = Role.Button,
+                                                onClickLabel = "Revoke task"
+                                            )
+                                            .testTag("${testTag}_delete_btn"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = "Revoke task",
+                                            tint = if (canDelete) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.3f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
                                         .clip(CircleShape)
                                         .clickable(
-                                            enabled = canDelete,
-                                            onClick = { onDeleteClick(task) },
+                                            onClick = { isExpanded = !isExpanded },
                                             role = Role.Button,
-                                            onClickLabel = "Revoke task"
+                                            onClickLabel = if (isExpanded) "Collapse task" else "Expand task"
                                         )
-                                        .testTag("${testTag}_delete_btn"),
+                                        .testTag("${testTag}_expand_toggle"),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Delete,
-                                        contentDescription = "Revoke task",
-                                        tint = if (canDelete) CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.7f) else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.25f),
-                                        modifier = Modifier.size(18.dp)
+                                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = if (isExpanded) "Collapse task" else "Expand task",
+                                        tint = CarefluxTheme.colors.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-                                    .clip(CircleShape)
-                                    .clickable(
-                                        onClick = { isExpanded = !isExpanded },
-                                        role = Role.Button,
-                                        onClickLabel = if (isExpanded) "Collapse task" else "Expand task"
-                                    )
-                                    .testTag("${testTag}_expand_toggle"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                    contentDescription = if (isExpanded) "Collapse task" else "Expand task",
-                                    tint = CarefluxTheme.colors.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
                             }
                         }
                     }
@@ -322,14 +314,18 @@ fun CarefluxTaskCard(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                         Box(
                             modifier = Modifier
                                 .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
                                 .clip(CircleShape)
-                                .clickable { isExpanded = !isExpanded }
+                                .clickable(
+                                    onClick = { isExpanded = !isExpanded },
+                                    role = Role.Button,
+                                    onClickLabel = if (isExpanded) "Collapse task" else "Expand task"
+                                )
                                 .testTag("${testTag}_expand_toggle"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -343,86 +339,46 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
                     TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
                     if (isSyncPending) {
                         TaskSyncPendingBadge(testTag = "${testTag}_sync_pending_badge")
                     }
-                    if (!task.category.isNullOrBlank()) {
-                        val catColor = categoryColor ?: CarefluxTheme.colors.primary
-                        val categoryLabel = when (task.category.trim().uppercase()) {
-                            "PAT", "PATIENT", "PATIENT_ENGAGEMENT", "PATIENT ENGAGEMENT" -> "PATIENT ENGAGEMENT"
-                            else -> task.category.trim().uppercase()
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(catColor.copy(alpha = 0.10f))
-                                .border(
-                                    BorderStroke(1.dp, catColor.copy(alpha = 0.20f)),
-                                    RoundedCornerShape(7.dp)
-                                )
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = categoryLabel,
-                                style = CarefluxTheme.typography.taskStatus,
-                                color = catColor,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
                 }
 
-                // Assignee / Pool indicator
+                // Assignment is supporting context, not a competing surface.
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    val assigneeText = when {
-                        isUnassigned -> "Unassigned pool"
-                        isAssignedToMe -> "Assigned to you"
-                        else -> "Assigned to ${displayAssignee}"
-                    }
-                    val assigneeFg = if (isUnassigned) CarefluxTheme.colors.onWarningContainer else CarefluxTheme.colors.onSurfaceVariant
-                    val assigneeBg = if (isUnassigned) CarefluxTheme.colors.warningContainer.copy(alpha = 0.58f) else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.68f)
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(assigneeBg)
-                            .border(
-                                BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.72f)),
-                                RoundedCornerShape(8.dp)
-                            )
-                            .padding(horizontal = 9.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isUnassigned) Icons.Filled.PersonAdd else Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = if (isUnassigned) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = assigneeText,
-                            style = CarefluxTheme.typography.metadata,
-                            color = assigneeFg,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isUnassigned) Icons.Filled.PersonAdd else Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = if (isUnassigned) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = when {
+                            isUnassigned -> "Unassigned · available to claim"
+                            isAssignedToMe -> "Assigned to you"
+                            else -> "Assigned to ${displayAssignee}"
+                        },
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = if (isUnassigned) CarefluxTheme.colors.onWarningContainer else CarefluxTheme.colors.onSurfaceVariant,
+                        fontWeight = if (isUnassigned) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 // Branch Lineage Fail-Closed Notice
