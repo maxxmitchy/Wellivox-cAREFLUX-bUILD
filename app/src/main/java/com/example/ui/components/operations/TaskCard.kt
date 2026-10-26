@@ -901,43 +901,78 @@ fun CarefluxTaskCard(
                         (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) ||
                         (isUserSupervisor && onDeleteClick != null)
 
+                    val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
+                    val canComplete = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
+                    val canClaim = isBranchValid && !isTaskBeingClaimed
+                    val primaryActionLabel = when {
+                        effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null ->
+                            if (isTaskBeingClaimed) "Claiming task…" else "Claim task"
+                        task.isInventoryWorkflowTask -> "Verify & reconcile"
+                        onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with compliance"
+                        else -> "Complete task"
+                    }
+                    val primaryActionEnabled = when {
+                        effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null -> canClaim
+                        else -> canComplete
+                    }
+                    val primaryAction = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (primaryActionEnabled) CarefluxTheme.colors.primary
+                            else CarefluxTheme.colors.surfaceVariant
+                        )
+                        .clickable(
+                            enabled = primaryActionEnabled,
+                            role = Role.Button,
+                            onClickLabel = primaryActionLabel,
+                            onClick = {
+                                when {
+                                    effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null ->
+                                        onClaimClick(task)
+                                    onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
+                                    onVerifyClick != null -> showVerificationSheet = true
+                                    onCompleteClick != null -> onCompleteClick(task)
+                                    onActionClick != null -> onActionClick(task)
+                                }
+                            }
+                        )
+                        .testTag(
+                            if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null)
+                                "${testTag}_claim_btn" else "${testTag}_complete_btn"
+                        )
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null) {
-                            val canClaim = isBranchValid && !isTaskBeingClaimed
-                            CarefluxSecondaryButton(
-                                text = if (isTaskBeingClaimed) "Claiming..." else "Claim Task",
-                                onClick = { onClaimClick(task) },
-                                icon = Icons.Filled.Handshake,
-                                enabled = canClaim,
-                                modifier = Modifier.testTag("${testTag}_claim_btn")
-                            )
-                        }
-
-                        val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
-                        if (handleVerify) {
-                            val canComplete = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
-                            CarefluxButton(
-                                text = when {
-                                    task.isInventoryWorkflowTask -> "Verify & Reconcile"
-                                    onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with Compliance"
-                                    else -> "Complete Task"
-                                },
-                                onClick = {
-                                    when {
-                                        onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
-                                        onVerifyClick != null -> showVerificationSheet = true
-                                        onCompleteClick != null -> onCompleteClick(task)
-                                        onActionClick != null -> onActionClick(task)
-                                    }
-                                },
-                                icon = Icons.Filled.CheckCircle,
-                                enabled = canComplete,
-                                modifier = Modifier.weight(1f).testTag("${testTag}_complete_btn")
-                            )
+                        if (handleVerify || (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null)) {
+                            Row(
+                                modifier = primaryAction.padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null)
+                                        Icons.Filled.Handshake else Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (primaryActionEnabled) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = primaryActionLabel,
+                                    style = CarefluxTheme.typography.buttonLabel,
+                                    color = if (primaryActionEnabled) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         if (hasSecondaryActions) {
