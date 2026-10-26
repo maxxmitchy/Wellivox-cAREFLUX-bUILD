@@ -142,9 +142,8 @@ fun CarefluxTaskCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(CarefluxTheme.shapes.card)
-            .border(cardBorderWidth, cardBorderColor, CarefluxTheme.shapes.card)
-            .clickable { isExpanded = !isExpanded }
+            .clip(RoundedCornerShape(14.dp))
+            .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(14.dp))
             .testTag(testTag),
         colors = CardDefaults.cardColors(
             containerColor = when {
@@ -159,28 +158,8 @@ fun CarefluxTaskCard(
         shape = CarefluxTheme.shapes.card
     ) {
         Column {
-            // A single semantic accent gives the card a strong edge without
-            // turning every task into a heavily colored panel.
-            val taskAccent = when {
-                task.isCompleted || effectiveState == OperationTaskState.RESOLVED ->
-                    CarefluxTheme.colors.taskResolvedBorder
-                effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE ->
-                    CarefluxTheme.colors.taskOverdueBorder
-                effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL ->
-                    CarefluxTheme.colors.taskAwaitingApprovalBorder
-                effectiveState == OperationTaskState.LEGACY_UNRESOLVED ->
-                    CarefluxTheme.colors.taskBlockedBorder
-                priority.name == "CRITICAL" || priority.name == "HIGH" ->
-                    CarefluxTheme.colors.warningBorder
-                else -> CarefluxTheme.colors.primary
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isHighlighted) 4.dp else 3.dp)
-                    .background(if (isHighlighted) CarefluxTheme.colors.primary else taskAccent)
-                    .testTag("${testTag}_accent")
-            )
+            val isOverdue = effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
+            val isAwaitingApproval = effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL
 
             // Notification Highlight Banner (if targeted by smart notification)
             if (isHighlighted) {
@@ -242,10 +221,69 @@ fun CarefluxTaskCard(
                 }
             }
 
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(
+                    modifier = Modifier
+                        .width(78.dp)
+                        .height(156.dp)
+                        .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                        .background(
+                            if (isOverdue) CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f)
+                            else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f)
+                        )
+                        .padding(horizontal = 6.dp, vertical = 12.dp)
+                        .testTag("${testTag}_urgency_panel"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (isOverdue || effectiveState == OperationTaskState.LEGACY_UNRESOLVED)
+                            Icons.Filled.ErrorOutline else if (task.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.HourglassEmpty,
+                        contentDescription = if (isOverdue) "Overdue task" else "Task status",
+                        tint = if (isOverdue) CarefluxTheme.colors.taskOverdue else if (task.isCompleted) CarefluxTheme.colors.success else CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(23.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (isOverdue) {
+                        val overdueDays = if (task.dueTimestamp > 0L)
+                            ((System.currentTimeMillis() - task.dueTimestamp).coerceAtLeast(0L) / 86_400_000L).toInt().coerceAtLeast(1)
+                        else 1
+                        Text(
+                            text = "${overdueDays}d",
+                            style = CarefluxTheme.typography.cardTitle.copy(fontSize = 22.sp, lineHeight = 25.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.taskOverdue,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Overdue",
+                            style = CarefluxTheme.typography.helperText,
+                            color = CarefluxTheme.colors.taskOverdue,
+                            maxLines = 1
+                        )
+                    } else {
+                        val stateLabel = when {
+                            task.isCompleted -> "Done"
+                            isAwaitingApproval -> "Review"
+                            effectiveState == OperationTaskState.LEGACY_UNRESOLVED -> "Blocked"
+                            else -> "Active"
+                        }
+                        Text(
+                            text = stateLabel,
+                            style = CarefluxTheme.typography.metadata,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
                 // Task identity leads; deadline and controls share a compact rail.
                 if (!task.isInventoryWorkflowTask && task.title.isNotBlank()) {
                     Row(
@@ -341,7 +379,7 @@ fun CarefluxTaskCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
+                        if (!isOverdue) TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                         Box(
                             modifier = Modifier
                                 .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
@@ -371,7 +409,9 @@ fun CarefluxTaskCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
-                    TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
+                    if (!isOverdue) {
+                        TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
+                    }
                     if (isSyncPending) {
                         TaskSyncPendingBadge(testTag = "${testTag}_sync_pending_badge")
                     }
@@ -1064,6 +1104,7 @@ fun CarefluxTaskCard(
                             }
                         }
                     }
+                }
                 }
             }
         }
