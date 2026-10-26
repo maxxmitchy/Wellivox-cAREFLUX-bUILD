@@ -162,6 +162,8 @@ fun CarefluxTaskCard(
             // A single semantic accent gives the card a strong edge without
             // turning every task into a heavily colored panel.
             val taskAccent = when {
+                task.isCompleted || effectiveState == OperationTaskState.RESOLVED ->
+                    CarefluxTheme.colors.taskResolvedBorder
                 effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE ->
                     CarefluxTheme.colors.taskOverdueBorder
                 effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL ->
@@ -170,7 +172,6 @@ fun CarefluxTaskCard(
                     CarefluxTheme.colors.taskBlockedBorder
                 priority.name == "CRITICAL" || priority.name == "HIGH" ->
                     CarefluxTheme.colors.warningBorder
-                task.isCompleted -> CarefluxTheme.colors.taskResolvedBorder
                 else -> CarefluxTheme.colors.primary
             }
             Box(
@@ -242,8 +243,8 @@ fun CarefluxTaskCard(
             }
 
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 // Task identity leads; deadline and controls share a compact rail.
                 if (!task.isInventoryWorkflowTask && task.title.isNotBlank()) {
@@ -497,7 +498,7 @@ fun CarefluxTaskCard(
                             .clip(RoundedCornerShape(10.dp))
                             .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.52f))
                             .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.8f)), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
                             .testTag("${testTag}_inventory_requirement_banner")
                     ) {
                         Row(
@@ -533,13 +534,18 @@ fun CarefluxTaskCard(
                                 }
                                 Text(
                                     text = reqTitle,
-                                    style = CarefluxTheme.typography.bodySecondary,
+                                    style = CarefluxTheme.typography.cardTitle.copy(
+                                        fontSize = 14.sp,
+                                        lineHeight = 19.sp
+                                    ),
                                     fontWeight = FontWeight.SemiBold,
-                                    color = CarefluxTheme.colors.onSurface
+                                    color = CarefluxTheme.colors.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Inspect physical stock, record the counted quantity, and add compliance notes.",
-                                    style = CarefluxTheme.typography.helperText,
+                                    style = CarefluxTheme.typography.helperText.copy(lineHeight = 16.sp),
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
@@ -927,9 +933,9 @@ fun CarefluxTaskCard(
                         effectiveState != OperationTaskState.LEGACY_UNRESOLVED
 
                 if (canShowOperationalActions) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.7f))
                     Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.55f))
+                    Spacer(modifier = Modifier.height(8.dp))
                     var showMoreActions by remember { mutableStateOf(false) }
                     val hasSecondaryActions =
                         (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) ||
