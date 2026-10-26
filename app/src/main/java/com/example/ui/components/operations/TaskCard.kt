@@ -159,6 +159,28 @@ fun CarefluxTaskCard(
         shape = CarefluxTheme.shapes.card
     ) {
         Column {
+            // A single semantic accent gives the card a strong edge without
+            // turning every task into a heavily colored panel.
+            val taskAccent = when {
+                effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE ->
+                    CarefluxTheme.colors.taskOverdueBorder
+                effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL ->
+                    CarefluxTheme.colors.taskAwaitingApprovalBorder
+                effectiveState == OperationTaskState.LEGACY_UNRESOLVED ->
+                    CarefluxTheme.colors.taskBlockedBorder
+                priority.name == "CRITICAL" || priority.name == "HIGH" ->
+                    CarefluxTheme.colors.warningBorder
+                task.isCompleted -> CarefluxTheme.colors.taskResolvedBorder
+                else -> CarefluxTheme.colors.primary
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isHighlighted) 4.dp else 3.dp)
+                    .background(if (isHighlighted) CarefluxTheme.colors.primary else taskAccent)
+                    .testTag("${testTag}_accent")
+            )
+
             // Notification Highlight Banner (if targeted by smart notification)
             if (isHighlighted) {
                 Box(
@@ -219,7 +241,10 @@ fun CarefluxTaskCard(
                 }
             }
 
-            Column(modifier = Modifier.padding(CarefluxTheme.spacing.cardPadding)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 // Task identity leads; deadline and controls share a compact rail.
                 if (!task.isInventoryWorkflowTask && task.title.isNotBlank()) {
                     Row(
@@ -258,9 +283,8 @@ fun CarefluxTaskCard(
                         }
                         Column(
                             horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
-                            TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(0.dp)
@@ -379,6 +403,9 @@ fun CarefluxTaskCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    if (!task.isInventoryWorkflowTask) {
+                        TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
+                    }
                 }
 
                 // Branch Lineage Fail-Closed Notice
@@ -900,7 +927,9 @@ fun CarefluxTaskCard(
                         effectiveState != OperationTaskState.LEGACY_UNRESOLVED
 
                 if (canShowOperationalActions) {
-                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.7f))
+                    Spacer(modifier = Modifier.height(10.dp))
                     var showMoreActions by remember { mutableStateOf(false) }
                     val hasSecondaryActions =
                         (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) ||
@@ -952,7 +981,7 @@ fun CarefluxTaskCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
+                            .testTag("${testTag}_action_footer"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
