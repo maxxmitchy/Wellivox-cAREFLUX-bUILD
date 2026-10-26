@@ -129,35 +129,52 @@ fun PharmacySetupWizard(
         modifier = modifier
             .fillMaxSize()
             .background(CarefluxTheme.colors.background)
-            .padding(CarefluxTheme.spacing.lg)
+            .padding(horizontal = CarefluxTheme.spacing.md)
             .verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = CarefluxTheme.spacing.lg),
+                .padding(top = CarefluxTheme.spacing.sm, bottom = CarefluxTheme.spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            // Step Header
+            // Quiet brand header: keep identity and account exit separate from the task.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = CarefluxTheme.spacing.xl),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CarefluxTheme.colors.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Storefront,
+                            contentDescription = null,
+                            tint = CarefluxTheme.colors.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "CAREFLUX WORKSPACE SETUP",
-                        style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Medium,
-                        color = CarefluxTheme.colors.primary,
-                        letterSpacing = 1.sp
+                        text = "CARE",
+                        style = CarefluxTheme.typography.sectionTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onBackground
                     )
                     Text(
-                        text = "Connect Your Pharmacy",
-                        style = CarefluxTheme.typography.screenTitle,
-                        color = CarefluxTheme.colors.onBackground
+                        text = "FLUX",
+                        style = CarefluxTheme.typography.sectionTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.primary
                     )
                 }
 
@@ -168,27 +185,40 @@ fun PharmacySetupWizard(
                         .testTag("wizard_sign_out_button")
                 ) {
                     Text(
-                        text = "Sign Out",
+                        text = "Sign out",
                         style = CarefluxTheme.typography.buttonLabel,
-                        color = CarefluxTheme.colors.error
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
-
-            val pharmacistDisplayName = currentUser.displayName?.takeIf { it.isNotBlank() }
-                ?: currentUser.email?.substringBefore("@")
-                ?: "Practitioner"
-
-            Text(
-                text = "Welcome, $pharmacistDisplayName. Careflux coordinates real pharmacy operations. Please link your terminal to a pharmacy branch to proceed.",
-                style = CarefluxTheme.typography.bodySecondary,
-                color = CarefluxTheme.colors.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(CarefluxTheme.spacing.lg))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = CarefluxTheme.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.xs)
+            ) {
+                Text(
+                    text = "WORKSPACE SETUP",
+                    style = CarefluxTheme.typography.metadata,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CarefluxTheme.colors.primary,
+                    letterSpacing = 1.4.sp
+                )
+                Text(
+                    text = "Connect your pharmacy",
+                    style = CarefluxTheme.typography.screenTitle,
+                    color = CarefluxTheme.colors.onBackground
+                )
+                val pharmacistDisplayName = currentUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: currentUser.email?.substringBefore("@")
+                    ?: "Practitioner"
+                Text(
+                    text = "Welcome, $pharmacistDisplayName. Join your team’s branch or set up a new pharmacy workspace.",
+                    style = CarefluxTheme.typography.bodySecondary,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+            }
 
             if (!errorMessage.isNullOrBlank()) {
                 CarefluxBanner(
@@ -288,16 +318,18 @@ fun PharmacySetupWizard(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(CarefluxTheme.spacing.xl)
+                                    .padding(CarefluxTheme.spacing.md)
                             ) {
                                 // Mode Selector Tabs
                                 TabRow(
                                     selectedTabIndex = selectedTab,
-                                    containerColor = CarefluxTheme.colors.surfaceVariant,
+                                    containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f),
                                     contentColor = CarefluxTheme.colors.primary,
+                                    divider = {},
+                                    indicator = {},
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(CarefluxTheme.shapes.sm)
+                                        .clip(RoundedCornerShape(14.dp))
                                 ) {
                                     Tab(
                                         selected = selectedTab == 0,
@@ -386,39 +418,79 @@ fun PharmacySetupWizard(
                                     )
                                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
 
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .selectableGroup(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        val roles = listOf("Pharmacist", "Intern Pharmacist", "Technician")
-                                        roles.forEach { role ->
+                                        val roles = listOf(
+                                            "Pharmacist" to "Licensed pharmacy professional",
+                                            "Intern Pharmacist" to "Pharmacy intern",
+                                            "Technician" to "Pharmacy support staff"
+                                        )
+                                        roles.forEach { (role, description) ->
                                             val isSelected = selectedRole == role
                                             val roleTag = "role_selector_${role.replace(" ", "_").lowercase()}"
                                             Surface(
                                                 selected = isSelected,
                                                 onClick = { selectedRole = role },
-                                                shape = CarefluxTheme.shapes.sm,
-                                                color = if (isSelected) CarefluxTheme.colors.primaryContainer else CarefluxTheme.colors.surfaceVariant,
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (isSelected) CarefluxTheme.colors.primaryContainer.copy(alpha = 0.82f) else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f),
+                                                border = BorderStroke(
+                                                    width = 1.dp,
+                                                    color = if (isSelected) CarefluxTheme.colors.primary.copy(alpha = 0.8f) else CarefluxTheme.colors.outline.copy(alpha = 0.45f)
+                                                ),
                                                 modifier = Modifier
-                                                    .weight(1f)
-                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = 60.dp)
                                                     .testTag(roleTag)
                                             ) {
-                                                Box(
+                                                Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(horizontal = 4.dp, vertical = 12.dp),
-                                                    contentAlignment = Alignment.Center
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Text(
-                                                        text = role,
-                                                        style = CarefluxTheme.typography.metadata,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = if (isSelected) CarefluxTheme.colors.onPrimaryContainer else CarefluxTheme.colors.onSurfaceVariant,
-                                                        textAlign = TextAlign.Center
+                                                    Icon(
+                                                        imageVector = when (role) {
+                                                            "Pharmacist" -> Icons.Default.VerifiedUser
+                                                            "Intern Pharmacist" -> Icons.Default.GroupAdd
+                                                            else -> Icons.Default.Storefront
+                                                        },
+                                                        contentDescription = null,
+                                                        tint = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
+                                                        modifier = Modifier.size(22.dp)
                                                     )
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = role,
+                                                            style = CarefluxTheme.typography.cardTitle,
+                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                            color = CarefluxTheme.colors.onSurface
+                                                        )
+                                                        Text(
+                                                            text = description,
+                                                            style = CarefluxTheme.typography.metadata,
+                                                            color = CarefluxTheme.colors.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.CheckCircle,
+                                                            contentDescription = "Selected",
+                                                            tint = CarefluxTheme.colors.primary,
+                                                            modifier = Modifier.size(21.dp)
+                                                        )
+                                                    } else {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(20.dp)
+                                                                .clip(CircleShape)
+                                                                .background(CarefluxTheme.colors.outline.copy(alpha = 0.28f))
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
