@@ -394,13 +394,6 @@ private fun PatientWorkspaceCard(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("MEDICATIONS", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, fontWeight = FontWeight.Medium)
                         Text(medications.size.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(
-                            if (medications.size == 1) "1 record" else "${medications.size} records",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SlateTextMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
                 Card(
