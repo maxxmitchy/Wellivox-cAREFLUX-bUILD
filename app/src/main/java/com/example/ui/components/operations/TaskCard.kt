@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -221,11 +223,14 @@ fun CarefluxTaskCard(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.Top
+            ) {
                 Column(
                     modifier = Modifier
                         .width(78.dp)
-                        .height(156.dp)
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
                         .background(
                             if (isOverdue) CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f)
@@ -965,6 +970,16 @@ fun CarefluxTaskCard(
                     }
                 }
 
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Spacer(modifier = Modifier.width(78.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                ) {
                 // Frontline action hierarchy: one primary action, with management/escalation
                 // controls deliberately kept behind a compact overflow menu.
                 val canShowOperationalActions = !task.isCompleted &&
@@ -1105,11 +1120,11 @@ fun CarefluxTaskCard(
                         }
                     }
                 }
-                }
             }
         }
     }
 
+    }
     // Verification Dialog Sheet
     if (showVerificationSheet && onVerifyClick != null) {
         TaskVerificationDialog(
