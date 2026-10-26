@@ -292,144 +292,134 @@ private fun PatientWorkspaceCard(
     onAddIntervention: () -> Unit
 ) {
     val initials = patient.name.trim().split(Regex("\\s+"))
-        .filter { it.isNotBlank() }
-        .take(2)
-        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-        .joinToString("")
-        .ifBlank { "P" }
+        .filter { it.isNotBlank() }.take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifBlank { "P" }
+    val hasContact = patient.phoneNumber.isNotBlank() || patient.email.isNotBlank()
+    val ageLabel = patient.age.takeIf { it > 0 }?.let { "$it yrs" }
+    val genderLabel = patient.gender.takeIf { it.isNotBlank() }
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag("patient_card_${patient.id}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.75f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .background(TealSurface, CircleShape),
+                    modifier = Modifier.size(58.dp).background(TealSurface, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(initials, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TealPrimary)
+                    Text(initials, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = TealPrimary)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         patient.name.ifBlank { "Unnamed patient" },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (patient.phoneNumber.isNotBlank()) {
-                        Text(patient.phoneNumber, style = MaterialTheme.typography.bodyMedium, color = SlateTextMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (hasContact) {
+                        Text(
+                            listOf(patient.phoneNumber, patient.email).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateTextMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Text("No contact details added", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                     }
-                    if (patient.email.isNotBlank()) {
-                        Text(patient.email, style = MaterialTheme.typography.bodySmall, color = SlateTextMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val demographics = listOfNotNull(ageLabel, genderLabel)
+                    if (demographics.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            demographics.forEach { label ->
+                                Surface(
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                ) {
+                                    Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
                 }
-                TextButton(
+                IconButton(
                     onClick = onOpen,
-                    modifier = Modifier.height(44.dp).testTag("patient_open_${patient.id}")
+                    modifier = Modifier.size(44.dp).testTag("patient_open_${patient.id}")
                 ) {
-                    Text("Open")
-                    Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.ChevronRight, contentDescription = "Open patient details", tint = TealPrimary)
                 }
             }
 
-            if (refillAttention || followUp) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (refillAttention) PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention")
-                    if (followUp) PatientStatusBadge(Icons.Filled.EventNote, "Follow-up due")
-                }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PatientStatusBadge(
+                    Icons.Filled.Medication,
+                    if (medications.isEmpty()) "No medications" else "${medications.size} medication${if (medications.size == 1) "" else "s"}"
+                )
+                if (refillAttention) PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention")
+                if (followUp) PatientStatusBadge(Icons.Filled.EventNote, "Follow-up due")
             }
 
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Card(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = TealSurface.copy(alpha = 0.52f)),
-                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.16f))
+                    colors = CardDefaults.cardColors(containerColor = TealSurface.copy(alpha = 0.58f)),
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.18f))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Icon(Icons.Filled.Medication, contentDescription = null, modifier = Modifier.size(22.dp), tint = TealPrimary)
-                        Column {
-                            Text(medications.size.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (medications.size == 1) "Medication record" else "Medication records",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SlateTextMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Filled.Medication, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(21.dp))
+                        Text(medications.size.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(if (medications.size == 1) "Medication record" else "Medication records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Card(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (refillAttention) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        containerColor = if (refillAttention) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.62f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
                     ),
-                    border = BorderStroke(
-                        1.dp,
-                        if (refillAttention) MaterialTheme.colorScheme.error.copy(alpha = 0.22f) else SlateBorderLight
-                    )
+                    border = BorderStroke(1.dp, if (refillAttention) MaterialTheme.colorScheme.error.copy(alpha = 0.28f) else SlateBorderLight)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.CalendarMonth,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = if (refillAttention) MaterialTheme.colorScheme.error else SlateTextMedium
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = if (refillAttention) MaterialTheme.colorScheme.error else SlateTextMedium, modifier = Modifier.size(21.dp))
+                        Text(
+                            if (refillAttention) "Needs attention" else "On track",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (refillAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
-                        Column {
-                            Text(
-                                if (refillAttention) "Refill attention" else "No refills due",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (refillAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                if (refillAttention) "Review due items" else "All clear for now",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SlateTextMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            if (refillAttention) "Refill due or overdue" else "No refill due in 7 days",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateTextMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
             Spacer(Modifier.height(14.dp))
             HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.85f))
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -437,7 +427,7 @@ private fun PatientWorkspaceCard(
             ) {
                 Button(
                     onClick = onAddMedication,
-                    modifier = Modifier.weight(1.25f).heightIn(min = 48.dp).testTag("patient_card_add_medication_${patient.id}"),
+                    modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("patient_card_add_medication_${patient.id}"),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = MaterialTheme.colorScheme.onPrimary)
@@ -451,7 +441,7 @@ private fun PatientWorkspaceCard(
                     modifier = Modifier.weight(1.1f).heightIn(min = 48.dp).testTag("patient_card_record_care_${patient.id}"),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 7.dp, vertical = 10.dp),
-                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f))
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.38f))
                 ) {
                     Icon(Icons.Filled.EventNote, contentDescription = null, modifier = Modifier.size(16.dp), tint = TealPrimary)
                     Spacer(Modifier.width(4.dp))
