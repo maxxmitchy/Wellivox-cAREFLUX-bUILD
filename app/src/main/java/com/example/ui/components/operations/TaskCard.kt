@@ -221,8 +221,8 @@ fun CarefluxTaskCard(
                 // due-date and administrative controls.
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
                     TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
@@ -339,36 +339,39 @@ fun CarefluxTaskCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val assigneeText = when {
-                        isUnassigned -> "UNASSIGNED POOL"
-                        isAssignedToMe -> "ASSIGNED: YOU"
-                        else -> "ASSIGNED: ${displayAssignee.uppercase()}"
+                        isUnassigned -> "Unassigned pool"
+                        isAssignedToMe -> "Assigned to you"
+                        else -> "Assigned to ${displayAssignee}"
                     }
-                    val assigneeBg = if (isUnassigned) CarefluxTheme.colors.warningContainer else CarefluxTheme.colors.primaryContainer
-                    val assigneeFg = if (isUnassigned) CarefluxTheme.colors.warning else CarefluxTheme.colors.primary
+                    val assigneeFg = if (isUnassigned) CarefluxTheme.colors.onWarningContainer else CarefluxTheme.colors.onSurfaceVariant
+                    val assigneeBg = if (isUnassigned) CarefluxTheme.colors.warningContainer.copy(alpha = 0.58f) else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.68f)
 
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .clip(CarefluxTheme.shapes.badge)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(assigneeBg)
-                            .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                            .border(
+                                BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.72f)),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isUnassigned) Icons.Filled.PersonAdd else Icons.Filled.Person,
-                                contentDescription = "Assignee",
-                                tint = assigneeFg,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = assigneeText,
-                                style = CarefluxTheme.typography.taskStatus,
-                                color = assigneeFg,
-                                maxLines = 1
-                            )
-                        }
+                        Icon(
+                            imageVector = if (isUnassigned) Icons.Filled.PersonAdd else Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = if (isUnassigned) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = assigneeText,
+                            style = CarefluxTheme.typography.metadata,
+                            color = assigneeFg,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -458,7 +461,7 @@ fun CarefluxTaskCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.52f))
                             .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.8f)), RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp)
