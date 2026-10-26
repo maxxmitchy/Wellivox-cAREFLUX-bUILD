@@ -227,8 +227,8 @@ fun CarefluxTaskCard(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.Top
             ) {
-                // Completed tasks should not reserve a status rail; the review record is the focus.
-                if (!task.isCompleted) {
+                // Overdue is represented as a compact metadata pill; other active tasks retain the status rail.
+                if (!task.isCompleted && !isOverdue) {
                     Column(
                         modifier = Modifier
                             .width(78.dp)
@@ -380,6 +380,39 @@ fun CarefluxTaskCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (isOverdue) {
+                        val dueAt = task.dueTimestamp ?: 0L
+                        val overdueDays = if (dueAt > 0L) {
+                            ((System.currentTimeMillis() - dueAt).coerceAtLeast(0L) / 86_400_000L)
+                                .toInt()
+                                .coerceAtLeast(1)
+                        } else {
+                            1
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f))
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                .testTag("${testTag}_overdue_badge"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = CarefluxTheme.colors.taskOverdue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${overdueDays}d Overdue",
+                                style = CarefluxTheme.typography.helperText,
+                                color = CarefluxTheme.colors.taskOverdue,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
                     if (!isOverdue && !task.isCompleted && status != TaskStatusType.RESOLVED) {
                         TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
