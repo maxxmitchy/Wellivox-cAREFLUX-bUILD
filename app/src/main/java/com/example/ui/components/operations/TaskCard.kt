@@ -357,85 +357,34 @@ fun CarefluxTaskCard(
                                         )
                                     }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            onClick = { isExpanded = !isExpanded },
-                                            role = Role.Button,
-                                            onClickLabel = if (isExpanded) "Collapse task" else "Expand task"
-                                        )
-                                        .testTag("${testTag}_expand_toggle"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                        contentDescription = if (isExpanded) "Collapse task" else "Expand task",
-                                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
                             }
                         }
                     }
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        if (!isOverdue) TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
-                        Box(
-                            modifier = Modifier
-                                .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    onClick = { isExpanded = !isExpanded },
-                                    role = Role.Button,
-                                    onClickLabel = if (isExpanded) "Collapse task" else "Expand task"
-                                )
-                                .testTag("${testTag}_expand_toggle"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                contentDescription = if (isExpanded) "Collapse task" else "Expand task",
-                                tint = CarefluxTheme.colors.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    if (!isOverdue && !task.isInventoryWorkflowTask) {
+                        TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
+                Spacer(modifier = Modifier.height(4.dp))
+                // Compact metadata rail: priority, assignment, and expansion share one line.
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
-                    if (!isOverdue) {
+                    if (!isOverdue && status != TaskStatusType.COMPLETED) {
                         TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
                     }
                     if (isSyncPending) {
                         TaskSyncPendingBadge(testTag = "${testTag}_sync_pending_badge")
                     }
-                }
-
-                // Assignment is supporting context, not a competing surface.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
                     Icon(
                         imageVector = if (isUnassigned) Icons.Filled.PersonAdd else Icons.Filled.Person,
                         contentDescription = null,
                         tint = if (isUnassigned) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = when {
@@ -450,7 +399,28 @@ fun CarefluxTaskCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (!task.isInventoryWorkflowTask) {
+                    Box(
+                        modifier = Modifier
+                            .sizeIn(minWidth = 32.dp, minHeight = 40.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                onClick = { isExpanded = !isExpanded },
+                                role = Role.Button,
+                                onClickLabel = if (isExpanded) "Collapse task" else "Expand task"
+                            )
+                            .testTag("${testTag}_expand_toggle"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (isExpanded) "Collapse task" else "Expand task",
+                            tint = CarefluxTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (!task.isInventoryWorkflowTask && !isOverdue) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                     }
                 }
