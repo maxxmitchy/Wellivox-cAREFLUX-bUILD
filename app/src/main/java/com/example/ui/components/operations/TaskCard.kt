@@ -232,8 +232,11 @@ fun CarefluxTaskCard(
                     Column(
                         modifier = Modifier
                             .width(78.dp)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                            .then(if (isOverdue) Modifier.height(180.dp) else Modifier.fillMaxHeight())
+                            .clip(
+                                if (isOverdue) RoundedCornerShape(topStart = 12.dp, bottomStart = 0.dp)
+                                else RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
+                            )
                             .background(
                                 if (isOverdue) CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f)
                                 else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f)
