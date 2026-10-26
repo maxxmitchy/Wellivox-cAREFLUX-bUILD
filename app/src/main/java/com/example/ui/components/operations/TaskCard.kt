@@ -250,16 +250,17 @@ fun CarefluxTaskCard(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     if (isOverdue) {
-                        val overdueDays = if (task.dueTimestamp > 0L)
-                            ((System.currentTimeMillis() - task.dueTimestamp).coerceAtLeast(0L) / 86_400_000L).toInt().coerceAtLeast(1)
-                        else 1
-                        Text(
-                            text = "${overdueDays}d",
-                            style = CarefluxTheme.typography.cardTitle.copy(fontSize = 22.sp, lineHeight = 25.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.taskOverdue,
-                            maxLines = 1
-                        )
+                        val dueAt = task.dueTimestamp ?: 0L
+                        if (dueAt > 0L) {
+                            val overdueDays = ((System.currentTimeMillis() - dueAt).coerceAtLeast(0L) / 86_400_000L).toInt().coerceAtLeast(1)
+                            Text(
+                                text = "${overdueDays}d",
+                                style = CarefluxTheme.typography.cardTitle.copy(fontSize = 22.sp, lineHeight = 25.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.taskOverdue,
+                                maxLines = 1
+                            )
+                        }
                         Text(
                             text = "Overdue",
                             style = CarefluxTheme.typography.helperText,
