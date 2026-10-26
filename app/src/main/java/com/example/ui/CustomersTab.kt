@@ -899,7 +899,6 @@ fun CustomerCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Stretch
             ) {
                 Card(
                     modifier = Modifier.weight(1f),
