@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ProductionQuantityLimits
 import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material.icons.filled.Rule
+import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -204,7 +204,7 @@ fun OperationalExceptionCard(
             "PAYMENT RECONCILIATION"
         )
         OperationalExceptionType.RECONCILIATION_GAP -> Quint(
-            Icons.Filled.Rule,
+            Icons.AutoMirrored.Filled.Rule,
             CarefluxTheme.colors.warning,
             CarefluxTheme.colors.warningContainer,
             CarefluxTheme.colors.warningBorder,

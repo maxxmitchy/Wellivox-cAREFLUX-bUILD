@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material.icons.filled.Rule
+import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -94,7 +94,7 @@ fun TaskStatusBadge(
         )
         TaskStatusType.AWAITING_VERIFICATION -> StatusTuple(
             "AWAITING VERIFICATION",
-            Icons.Filled.Rule,
+            Icons.AutoMirrored.Filled.Rule,
             CarefluxTheme.colors.taskAwaitingVerification,
             CarefluxTheme.colors.taskAwaitingVerificationContainer,
             CarefluxTheme.colors.taskAwaitingVerificationBorder

@@ -44,7 +44,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Rule
+import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.ThumbDown
@@ -704,7 +704,7 @@ fun CarefluxTaskCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Rule,
+                                    imageVector = Icons.AutoMirrored.Filled.Rule,
                                     contentDescription = null,
                                     tint = CarefluxTheme.colors.onSurfaceVariant,
                                     modifier = Modifier.padding(top = 2.dp).size(18.dp)
