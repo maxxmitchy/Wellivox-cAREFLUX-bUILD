@@ -391,7 +391,7 @@ private fun PatientWorkspaceCard(
                     }
                 }
                 Card(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(82.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                     border = BorderStroke(1.dp, SlateBorderLight)
