@@ -742,388 +742,178 @@ fun CustomerCard(
             }
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CarefluxTheme.shapes.circle)
-                        .background(CarefluxTheme.colors.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = "Patient",
-                        tint = CarefluxTheme.colors.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = customer.name,
-                            style = CarefluxTheme.typography.cardTitle,
-                            fontWeight = FontWeight.Medium,
-                            color = CarefluxTheme.colors.onSurface,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (customerDdiAlerts.isNotEmpty()) {
-                            Badge(
-                                containerColor = CarefluxTheme.colors.error,
-                                contentColor = CarefluxTheme.colors.onError,
-                                modifier = Modifier.padding(start = 4.dp)
-                            ) {
-                                Text(
-                                    "🚨 CLASH",
-                                    style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    ) {
-                        if (customer.phoneNumber.isNotEmpty()) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.Phone, contentDescription = "Phone", modifier = Modifier.size(12.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
-                                Text(customer.phoneNumber, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
-                            }
-                        }
-                        if (customer.email.isNotEmpty()) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.Email, contentDescription = "Email", modifier = Modifier.size(12.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
-                                Text(customer.email, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    if (customer.notes.isNotEmpty()) {
-                        val notesTrim = customer.notes.trim()
-                        val isJson = notesTrim.startsWith("{") && notesTrim.endsWith("}")
-                        val displayText = if (isJson) {
-                            try {
-                                val intelligence = PatientIntelligenceParser.parse(customer, medications)
-                                intelligence.aiSummary.ifBlank { "Clinical Intelligence Profile Active" }
-                            } catch (e: Exception) {
-                                "Clinical Intelligence Profile Active"
-                            }
-                        } else {
-                            customer.notes
-                        }
-                        Text(
-                            text = displayText,
-                            style = CarefluxTheme.typography.bodySecondary,
-                            color = CarefluxTheme.colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // NDPA Shield Badge (Positioned cleanly among status chips to avoid squeezing patient name)
-                        Box(
-                            modifier = Modifier
-                                .clip(CarefluxTheme.shapes.badge)
-                                .background(CarefluxTheme.colors.primaryContainer.copy(alpha = 0.45f))
-                                .border(0.5.dp, CarefluxTheme.colors.primary.copy(alpha = 0.4f), CarefluxTheme.shapes.badge)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Security,
-                                    contentDescription = "NDPA Compliant",
-                                    tint = CarefluxTheme.colors.primary,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = "NDPA Compliant",
-                                    style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Medium,
-                                    color = CarefluxTheme.colors.primary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
-                        // Loyalty badge
-                        Box(
-                            modifier = Modifier
-                                .clip(CarefluxTheme.shapes.badge)
-                                .background(CarefluxTheme.colors.warningContainer.copy(alpha = 0.5f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Icon(Icons.Filled.Stars, contentDescription = "Loyalty", tint = CarefluxTheme.colors.warning, modifier = Modifier.size(12.dp))
-                                Text(
-                                    text = "${customer.loyaltyPoints} Pts", 
-                                    style = CarefluxTheme.typography.metadata, 
-                                    fontWeight = FontWeight.Medium, 
-                                    color = CarefluxTheme.colors.onWarningContainer,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                        // Streak badge
-                        Box(
-                            modifier = Modifier
-                                .clip(CarefluxTheme.shapes.badge)
-                                .background(CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Icon(Icons.Filled.LocalFireDepartment, contentDescription = "Streak", tint = CarefluxTheme.colors.error, modifier = Modifier.size(12.dp))
-                                Text(
-                                    text = "${customer.refillStreak} Streak", 
-                                    style = CarefluxTheme.typography.metadata, 
-                                    fontWeight = FontWeight.Medium, 
-                                    color = CarefluxTheme.colors.onErrorContainer,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
-                        if (hasStockAlert) {
-                            Box(
-                                modifier = Modifier
-                                .clip(CarefluxTheme.shapes.badge)
-                                .background(CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(Icons.Filled.Error, contentDescription = "Stock Alert", tint = CarefluxTheme.colors.error, modifier = Modifier.size(12.dp))
-                                    Text(
-                                        text = "Stock Low", 
-                                        style = CarefluxTheme.typography.metadata, 
-                                        fontWeight = FontWeight.Medium, 
-                                        color = CarefluxTheme.colors.onErrorContainer,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-
-                        val hasPendingFollowUp = remember(interventions) {
-                            interventions.any { it.currentStatus == "Pending" }
-                        }
-                        if (hasPendingFollowUp) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CarefluxTheme.shapes.badge)
-                                    .background(CarefluxTheme.colors.warningContainer)
-                                    .border(BorderStroke(0.5.dp, CarefluxTheme.colors.warning), CarefluxTheme.shapes.badge)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(Icons.Filled.NotificationsActive, contentDescription = "Follow-up", tint = CarefluxTheme.colors.warning, modifier = Modifier.size(11.dp))
-                                    Text(
-                                        text = "Follow-up Due", 
-                                        style = CarefluxTheme.typography.metadata, 
-                                        fontWeight = FontWeight.Medium, 
-                                        color = CarefluxTheme.colors.onWarningContainer,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-
-                        if (hasRadarAlert) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CarefluxTheme.shapes.badge)
-                                    .background(CarefluxTheme.colors.infoContainer.copy(alpha = 0.5f))
-                                    .border(
-                                        BorderStroke(1.dp, CarefluxTheme.colors.info.copy(alpha = 0.35f)),
-                                        CarefluxTheme.shapes.badge
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Info, 
-                                        contentDescription = "Radar Alert", 
-                                        tint = CarefluxTheme.colors.info, 
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Text(
-                                        text = "Clinical Recheck Flag", 
-                                        style = CarefluxTheme.typography.metadata, 
-                                        fontWeight = FontWeight.Medium, 
-                                        color = CarefluxTheme.colors.onInfoContainer,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { showHistoryPdfDialog = true },
-                        modifier = Modifier.size(32.dp).testTag("patient_history_pdf_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PictureAsPdf,
-                            contentDescription = "Export Treatment History PDF",
-                            tint = CarefluxTheme.colors.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Box {
-                        var showGeneralWhatsAppMenu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { showGeneralWhatsAppMenu = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Message,
-                            contentDescription = "WhatsApp Patient",
-                            tint = CarefluxTheme.colors.success,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showGeneralWhatsAppMenu,
-                        onDismissRequest = { showGeneralWhatsAppMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("💬 Customize & Send Template...") },
-                            onClick = {
-                                showGeneralWhatsAppMenu = false
-                                showSendMessageDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("General Check-in (WhatsApp)") },
-                            onClick = {
-                                showGeneralWhatsAppMenu = false
-                                sendWhatsAppTemplate(context, customer, "", "General Check-in", "Hi ${customer.name}, just checking in to see how you are doing! Let us know if you need any assistance.")
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Welfare Follow-up (WhatsApp/SMS)") },
-                            onClick = {
-                                showGeneralWhatsAppMenu = false
-                                coroutineScope.launch {
-                                    val result = viewModel.sendWelfareCheck(
-                                        patientName = customer.name,
-                                        phone = customer.phoneNumber,
-                                        wellnessQuestion = "We hope you are recovering well. Let us know if you need any support!"
-                                    )
-                                    when (result) {
-                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
-                                            Toast.makeText(context, "Careflux check sent via ${result.channel} (SID: ${result.providerMessageId})", Toast.LENGTH_SHORT).show()
-                                        }
-                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
-                                            Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
-                                        }
-                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
-                                            Toast.makeText(context, "Messaging dispatch failed: ${result.error}", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Special Promo (WhatsApp)") },
-                            onClick = {
-                                showGeneralWhatsAppMenu = false
-                                sendWhatsAppTemplate(context, customer, "", "Promo", "Hello ${customer.name}! We have some special offers happening this week at Careflux Pharmacy. Stop by to check them out!")
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Multi-Channel Promo") },
-                            onClick = {
-                                showGeneralWhatsAppMenu = false
-                                coroutineScope.launch {
-                                    val result = viewModel.sendMessage(
-                                        phone = customer.phoneNumber,
-                                        messageContent = "CareFlux Promo Notice:\nHello ${customer.name}, special wellness discounts are happening this week at CareFlux Pharmacy! Visit us for up to 15% off prescriptions.",
-                                        messageType = "Promo",
-                                        medicationIdOrKey = "promo_${System.currentTimeMillis()}"
-                                    )
-                                    when (result) {
-                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
-                                            Toast.makeText(context, "Promo dispatched via ${result.channel}!", Toast.LENGTH_SHORT).show()
-                                        }
-                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
-                                            Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
-                                        }
-                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
-                                            Toast.makeText(context, "Messaging promo failed: ${result.error}", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                        val customTemplates by viewModel.customTemplates.collectAsStateWithLifecycle()
-                        if (customTemplates.isNotEmpty()) {
-                            Divider()
-                            customTemplates.forEach { template ->
-                                DropdownMenuItem(
-                                    text = { Text(template.title) },
-                                    onClick = {
-                                        showGeneralWhatsAppMenu = false
-                                        val parsedMsg = template.message
-                                            .replace("{NAME}", customer.name)
-                                            .replace("{MED}", "medication")
-                                        sendWhatsAppTemplate(context, customer, "", template.title, parsedMsg)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
             val refillWindowEnd = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000
             val refillAttentionCount = medications.count {
                 it.nextRefillDate > 0L && it.nextRefillDate <= refillWindowEnd
             }
+            val hasPendingFollowUp = remember(interventions) {
+                interventions.any { it.currentStatus == "Pending" }
+            }
+            val initials = customer.name.trim().split(Regex("\\s+"))
+                .filter { it.isNotBlank() }
+                .take(2)
+                .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                .joinToString("")
+                .ifBlank { "P" }
+
+            // Patient identity is the visual anchor; clinical attention stays visible but secondary.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(CarefluxTheme.colors.primaryContainer.copy(alpha = 0.72f))
+                        .border(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.22f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initials,
+                        style = CarefluxTheme.typography.cardTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.primary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = customer.name,
+                            style = CarefluxTheme.typography.cardTitle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CarefluxTheme.colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (customerDdiAlerts.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CarefluxTheme.shapes.badge)
+                                    .background(CarefluxTheme.colors.errorContainer)
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    "DDI ALERT",
+                                    style = CarefluxTheme.typography.metadata,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CarefluxTheme.colors.error,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (customer.phoneNumber.isNotBlank()) {
+                        Text(
+                            text = customer.phoneNumber,
+                            style = CarefluxTheme.typography.bodySecondary,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (customer.email.isNotBlank()) {
+                        Text(
+                            text = customer.email,
+                            style = CarefluxTheme.typography.metadata,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ChevronRight,
+                    contentDescription = if (expanded) "Collapse patient details" else "Open patient details",
+                    tint = CarefluxTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            if (customer.notes.isNotBlank()) {
+                val notesTrim = customer.notes.trim()
+                val isJson = notesTrim.startsWith("{") && notesTrim.endsWith("}")
+                val displayText = if (isJson) {
+                    try {
+                        PatientIntelligenceParser.parse(customer, medications).aiSummary
+                            .ifBlank { "Clinical intelligence profile active" }
+                    } catch (e: Exception) {
+                        "Clinical intelligence profile active"
+                    }
+                } else customer.notes
+                Text(
+                    text = displayText,
+                    style = CarefluxTheme.typography.bodySecondary,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+
+            // Keep compliance and engagement signals available as compact, horizontally scrollable chips.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 14.dp)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                @Composable
+                fun PatientStatusChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CarefluxTheme.shapes.badge)
+                            .background(tint.copy(alpha = 0.10f))
+                            .border(1.dp, tint.copy(alpha = 0.22f), CarefluxTheme.shapes.badge)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+                        Text(label, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = tint, maxLines = 1)
+                    }
+                }
+                PatientStatusChip("NDPA compliant", Icons.Filled.Security, CarefluxTheme.colors.primary)
+                if (customer.loyaltyPoints > 0) {
+                    PatientStatusChip("${customer.loyaltyPoints} points", Icons.Filled.Stars, CarefluxTheme.colors.warning)
+                }
+                if (customer.refillStreak > 0) {
+                    PatientStatusChip("${customer.refillStreak} refill streak", Icons.Filled.LocalFireDepartment, CarefluxTheme.colors.error)
+                }
+                if (hasStockAlert) {
+                    PatientStatusChip("Stock low", Icons.Filled.Error, CarefluxTheme.colors.error)
+                }
+                if (hasPendingFollowUp) {
+                    PatientStatusChip("Follow-up due", Icons.Filled.NotificationsActive, CarefluxTheme.colors.warning)
+                }
+                if (hasRadarAlert) {
+                    PatientStatusChip("Clinical recheck", Icons.Filled.Info, CarefluxTheme.colors.info)
+                }
+            }
+
+            // Two equal summary panels create the visual hierarchy chosen for Careflux.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Stretch
             ) {
                 Card(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f)),
                     border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.65f))
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
-                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp))
                                 .background(CarefluxTheme.colors.primary.copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1133,7 +923,7 @@ fun CustomerCard(
                             Text(
                                 text = medications.size.toString(),
                                 style = CarefluxTheme.typography.cardTitle,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Text(
@@ -1147,25 +937,25 @@ fun CustomerCard(
                     }
                 }
                 Card(
-                    modifier = Modifier.weight(1.15f),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (refillAttentionCount > 0) CarefluxTheme.colors.errorContainer.copy(alpha = 0.42f)
+                        containerColor = if (refillAttentionCount > 0) CarefluxTheme.colors.errorContainer.copy(alpha = 0.35f)
                         else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f)
                     ),
                     border = BorderStroke(
                         1.dp,
-                        if (refillAttentionCount > 0) CarefluxTheme.colors.error.copy(alpha = 0.20f)
+                        if (refillAttentionCount > 0) CarefluxTheme.colors.error.copy(alpha = 0.22f)
                         else CarefluxTheme.colors.outlineVariant.copy(alpha = 0.65f)
                     )
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
-                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp))
                                 .background(
                                     if (refillAttentionCount > 0) CarefluxTheme.colors.error.copy(alpha = 0.10f)
                                     else CarefluxTheme.colors.primary.copy(alpha = 0.10f)
@@ -1189,7 +979,7 @@ fun CustomerCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (refillAttentionCount > 0) "$refillAttentionCount due within 7 days" else "Nothing due in 7 days",
+                                text = if (refillAttentionCount > 0) "$refillAttentionCount item(s) due" else "Nothing due in 7 days",
                                 style = CarefluxTheme.typography.metadata,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 maxLines = 2,
@@ -1200,7 +990,11 @@ fun CustomerCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.7f))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Primary action leads; secondary actions remain quiet and evenly spaced.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1208,19 +1002,19 @@ fun CustomerCard(
             ) {
                 Button(
                     onClick = onAddMedClick,
-                    modifier = Modifier.weight(1.15f).heightIn(min = 46.dp).testTag("patient_card_add_medication_${customer.id}"),
-                    shape = RoundedCornerShape(11.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1.15f).heightIn(min = 48.dp).testTag("patient_card_add_medication_${customer.id}"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary)
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("Add medication", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onAddInterventionClick,
-                    modifier = Modifier.weight(1.1f).heightIn(min = 46.dp).testTag("patient_card_record_care_${customer.id}"),
-                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.weight(1.1f).heightIn(min = 48.dp).testTag("patient_card_record_care_${customer.id}"),
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.28f))
                 ) {
@@ -1230,8 +1024,8 @@ fun CustomerCard(
                 }
                 OutlinedButton(
                     onClick = onEditClick,
-                    modifier = Modifier.weight(0.65f).heightIn(min = 46.dp).testTag("patient_card_edit_${customer.id}"),
-                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.weight(0.65f).heightIn(min = 48.dp).testTag("patient_card_edit_${customer.id}"),
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                 ) {
