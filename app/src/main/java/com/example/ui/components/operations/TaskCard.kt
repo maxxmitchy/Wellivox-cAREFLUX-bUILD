@@ -944,13 +944,14 @@ fun CarefluxTaskCard(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Spacer(modifier = Modifier.width(78.dp))
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
-                ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                 // Frontline action hierarchy: one primary action, with management/escalation
                 // controls deliberately kept behind a compact overflow menu.
                 val canShowOperationalActions = !task.isCompleted &&
@@ -963,7 +964,16 @@ fun CarefluxTaskCard(
                     HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.55f))
                     Spacer(modifier = Modifier.height(8.dp))
                     var showMoreActions by remember { mutableStateOf(false) }
+                    val canClaimUnassigned = isUnassigned &&
+                        onClaimClick != null &&
+                        isBranchValid &&
+                        !isTaskBeingClaimed &&
+                        !task.isCompleted &&
+                        effectiveState != OperationTaskState.RESOLVED &&
+                        effectiveState != OperationTaskState.LEGACY_UNRESOLVED &&
+                        effectiveState != OperationTaskState.COMPLETED_PENDING_APPROVAL
                     val hasSecondaryActions =
+                        canClaimUnassigned ||
                         (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) ||
                         (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) ||
                         (isUserSupervisor && onDeleteClick != null)
@@ -1056,6 +1066,18 @@ fun CarefluxTaskCard(
                                     expanded = showMoreActions,
                                     onDismissRequest = { showMoreActions = false }
                                 ) {
+                                    if (canClaimUnassigned) {
+                                        DropdownMenuItem(
+                                            text = { Text("Claim task") },
+                                            leadingIcon = { Icon(Icons.Filled.Handshake, contentDescription = null) },
+                                            onClick = {
+                                                showMoreActions = false
+                                                if (isBranchValid && isUnassigned && !isTaskBeingClaimed) {
+                                                    onClaimClick?.invoke(task)
+                                                }
+                                            }
+                                        )
+                                    }
                                     if (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) {
                                         DropdownMenuItem(
                                             text = { Text("Reassign") },
