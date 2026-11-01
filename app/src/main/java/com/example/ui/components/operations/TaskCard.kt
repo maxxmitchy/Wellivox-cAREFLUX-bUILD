@@ -172,12 +172,13 @@ fun CarefluxTaskCard(
             val isAwaitingApproval = effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL
 
             // Restore the compact semantic accent used by the original task-first card.
+            // Keep the accent aligned with the task lifecycle; priority remains in its badge.
             val taskAccent = when {
                 task.isCompleted || effectiveState == OperationTaskState.RESOLVED -> CarefluxTheme.colors.taskResolvedBorder
                 isOverdue -> CarefluxTheme.colors.taskOverdueBorder
-                isAwaitingApproval -> CarefluxTheme.colors.taskAwaitingApprovalBorder
                 effectiveState == OperationTaskState.LEGACY_UNRESOLVED -> CarefluxTheme.colors.taskBlockedBorder
-                priority.name == "CRITICAL" || priority.name == "HIGH" -> CarefluxTheme.colors.warningBorder
+                isAwaitingApproval -> CarefluxTheme.colors.taskAwaitingApprovalBorder
+                status == TaskStatusType.AWAITING_VERIFICATION -> CarefluxTheme.colors.taskAwaitingVerificationBorder
                 else -> CarefluxTheme.colors.primary
             }
             Box(
