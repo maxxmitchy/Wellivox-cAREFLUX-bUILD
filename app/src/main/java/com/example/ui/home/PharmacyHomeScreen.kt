@@ -411,50 +411,26 @@ fun PharmacyHomeContent(
                 }
             } else {
                 val visibleExceptions = displayExceptions.take(2)
-                val compactGridTypes = setOf(
-                    OperationalExceptionType.STOCKOUT,
-                    OperationalExceptionType.LOW_STOCK,
-                    OperationalExceptionType.EXPIRING_STOCK,
-                    OperationalExceptionType.UNASSIGNED_TASK,
-                    // SLA-breach cards are compact-grid eligible alongside stockouts
-                    // when neither displayed exception is marked CRITICAL.
-                    OperationalExceptionType.OVERDUE_TASK
-                )
-                val canUseTwoColumnGrid = visibleExceptions.size == 2 &&
-                    visibleExceptions.all { item ->
-                        item.exceptionData.type in compactGridTypes &&
-                            !item.exceptionData.severity.equals("CRITICAL", ignoreCase = true)
-                    }
-
-                if (canUseTwoColumnGrid) {
-                    item(key = "needs_attention_compact_grid") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.sm),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            visibleExceptions.forEachIndexed { index, exceptionItem ->
-                                OperationalExceptionCard(
-                                    exception = exceptionItem.exceptionData,
-                                    onPrimaryAction = exceptionItem.onAction,
-                                    compact = true,
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "needs_attention_card_$index"
-                                )
-                            }
+                // Every Needs Attention exception uses the same two-column compact grid.
+                // With one exception, the second column remains empty rather than stretching
+                // the card into a different full-width layout.
+                item(key = "needs_attention_compact_grid") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("needs_attention_grid"),
+                        horizontalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.sm),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        visibleExceptions.forEachIndexed { index, exceptionItem ->
+                            OperationalExceptionCard(
+                                exception = exceptionItem.exceptionData,
+                                onPrimaryAction = exceptionItem.onAction,
+                                compact = true,
+                                modifier = Modifier.weight(1f),
+                                testTag = "needs_attention_card_$index"
+                            )
                         }
-                    }
-                } else {
-                    items(
-                        items = visibleExceptions,
-                        key = { "exc_${it.rank}_${it.exceptionData.whatHappened.take(20)}" }
-                    ) { exceptionItem ->
-                        OperationalExceptionCard(
-                            exception = exceptionItem.exceptionData,
-                            onPrimaryAction = exceptionItem.onAction,
-                            compact = false,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }
