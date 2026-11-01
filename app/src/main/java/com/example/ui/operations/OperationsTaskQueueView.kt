@@ -66,6 +66,7 @@ fun OperationsTaskQueueView(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val claimingTaskIds by viewModel.claimingTaskIds.collectAsState()
     var selectedFilterKey by remember { mutableStateOf("all") } // all, my_tasks, unassigned, verification, overdue, approvals, resolved
     var sortMode by remember { mutableIntStateOf(0) } // 0 = Latest First, 1 = Urgency Priority, 2 = Near Due / SLA
     var searchQuery by remember { mutableStateOf("") }
@@ -710,6 +711,8 @@ fun OperationsTaskQueueView(
                     task = task,
                     currentUserId = currentUserId,
                     isHighlighted = isTargeted,
+                    isUnassigned = task.resolveEffectiveState() == OperationTaskState.UNASSIGNED,
+                    isTaskBeingClaimed = task.id in claimingTaskIds,
                     isUserSupervisor = isManager,
                     isBranchAssigned = isBranchAssigned,
                     onClaimClick = onClaimTask,
