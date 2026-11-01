@@ -250,9 +250,7 @@ fun OperationalExceptionCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            // Compact Home attention cards share one fixed height across inventory,
-            // SLA and task exceptions so the two-column row stays visually aligned.
-            .then(if (compact) Modifier.height(196.dp) else Modifier)
+            // Compact exception cards size to their content; avoid artificial empty height.
             .clip(CarefluxTheme.shapes.card)
             .then(
                 if (compact) Modifier.clickable(
@@ -268,8 +266,7 @@ fun OperationalExceptionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (compact) Modifier.fillMaxHeight() else Modifier)
-                .padding(if (compact) 10.dp else 12.dp)
+                .padding(if (compact) 8.dp else 12.dp)
         ) {
             // Header Row
             Row(
@@ -351,11 +348,7 @@ fun OperationalExceptionCard(
                 modifier = Modifier.padding(bottom = if (compact) 8.dp else 12.dp)
             )
 
-            // Keep actions anchored to the bottom edge of every compact card.
-            if (compact) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-
+            // Keep the action directly after the content in compact cards.
             // Keep exception actions lightweight: text links with a trailing arrow,
             // rather than another row of filled buttons.
             Row(
