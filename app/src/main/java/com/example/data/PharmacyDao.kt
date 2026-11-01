@@ -3231,7 +3231,6 @@ interface PharmacyDao {
 
     @Transaction
     suspend fun clearAllData() {
-        android.util.Log.e("PharmacyViewModel", "clearAllData called!", Exception("clearAllData trace"))
         clearOperationTasks()
         clearReceipts()
         clearInventoryItems()

@@ -3696,6 +3696,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     ?.let { globalId ->
                         repository.pharmacyDao.getBatchByBranchAndGlobalId(itemBranchId, globalId)
                     }
+                if (targetBatchId != null && targetBatchId > 0 && !targetBatchGlobalId.isNullOrBlank()) {
+                    val byId = activeBatches.find { it.id == targetBatchId }
+                    val byGlobal = selectedByGlobalId ?: activeBatches.find { it.globalId == targetBatchGlobalId }
+                    if (byId == null || byGlobal == null || byId.id != byGlobal.id) {
+                        android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: conflicting batch ID ($targetBatchId) and global ID ($targetBatchGlobalId)")
+                        android.widget.Toast.makeText(getApplication(), "Conflicting batch identification", android.widget.Toast.LENGTH_LONG).show()
+                        withContext(Dispatchers.Main) {
+                            onComplete?.invoke(false, "Conflicting batch identification")
+                        }
+                        return@launch
+                    }
+                }
+
                 val targetBatch: com.example.data.InventoryBatch? = when {
                     selectedByGlobalId != null &&
                         selectedByGlobalId.status == com.example.data.BatchStatus.ACTIVE &&
@@ -3716,8 +3729,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     targetBatch.branchId != itemBranchId ||
                     (targetBatch.inventoryItemGlobalId.isNotBlank() &&
                         targetBatch.inventoryItemGlobalId != item.globalId) ||
-                    (targetBatchGlobalId.isNullOrBlank() && targetBatchId != null &&
-                        targetBatch.id != targetBatchId)
+                    (targetBatchId != null && targetBatchId > 0 && targetBatch.id != targetBatchId)
                 ) {
                     android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: deterministic batch resolution required for item ${item.id}")
                     android.widget.Toast.makeText(getApplication(), "Stock adjustment requires selecting a specific matching batch.", android.widget.Toast.LENGTH_LONG).show()
