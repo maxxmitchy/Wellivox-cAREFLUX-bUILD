@@ -251,7 +251,7 @@ fun CarefluxTaskCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 // Task identity leads; deadline and controls share a compact rail.
@@ -511,7 +511,7 @@ fun CarefluxTaskCard(
                             .clip(RoundedCornerShape(10.dp))
                             .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.52f))
                             .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.8f)), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
                             .testTag("${testTag}_inventory_requirement_banner")
                     ) {
                         Row(
@@ -520,8 +520,8 @@ fun CarefluxTaskCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(9.dp))
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(CarefluxTheme.colors.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -897,7 +897,7 @@ fun CarefluxTaskCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -910,9 +910,9 @@ fun CarefluxTaskCard(
                         effectiveState != OperationTaskState.LEGACY_UNRESOLVED
 
                 if (canShowOperationalActions) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.55f))
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.45f))
+                    Spacer(modifier = Modifier.height(6.dp))
                     var showMoreActions by remember { mutableStateOf(false) }
                     val hasSecondaryActions =
                         (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) ||
