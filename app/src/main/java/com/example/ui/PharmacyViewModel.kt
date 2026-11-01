@@ -5123,8 +5123,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val existing = repository.getOperationTaskById(task.id) ?: task
                 val effectiveState = existing.resolveEffectiveState()
-                if (effectiveState != OperationTaskState.UNASSIGNED) {
-                    android.widget.Toast.makeText(getApplication(), "Cannot claim task: task is not in UNASSIGNED state ($effectiveState). Failing closed.", android.widget.Toast.LENGTH_SHORT).show()
+                val isActuallyUnassigned = existing.assignedToUid.isNullOrBlank() &&
+                    (existing.assignedToName.isNullOrBlank() ||
+                        existing.assignedToName.equals("All Staff", ignoreCase = true) ||
+                        existing.assignedToName.equals("Unassigned", ignoreCase = true))
+                if (!isActuallyUnassigned || existing.isCompleted ||
+                    effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
+                    effectiveState == OperationTaskState.RESOLVED ||
+                    effectiveState == OperationTaskState.LEGACY_UNRESOLVED
+                ) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "Cannot claim task: it is no longer available to claim. Refresh the task and try again.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                     return@launch
                 }
 
