@@ -139,24 +139,32 @@ fun CarefluxTaskCard(
         else -> CarefluxTheme.colors.outline
     }
 
-    val cardBorderWidth = if (isHighlighted) 2.dp else 1.dp
-
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(14.dp))
+            // A notification target is already identified by its teal banner.
+            // Keep only a quiet outline instead of the heavier status-colored frame.
+            .then(
+                if (isHighlighted) {
+                    Modifier.border(
+                        0.75.dp,
+                        CarefluxTheme.colors.outlineVariant.copy(alpha = 0.45f),
+                        RoundedCornerShape(14.dp)
+                    )
+                } else {
+                    Modifier.border(1.dp, cardBorderColor, RoundedCornerShape(14.dp))
+                }
+            )
             .testTag(testTag),
         colors = CardDefaults.cardColors(
             containerColor = when {
-                isHighlighted -> CarefluxTheme.colors.primary.copy(alpha = 0.05f)
+                isHighlighted -> CarefluxTheme.colors.surface
                 task.isCompleted -> CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)
                 else -> CarefluxTheme.colors.surface
             }
         ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isHighlighted) 1.dp else 0.dp
-        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = CarefluxTheme.shapes.card
     ) {
         Column {
@@ -235,8 +243,11 @@ fun CarefluxTaskCard(
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
                             .background(
-                                if (isOverdue) CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f)
-                                else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f)
+                                when {
+                                    isHighlighted -> CarefluxTheme.colors.surface
+                                    isOverdue -> CarefluxTheme.colors.taskOverdueBorder.copy(alpha = 0.16f)
+                                    else -> CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f)
+                                }
                             )
                             .padding(horizontal = 6.dp, vertical = 12.dp)
                             .testTag("${testTag}_urgency_panel"),
