@@ -919,14 +919,23 @@ fun CarefluxTaskCard(
                         (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) ||
                         (isUserSupervisor && onDeleteClick != null)
 
-                    val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
-                    val canComplete = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
+                    // Ownership controls the workflow: an unassigned task must be claimed
+                    // before any execution or verification action can be offered.
+                    val canClaim = effectiveState == OperationTaskState.UNASSIGNED &&
+                        isUnassigned && onClaimClick != null
+                    val canExecute = effectiveState == OperationTaskState.ASSIGNED &&
+                        isAssignedToMe && isBranchValid
+                    val handleVerify = canExecute &&
+                        (onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null)
+                    val showPrimaryAction = canClaim || handleVerify
                     val primaryActionLabel = when {
+                        canClaim && isTaskBeingClaimed -> "Claiming task…"
+                        canClaim -> "Claim task"
                         task.isInventoryWorkflowTask -> "Verify & reconcile"
                         onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with compliance"
                         else -> "Complete task"
                     }
-                    val primaryActionEnabled = canComplete
+                    val primaryActionEnabled = isBranchValid && (!canClaim || !isTaskBeingClaimed)
                     val primaryAction = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -941,6 +950,7 @@ fun CarefluxTaskCard(
                             onClickLabel = primaryActionLabel,
                             onClick = {
                                 when {
+                                    canClaim -> onClaimClick?.invoke(task)
                                     onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
                                     onVerifyClick != null -> showVerificationSheet = true
                                     onCompleteClick != null -> onCompleteClick(task)
@@ -948,7 +958,7 @@ fun CarefluxTaskCard(
                                 }
                             }
                         )
-                        .testTag("${testTag}_complete_btn")
+                        .testTag(if (canClaim) "${testTag}_claim_btn" else "${testTag}_complete_btn")
 
                     Row(
                         modifier = Modifier
@@ -957,14 +967,14 @@ fun CarefluxTaskCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (handleVerify) {
+                        if (showPrimaryAction) {
                             Row(
                                 modifier = primaryAction.padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
+                                    imageVector = if (canClaim) Icons.Filled.PersonAdd else Icons.Filled.CheckCircle,
                                     contentDescription = null,
                                     tint = if (primaryActionEnabled) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
