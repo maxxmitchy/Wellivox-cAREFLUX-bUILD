@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -418,6 +419,8 @@ fun PharmacyHomeContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            // Each row takes the height of its tallest card; no global card height.
+                            .height(IntrinsicSize.Min)
                             .testTag("needs_attention_grid"),
                         horizontalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.sm),
                         verticalAlignment = Alignment.Top
