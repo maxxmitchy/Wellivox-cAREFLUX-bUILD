@@ -921,10 +921,18 @@ fun CarefluxTaskCard(
 
                     // Ownership controls the workflow: an unassigned task must be claimed
                     // before any execution or verification action can be offered.
-                    val canClaim = effectiveState == OperationTaskState.UNASSIGNED &&
-                        isUnassigned && onClaimClick != null
-                    val canExecute = effectiveState == OperationTaskState.ASSIGNED &&
-                        isAssignedToMe && isBranchValid
+                    val canClaim = isUnassigned &&
+                        !task.isCompleted &&
+                        effectiveState != OperationTaskState.COMPLETED_PENDING_APPROVAL &&
+                        effectiveState != OperationTaskState.RESOLVED &&
+                        effectiveState != OperationTaskState.LEGACY_UNRESOLVED &&
+                        onClaimClick != null
+                    // OVERDUE is an urgency overlay, not an ownership state: an overdue
+                    // task can still be claimed, and its owner can still work on it.
+                    val canExecute = effectiveState in setOf(
+                        OperationTaskState.ASSIGNED,
+                        OperationTaskState.OVERDUE
+                    ) && isAssignedToMe && isBranchValid
                     val handleVerify = canExecute &&
                         (onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null)
                     val showPrimaryAction = canClaim || handleVerify
