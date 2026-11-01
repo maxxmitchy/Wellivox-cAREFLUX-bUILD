@@ -425,7 +425,7 @@ fun CarefluxTaskCard(
                     )
                     Text(
                         text = when {
-                            isUnassigned -> "Unassigned · available to claim"
+                            isUnassigned -> "Unassigned"
                             isAssignedToMe -> "Assigned to you"
                             else -> "Assigned to ${displayAssignee}"
                         },
@@ -955,34 +955,19 @@ fun CarefluxTaskCard(
                     HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.55f))
                     Spacer(modifier = Modifier.height(8.dp))
                     var showMoreActions by remember { mutableStateOf(false) }
-                    val canClaimUnassigned = isUnassigned &&
-                        onClaimClick != null &&
-                        isBranchValid &&
-                        !isTaskBeingClaimed &&
-                        !task.isCompleted &&
-                        effectiveState != OperationTaskState.RESOLVED &&
-                        effectiveState != OperationTaskState.LEGACY_UNRESOLVED &&
-                        effectiveState != OperationTaskState.COMPLETED_PENDING_APPROVAL
                     val hasSecondaryActions =
-                        canClaimUnassigned ||
                         (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) ||
                         (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) ||
                         (isUserSupervisor && onDeleteClick != null)
 
                     val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
                     val canComplete = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
-                    val canClaim = isBranchValid && !isTaskBeingClaimed
                     val primaryActionLabel = when {
-                        effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null ->
-                            if (isTaskBeingClaimed) "Claiming task…" else "Claim task"
                         task.isInventoryWorkflowTask -> "Verify & reconcile"
                         onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with compliance"
                         else -> "Complete task"
                     }
-                    val primaryActionEnabled = when {
-                        effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null -> canClaim
-                        else -> canComplete
-                    }
+                    val primaryActionEnabled = canComplete
                     val primaryAction = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -997,8 +982,6 @@ fun CarefluxTaskCard(
                             onClickLabel = primaryActionLabel,
                             onClick = {
                                 when {
-                                    effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null ->
-                                        onClaimClick(task)
                                     onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
                                     onVerifyClick != null -> showVerificationSheet = true
                                     onCompleteClick != null -> onCompleteClick(task)
@@ -1006,10 +989,7 @@ fun CarefluxTaskCard(
                                 }
                             }
                         )
-                        .testTag(
-                            if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null)
-                                "${testTag}_claim_btn" else "${testTag}_complete_btn"
-                        )
+                        .testTag("${testTag}_complete_btn")
 
                     Row(
                         modifier = Modifier
@@ -1018,15 +998,14 @@ fun CarefluxTaskCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (handleVerify || (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null)) {
+                        if (handleVerify) {
                             Row(
                                 modifier = primaryAction.padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null)
-                                        Icons.Filled.Handshake else Icons.Filled.CheckCircle,
+                                    imageVector = Icons.Filled.CheckCircle,
                                     contentDescription = null,
                                     tint = if (primaryActionEnabled) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
@@ -1057,18 +1036,6 @@ fun CarefluxTaskCard(
                                     expanded = showMoreActions,
                                     onDismissRequest = { showMoreActions = false }
                                 ) {
-                                    if (canClaimUnassigned) {
-                                        DropdownMenuItem(
-                                            text = { Text("Claim task") },
-                                            leadingIcon = { Icon(Icons.Filled.Handshake, contentDescription = null) },
-                                            onClick = {
-                                                showMoreActions = false
-                                                if (isBranchValid && isUnassigned && !isTaskBeingClaimed) {
-                                                    onClaimClick?.invoke(task)
-                                                }
-                                            }
-                                        )
-                                    }
                                     if (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) {
                                         DropdownMenuItem(
                                             text = { Text("Reassign") },
