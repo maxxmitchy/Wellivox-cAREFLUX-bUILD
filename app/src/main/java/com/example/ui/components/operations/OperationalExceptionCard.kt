@@ -250,7 +250,8 @@ fun OperationalExceptionCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            // Compact exception cards size to their content; avoid artificial empty height.
+            // In the intrinsic-height grid row, match the tallest sibling card.
+            .then(if (compact) Modifier.fillMaxHeight() else Modifier)
             .clip(CarefluxTheme.shapes.card)
             .then(
                 if (compact) Modifier.clickable(
@@ -266,6 +267,7 @@ fun OperationalExceptionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (compact) Modifier.fillMaxHeight() else Modifier)
                 .padding(if (compact) 8.dp else 12.dp)
         ) {
             // Header Row
@@ -348,7 +350,11 @@ fun OperationalExceptionCard(
                 modifier = Modifier.padding(bottom = if (compact) 8.dp else 12.dp)
             )
 
-            // Keep the action directly after the content in compact cards.
+            // The row's tallest card determines shared height; anchor shorter-card actions.
+            if (compact) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
             // Keep exception actions lightweight: text links with a trailing arrow,
             // rather than another row of filled buttons.
             Row(
