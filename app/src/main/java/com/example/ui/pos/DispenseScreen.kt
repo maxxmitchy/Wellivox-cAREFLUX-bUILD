@@ -144,6 +144,7 @@ private fun DispenseSessionSharedBar(
     val actionState by viewModel.dispenseSessionActionState.collectAsStateWithLifecycle()
     val canOverride by viewModel.canOverrideDispenseSessionClaim.collectAsStateWithLifecycle()
     val currentUid = viewModel.getCurrentUserUid()
+    var sessionToEnd by remember { mutableStateOf<String?>(null) }
 
     if (sessions.isEmpty() && actionState is PharmacyViewModel.DispenseSessionActionState.Idle) return
 
@@ -170,6 +171,27 @@ private fun DispenseSessionSharedBar(
 
                 if (index > 0) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                }
+
+                if (sessionToEnd == session.globalId) {
+                    AlertDialog(
+                        onDismissRequest = { sessionToEnd = null },
+                        title = { Text("End dispensing session?") },
+                        text = { Text("This closes the shared counter, releases its claim and removes it from active sessions on synced devices. Session history is retained.") },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    viewModel.endDispenseSession(session.globalId)
+                                    sessionToEnd = null
+                                },
+                                enabled = !isBusy,
+                                modifier = Modifier.testTag("confirm_end_dispense_session")
+                            ) { Text("End session", color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { sessionToEnd = null }) { Text("Keep open") }
+                        }
+                    )
                 }
 
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -205,6 +227,15 @@ private fun DispenseSessionSharedBar(
                         }
                     }
 
+                    if (isCreator || isClaimedByMe || canOverride) {
+                        TextButton(
+                            onClick = { sessionToEnd = session.globalId },
+                            enabled = !isBusy,
+                            modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                .testTag("end_dispense_session_${session.globalId}")
+                        ) { Text("End") }
+                    }
+
                     when {
                         isAvailable && !isCreator -> {
                             TextButton(onClick = { viewModel.claimDispenseSession(session.globalId) }, enabled = !isBusy, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) { Text("Claim") }
@@ -238,6 +269,7 @@ private fun DispenseSessionSharedBar(
                         text = when (state.action) {
                             "CLAIM" -> "Session claimed. The dispensing cart is now yours."
                             "OPEN" -> "Dispensing session reopened."
+                            "CANCEL" -> "Dispensing session ended. History has been retained."
                             else -> "Session released and available to the branch."
                         },
                         style = MaterialTheme.typography.bodySmall, color = OKGreen,

@@ -1393,6 +1393,14 @@ class PharmacyRepository(
             sessionId, branchId, actorUid, allowManagerOverride, sessionOutbox, activity, activityOutbox
         )
 
+    suspend fun cancelDispenseSessionWithOutboxes(
+        sessionId: String, branchId: String, actorUid: String, allowManagerOverride: Boolean,
+        sessionOutbox: com.example.data.sync.SyncOutboxRecord, activity: DispenseActivity,
+        activityOutbox: com.example.data.sync.SyncOutboxRecord
+    ): DispenseSession = pharmacyDao.cancelDispenseSessionWithOutboxes(
+        sessionId, branchId, actorUid, allowManagerOverride, sessionOutbox, activity, activityOutbox
+    )
+
     suspend fun ingestRemoteDispenseSession(session: DispenseSession): Boolean =
         pharmacyDao.executeRemoteDispenseSessionIngestionTransaction(session)
 

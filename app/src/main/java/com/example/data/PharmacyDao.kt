@@ -51,10 +51,53 @@ interface PharmacyDao {
         require(actorUid.isNotBlank()) { "Dispensing mutation actor is required" }
         val session = getDispenseSession(sessionId)
             ?: throw IllegalStateException("Dispensing session no longer exists")
+        check(session.status == "ACTIVE" || session.status == "STALE") {
+            "This dispensing session has already ended"
+        }
         val claimant = session.claimedByUid
         check(claimant.isNullOrBlank() || claimant == actorUid) {
             "Dispensing session is claimed by another pharmacist"
         }
+    }
+
+    @Transaction
+    suspend fun cancelDispenseSessionWithOutboxes(
+        sessionId: String, branchId: String, actorUid: String, allowManagerOverride: Boolean,
+        sessionOutbox: com.example.data.sync.SyncOutboxRecord,
+        activity: DispenseActivity,
+        activityOutbox: com.example.data.sync.SyncOutboxRecord
+    ): DispenseSession {
+        require(sessionOutbox.entityType == "DISPENSE_SESSION" && sessionOutbox.branchId == branchId &&
+            sessionOutbox.entityId == sessionId && sessionOutbox.originatingUserUid == actorUid) {
+            "Dispensing session end outbox identity mismatch"
+        }
+        require(activity.eventType == "SESSION_CANCELLED" && activity.sessionId == sessionId &&
+            activity.branchId == branchId && activity.actorUid == actorUid &&
+            activity.originatingUserUid == actorUid) { "Dispensing session end activity mismatch" }
+        require(activityOutbox.entityType == "DISPENSE_ACTIVITY" && activityOutbox.branchId == branchId &&
+            activityOutbox.entityId == activity.globalId && activityOutbox.originatingUserUid == actorUid) {
+            "Dispensing session end activity outbox mismatch"
+        }
+        val current = getDispenseSession(sessionId)
+            ?: throw IllegalStateException("Dispensing session no longer exists")
+        require(current.branchId == branchId) { "Dispensing session branch mismatch" }
+        require(current.status == "ACTIVE" || current.status == "STALE") { "This dispensing session has already ended" }
+        require(current.createdByUid == actorUid || current.claimedByUid == actorUid || allowManagerOverride) {
+            "Only the session creator, current pharmacist, or an authorised branch manager can end this session"
+        }
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            status = "CANCELLED", claimedByUid = null, claimedByName = null,
+            updatedAt = now, lastActivityAt = now, cancelledAt = now, version = current.version + 1
+        )
+        val persistedActivity = activity.copy(createdAt = now)
+        updateDispenseSession(updated)
+        insertDispenseActivity(persistedActivity)
+        insertOutboxRecord(sessionOutbox.copy(payloadJson =
+            com.example.data.DispenseWorkspaceMapper.json(com.example.data.DispenseWorkspaceMapper.sessionMap(updated))))
+        insertOutboxRecord(activityOutbox.copy(payloadJson =
+            com.example.data.DispenseWorkspaceMapper.json(com.example.data.DispenseWorkspaceMapper.activityMap(persistedActivity))))
+        return updated
     }
 
     @Query("SELECT * FROM dispense_sessions WHERE branchId = :branchId AND status IN ('ACTIVE', 'STALE') ORDER BY lastActivityAt DESC")

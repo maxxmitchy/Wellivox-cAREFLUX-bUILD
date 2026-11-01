@@ -10209,6 +10209,57 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
+    fun endDispenseSession(sessionId: String): kotlinx.coroutines.Job =
+        viewModelScope.launch(Dispatchers.IO) {
+            _dispenseSessionActionState.value = DispenseSessionActionState.Loading
+            try {
+                val branchId = getActiveBranchId()
+                val uid = getCurrentUserUid()
+                val name = _currentPharmacistName.value.orEmpty()
+                require(branchId.isNotBlank() && uid.isNotBlank()) { "An active branch and authenticated user are required" }
+                val current = repository.pharmacyDao.getDispenseSessionForBranch(branchId, sessionId)
+                    ?: throw IllegalStateException("Dispensing session not found in active branch")
+                val managerOverride = _currentPharmacistRole.value?.equals("Branch Manager", true) == true || isCurrentUserAdmin()
+                require(current.createdByUid == uid || current.claimedByUid == uid || managerOverride) {
+                    "Only the session creator, current pharmacist, or an authorised branch manager can end this session"
+                }
+                val now = System.currentTimeMillis()
+                val sessionTx = java.util.UUID.randomUUID().toString()
+                val activityTx = java.util.UUID.randomUUID().toString()
+                val activity = DispenseActivity(
+                    sessionId = sessionId, branchId = branchId, actorUid = uid, actorName = name,
+                    eventType = "SESSION_CANCELLED", createdAt = now,
+                    clientTransactionId = activityTx, originatingUserUid = uid
+                )
+                val sessionOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId, entityType = "DISPENSE_SESSION", entityId = sessionId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.sessionMap(current)),
+                    clientTransactionId = sessionTx, originatingUserUid = uid
+                )
+                val activityOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId, entityType = "DISPENSE_ACTIVITY", entityId = activity.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.activityMap(activity)),
+                    clientTransactionId = activityTx, originatingUserUid = uid
+                )
+                repository.cancelDispenseSessionWithOutboxes(
+                    sessionId, branchId, uid, managerOverride, sessionOutbox, activity, activityOutbox
+                )
+                if (_activeDispenseSessionId.value == sessionId) {
+                    _activeDispenseSessionId.value = null
+                    _cart.value = emptyList()
+                    prefs.edit().remove("active_dispense_session_id").apply()
+                }
+                _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "CANCEL")
+            } catch (e: Exception) {
+                _dispenseSessionActionState.value = PharmacyViewModel.DispenseSessionActionState.Error(
+                    e.message?.takeIf { it.isNotBlank() } ?: "Unable to end dispensing session"
+                )
+                android.util.Log.w("PharmacyViewModel", "Unable to end dispensing session $sessionId: ${e.localizedMessage}")
+            }
+        }
+
     private suspend fun reconcileRemoteDispenseWorkspace(
         sessionMaps: List<Map<String, Any>>,
         itemMaps: List<Map<String, Any>>,
