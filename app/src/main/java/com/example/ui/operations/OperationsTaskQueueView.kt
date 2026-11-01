@@ -711,7 +711,10 @@ fun OperationsTaskQueueView(
                     task = task,
                     currentUserId = currentUserId,
                     isHighlighted = isTargeted,
-                    isUnassigned = task.resolveEffectiveState() == OperationTaskState.UNASSIGNED,
+                    isUnassigned = task.assignedToUid.isNullOrBlank() &&
+                        (task.assignedToName.isNullOrBlank() ||
+                            task.assignedToName.equals("All Staff", ignoreCase = true) ||
+                            task.assignedToName.equals("Unassigned", ignoreCase = true)),
                     isTaskBeingClaimed = task.id in claimingTaskIds,
                     isUserSupervisor = isManager,
                     isBranchAssigned = isBranchAssigned,
