@@ -265,16 +265,19 @@ private fun DispenseSessionSharedBar(
                     Text(text = state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp).testTag("dispense_session_action_error"))
                 }
                 is PharmacyViewModel.DispenseSessionActionState.Success -> {
-                    Text(
-                        text = when (state.action) {
-                            "CLAIM" -> "Session claimed. The dispensing cart is now yours."
-                            "OPEN" -> "Dispensing session reopened."
-                            "CANCEL" -> "Dispensing session ended. History has been retained."
-                            else -> "Session released and available to the branch."
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = OKGreen,
-                        modifier = Modifier.padding(top = 4.dp).testTag("dispense_session_action_success")
-                    )
+                    // Ending a session closes it and removes it from the active workspace;
+                    // do not leave a persistent success banner in the shared-session panel.
+                    if (state.action != "CANCEL") {
+                        Text(
+                            text = when (state.action) {
+                                "CLAIM" -> "Session claimed. The dispensing cart is now yours."
+                                "OPEN" -> "Dispensing session reopened."
+                                else -> "Session released and available to the branch."
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = OKGreen,
+                            modifier = Modifier.padding(top = 4.dp).testTag("dispense_session_action_success")
+                        )
+                    }
                 }
                 PharmacyViewModel.DispenseSessionActionState.Idle -> Unit
             }
