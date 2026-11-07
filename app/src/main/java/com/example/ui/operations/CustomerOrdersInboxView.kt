@@ -42,6 +42,7 @@ import java.util.Locale
 fun CustomerOrdersInboxView(
     orders: List<Map<String, Any>>,
     isBranchAssigned: Boolean,
+    errorMessage: String? = null,
     modifier: Modifier = Modifier
 ) {
     val sortedOrders = remember(orders) {
@@ -72,6 +73,10 @@ fun CustomerOrdersInboxView(
             !isBranchAssigned -> InboxMessage(
                 title = "Branch identity unavailable",
                 message = "Select an authorised branch before viewing customer order requests."
+            )
+            !errorMessage.isNullOrBlank() -> InboxMessage(
+                title = "Customer order inbox unavailable",
+                message = errorMessage
             )
             sortedOrders.isEmpty() -> InboxMessage(
                 title = "No incoming customer orders",
