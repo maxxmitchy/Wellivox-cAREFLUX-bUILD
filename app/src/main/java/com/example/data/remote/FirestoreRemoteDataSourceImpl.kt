@@ -2025,8 +2025,36 @@ class FirestoreRemoteDataSourceImpl(
                 }
             }
 
+            val existingPharmacyId = existingBranchDoc.getString("pharmacyId")?.trim().orEmpty()
+            val pharmacyRef = if (existingPharmacyId.isNotBlank()) {
+                firestore.collection("pharmacies").document(existingPharmacyId)
+            } else {
+                firestore.collection("pharmacies").document()
+            }
+            val existingPharmacy = pharmacyRef.get().await()
+            if (existingPharmacyId.isNotBlank() &&
+                (!existingPharmacy.exists() || existingPharmacy.getString("ownerUid") != uid ||
+                    existingPharmacy.getString("status") != "active")
+            ) {
+                return Result.failure(IllegalStateException("The branch is linked to a pharmacy workspace that this account cannot administer."))
+            }
+            val pharmacyId = pharmacyRef.id
+            val now = System.currentTimeMillis()
+            val pharmacyMap = mapOf(
+                "id" to pharmacyId,
+                "name" to cleanName,
+                "ownerUid" to uid,
+                "createdBy" to uid,
+                "status" to "active",
+                "timezone" to "Africa/Lagos",
+                "schemaVersion" to 1,
+                "createdAt" to now,
+                "updatedAt" to now
+            )
+
             val branchMap = buildInitialBranchMap(
                 finalBranchCode = finalBranchCode,
+                pharmacyId = pharmacyId,
                 cleanName = cleanName,
                 cleanLga = cleanLga,
                 cleanState = cleanState,
@@ -2083,6 +2111,9 @@ class FirestoreRemoteDataSourceImpl(
             updateMap.remove("isSystemAdmin")
 
             val batch = firestore.batch()
+            if (!existingPharmacy.exists()) {
+                batch.set(pharmacyRef, pharmacyMap)
+            }
             batch.set(branchRef, branchMap, com.google.firebase.firestore.SetOptions.merge())
 
             // 1. Preserve legacy single branch membership remotely if present
@@ -3107,6 +3138,7 @@ class FirestoreRemoteDataSourceImpl(
         @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
         fun buildInitialBranchMap(
             finalBranchCode: String,
+            pharmacyId: String,
             cleanName: String,
             cleanLga: String,
             cleanState: String,
@@ -3117,6 +3149,7 @@ class FirestoreRemoteDataSourceImpl(
         ): Map<String, Any> {
             return mapOf(
                 "id" to finalBranchCode,
+                "pharmacyId" to pharmacyId,
                 "name" to cleanName,
                 // Keep the user-entered City / LGA value available for display while
                 // retaining the existing lga field used by branch administration.
