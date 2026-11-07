@@ -53,6 +53,7 @@ class PharmacyRepository(
     fun observeBranchCustomerMedications(branchId: String = ""): Flow<List<Map<String, Any>>> = remoteDataSource.observeBranchCustomerMedications(branchId)
     fun observeBranchInterventions(branchId: String = ""): Flow<List<Map<String, Any>>> = remoteDataSource.observeBranchInterventions(branchId)
     fun observeBranchOperationTasks(branchId: String = ""): Flow<List<Map<String, Any>>> = remoteDataSource.observeBranchOperationTasks(branchId)
+    fun observeBranchCustomerOrderInbox(branchId: String = ""): Flow<List<Map<String, Any>>> = remoteDataSource.observeBranchCustomerOrderInbox(branchId)
     fun observeBranchReceipts(branchId: String = ""): Flow<List<Map<String, Any>>> = remoteDataSource.observeBranchReceipts(branchId)
     fun observeBranchAuditLogs(branchId: String = ""): Flow<List<Map<String, Any>>> = remoteDataSource.observeBranchAuditLogs(branchId)
     fun observeAllPharmacists(): Flow<List<Map<String, Any>>> = remoteDataSource.observeAllPharmacists()
