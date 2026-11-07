@@ -780,6 +780,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val activePostDispatchConfirmAlert = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CustomerAlert?>(null)
 
     val operationTasks: StateFlow<List<OperationTask>>
+    val customerOrderInbox: StateFlow<List<Map<String, Any>>>
     val receipts: StateFlow<List<Receipt>>
     val inventoryItems: StateFlow<List<InventoryItem>>
     val lowStockItems: StateFlow<List<InventoryItem>>
@@ -1938,6 +1939,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+        customerOrderInbox = _currentPharmacistBranchId
+            .flatMapLatest { branchId ->
+                if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.observeBranchCustomerOrderInbox(branchId)
+            }
+            .catch { error ->
+                android.util.Log.w("PharmacyViewModel", "Customer order inbox observer failed: ${error.localizedMessage}")
+                emit(emptyList())
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
 
         inventoryItems = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
             val b = branch ?: ""
