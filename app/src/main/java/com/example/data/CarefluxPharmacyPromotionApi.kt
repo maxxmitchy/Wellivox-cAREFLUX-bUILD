@@ -1,6 +1,5 @@
 package com.example.data
 
-import android.content.Context
 import android.net.Uri
 import com.example.BuildConfig
 import com.example.data.auth.AuthRepository
@@ -19,7 +18,6 @@ import java.util.concurrent.TimeUnit
 
 /** Separate client for the Careflux consumer API. It never reuses the messaging gateway. */
 class CarefluxPharmacyPromotionApi(
-    private val context: Context,
     private val authRepository: AuthRepository = AuthRepository(),
     private val storage: FirebaseStorage = FirebaseStorage.getInstance(),
     private val http: OkHttpClient = OkHttpClient.Builder()
