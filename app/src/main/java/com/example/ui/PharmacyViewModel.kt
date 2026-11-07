@@ -11124,6 +11124,62 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
      * caches only. Observe branches/{activeBranchId} so remote renames are reflected immediately
      * and a stale cached name cannot remain visible after Firestore supplies the branch.
      */
+    /**
+     * Explicitly opts the active branch in/out of the customer marketplace.
+     * Authorization is rechecked against the canonical branch document before writing;
+     * Firestore rules independently enforce creator/manager/admin authority.
+     */
+    fun setActiveBranchMarketplacePublication(enabled: Boolean, onFinished: (Boolean, String) -> Unit = { _, _ -> }) {
+        val branchId = _currentPharmacistBranchId.value?.trim().orEmpty()
+        val actorUid = getCurrentUserUid().trim()
+        if (branchId.isBlank() || actorUid.isBlank()) {
+            onFinished(false, "An authenticated active branch is required.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (!repository.isUserAuthorizedForBranchAdmin(actorUid, branchId)) {
+                    withContext(Dispatchers.Main) { onFinished(false, "Only this branch's manager, creator, or a System Administrator can change publication.") }
+                    return@launch
+                }
+                val branch = repository.getRemoteDocument("branches", branchId).getOrElse {
+                    withContext(Dispatchers.Main) { onFinished(false, "Unable to verify the branch record: ${it.localizedMessage}") }
+                    return@launch
+                } ?: run {
+                    withContext(Dispatchers.Main) { onFinished(false, "The active branch record could not be found.") }
+                    return@launch
+                }
+                if (enabled && !com.example.data.canBranchOptIntoMarketplace(branch)) {
+                    withContext(Dispatchers.Main) {
+                        onFinished(false, "Complete the active branch name, LGA/city, and state before publishing.")
+                    }
+                    return@launch
+                }
+                val result = repository.updateRemoteDocumentFields(
+                    "branches",
+                    branchId,
+                    mapOf(
+                        "marketplaceEnabled" to enabled,
+                        "marketplaceUpdatedAt" to System.currentTimeMillis(),
+                        "marketplaceUpdatedBy" to actorUid
+                    )
+                )
+                withContext(Dispatchers.Main) {
+                    if (result.isSuccess) {
+                        _isMarketplaceEnabled.value = enabled
+                        onFinished(true, if (enabled) "Branch publication preference saved. Listings appear only when eligible stock is available." else "Branch removed from the customer marketplace.")
+                    } else {
+                        onFinished(false, "Could not save publication preference: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}")
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onFinished(false, "Could not update marketplace publication: ${e.localizedMessage ?: "Unknown error"}")
+                }
+            }
+        }
+    }
+
     private fun observeActiveBranchDisplayMetadata(branchId: String) {
         activeBranchMetadataJob?.cancel()
         activeBranchMetadataJob = null
