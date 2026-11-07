@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -21,6 +22,7 @@ enum class OperationsSubTab(val tabId: String, val title: String, val icon: Imag
     MY_WORK("my_work", "My Work", Icons.Default.Person),
     TASK_QUEUE("task_queue", "Task Queue", Icons.Default.FormatListBulleted),
     EXCEPTIONS("exceptions", "Exceptions", Icons.Default.Warning),
+    CUSTOMER_ORDERS("customer_orders", "Customer Orders", Icons.Default.ShoppingCart),
     AUDITS("audits", "Audits", Icons.Default.FactCheck);
 
     val id: String get() = tabId
