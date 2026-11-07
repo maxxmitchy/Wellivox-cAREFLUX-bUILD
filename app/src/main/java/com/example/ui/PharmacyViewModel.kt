@@ -942,6 +942,165 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             ?: ""
     }
 
+
+    private val promotionApi by lazy {
+        com.example.data.CarefluxPharmacyPromotionApi(getApplication<Application>(), authRepository)
+    }
+
+    private val _pharmacyPromotionContext = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?>(null)
+    val pharmacyPromotionContext: StateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?> = _pharmacyPromotionContext.asStateFlow()
+
+    private val _pharmacyPromotionHistory = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CarefluxPharmacyPromotionApi.PromotionRecord>>(emptyList())
+    val pharmacyPromotionHistory: StateFlow<List<com.example.data.CarefluxPharmacyPromotionApi.PromotionRecord>> = _pharmacyPromotionHistory.asStateFlow()
+
+    private val _pharmacyPromotionLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val pharmacyPromotionLoading: StateFlow<Boolean> = _pharmacyPromotionLoading.asStateFlow()
+
+    private val _pharmacyPromotionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val pharmacyPromotionError: StateFlow<String?> = _pharmacyPromotionError.asStateFlow()
+
+    private val _adminPromotionQueue = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CarefluxPharmacyPromotionApi.ReviewPromotion>>(emptyList())
+    val adminPromotionQueue: StateFlow<List<com.example.data.CarefluxPharmacyPromotionApi.ReviewPromotion>> = _adminPromotionQueue.asStateFlow()
+
+    private val _adminPromotionLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val adminPromotionLoading: StateFlow<Boolean> = _adminPromotionLoading.asStateFlow()
+
+    private val _adminPromotionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val adminPromotionError: StateFlow<String?> = _adminPromotionError.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _currentPharmacistBranchId.collectLatest { branchId ->
+                _pharmacyPromotionContext.value = null
+                _pharmacyPromotionHistory.value = emptyList()
+                _pharmacyPromotionError.value = null
+                if (branchId.isNullOrBlank()) return@collectLatest
+                loadPharmacyPromotionContext()
+                loadPharmacyPromotionHistory()
+            }
+        }
+    }
+
+    fun loadPharmacyPromotionContext(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        val branchId = getActiveBranchId()
+        if (branchId.isBlank()) {
+            _pharmacyPromotionContext.value = null
+            onResult(false, "Select an authorised pharmacy branch first.")
+            return
+        }
+        viewModelScope.launch {
+            _pharmacyPromotionLoading.value = true
+            _pharmacyPromotionError.value = null
+            try {
+                val context = withContext(Dispatchers.IO) { promotionApi.getContext(branchId) }
+                if (context.branchId != branchId) throw IllegalStateException("The server returned a different active branch.")
+                _pharmacyPromotionContext.value = context
+                onResult(true, "")
+            } catch (error: Exception) {
+                _pharmacyPromotionContext.value = null
+                val message = error.localizedMessage ?: "Could not load promotion permissions."
+                _pharmacyPromotionError.value = message
+                onResult(false, message)
+            } finally {
+                _pharmacyPromotionLoading.value = false
+            }
+        }
+    }
+
+    fun loadPharmacyPromotionHistory() {
+        val branchId = getActiveBranchId()
+        if (branchId.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val items = withContext(Dispatchers.IO) { promotionApi.listOwnPromotions(branchId) }
+                if (getActiveBranchId() == branchId) _pharmacyPromotionHistory.value = items
+            } catch (error: Exception) {
+                _pharmacyPromotionError.value = error.localizedMessage ?: "Could not load submitted promotions."
+            }
+        }
+    }
+
+    fun submitPharmacyPromotion(
+        uri: Uri,
+        fileName: String,
+        contentType: String,
+        submission: com.example.data.CarefluxPharmacyPromotionApi.PromotionSubmission,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val branchId = getActiveBranchId()
+        if (branchId.isBlank() || !isOnline.value) {
+            onResult(false, if (branchId.isBlank()) "Select an authorised branch first." else "Promotion submissions require an internet connection.")
+            return
+        }
+        if (_pharmacyPromotionContext.value?.canSubmit != true) {
+            onResult(false, "Promotion submission is not authorised for this branch.")
+            return
+        }
+        if ((_pharmacyPromotionContext.value?.remaining ?: 0) <= 0) {
+            onResult(false, "Your pharmacy has used all three promotion submissions for today.")
+            return
+        }
+        viewModelScope.launch {
+            _pharmacyPromotionLoading.value = true
+            _pharmacyPromotionError.value = null
+            try {
+                val path = withContext(Dispatchers.IO) {
+                    promotionApi.uploadBanner(branchId, uri, fileName, contentType)
+                }
+                val submitted = submission.copy(imagePath = path)
+                val id = withContext(Dispatchers.IO) { promotionApi.submit(branchId, submitted) }
+                loadPharmacyPromotionContext()
+                loadPharmacyPromotionHistory()
+                onResult(true, "Promotion submitted for review (reference $id).")
+            } catch (error: Exception) {
+                val message = error.localizedMessage ?: "Promotion submission failed."
+                _pharmacyPromotionError.value = message
+                onResult(false, message)
+            } finally {
+                _pharmacyPromotionLoading.value = false
+            }
+        }
+    }
+
+    fun loadAdminPromotionQueue(status: String = "pending_review") {
+        if (!_isSystemAdmin.value) {
+            _adminPromotionError.value = "System administrator access is required."
+            return
+        }
+        viewModelScope.launch {
+            _adminPromotionLoading.value = true
+            _adminPromotionError.value = null
+            try {
+                _adminPromotionQueue.value = withContext(Dispatchers.IO) { promotionApi.listReviewQueue(status) }
+            } catch (error: Exception) {
+                _adminPromotionError.value = error.localizedMessage ?: "Could not load promotion review queue."
+            } finally {
+                _adminPromotionLoading.value = false
+            }
+        }
+    }
+
+    fun reviewPharmacyPromotion(
+        promotionId: String,
+        action: String,
+        reason: String = "",
+        onResult: (Boolean, String) -> Unit
+    ) {
+        if (!_isSystemAdmin.value) {
+            onResult(false, "System administrator access is required.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { promotionApi.review(promotionId, action, reason) }
+                loadAdminPromotionQueue(if (action == "approve") "approved" else if (action == "pause") "paused" else "rejected")
+                onResult(true, "Promotion review decision saved.")
+            } catch (error: Exception) {
+                onResult(false, error.localizedMessage ?: "Could not save promotion review decision.")
+            }
+        }
+    }
+
     fun getCurrentUserUid(): String {
         return authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() }
             ?: prefs.getString("cached_uid", null)?.takeIf { it.isNotBlank() }
@@ -1335,6 +1494,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             _isSystemAdmin.value = false
             _authorizedBranches.value = emptyList()
             _branchStaffList.value = emptyList()
+            _pharmacyPromotionContext.value = null
+            _pharmacyPromotionHistory.value = emptyList()
+            _pharmacyPromotionError.value = null
+            _adminPromotionQueue.value = emptyList()
+            _adminPromotionError.value = null
             activeSyncBranchId = null
 
             prefs.edit()
