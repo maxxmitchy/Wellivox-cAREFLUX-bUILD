@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
@@ -9,6 +10,7 @@ class FirestoreRemoteDataSourceImplTest {
     fun buildInitialBranchMap_disablesAiContentAndPharmacyTriageForNewPharmacy() {
         val branch = FirestoreRemoteDataSourceImpl.buildInitialBranchMap(
             finalBranchCode = "CF-123456",
+            pharmacyId = "pharmacy-1",
             cleanName = "Test Pharmacy",
             cleanLga = "Ikeja",
             cleanState = "Lagos",
@@ -18,6 +20,7 @@ class FirestoreRemoteDataSourceImplTest {
             createdAt = 1L
         )
 
+        assertEquals("pharmacy-1", branch["pharmacyId"])
         assertFalse(branch["aiContentEnabled"] as Boolean)
         assertFalse(branch["triageEnabled"] as Boolean)
     }
