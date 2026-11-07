@@ -83,6 +83,16 @@ android {
     targetCompatibility = JavaVersion.VERSION_11
   }
   buildFeatures { compose = true; buildConfig = true }
+
+  // Consumer marketplace API is deliberately separate from the messaging gateway.
+  // Blank means promotion publishing/review is unavailable; no fake host is inferred.
+  val consumerApiUrl = (project.findProperty("CAREFLUX_CONSUMER_API_URL") as? String)
+    ?.trim()?.takeIf { it.isNotBlank() }
+    ?: System.getenv("CAREFLUX_CONSUMER_API_URL")?.trim()?.takeIf { it.isNotBlank() }
+    ?: ""
+  buildTypes.configureEach {
+    buildConfigField("String", "CAREFLUX_CONSUMER_API_URL", "\"$consumerApiUrl\"")
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
