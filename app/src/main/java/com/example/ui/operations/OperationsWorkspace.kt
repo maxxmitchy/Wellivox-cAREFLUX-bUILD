@@ -56,6 +56,7 @@ fun OperationsWorkspace(
     // State collections
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
     val customerOrderInbox by viewModel.customerOrderInbox.collectAsStateWithLifecycle()
+    val customerOrderInboxError by viewModel.customerOrderInboxError.collectAsStateWithLifecycle()
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
@@ -516,7 +517,8 @@ fun OperationsWorkspace(
                 OperationsSubTab.CUSTOMER_ORDERS -> {
                     CustomerOrdersInboxView(
                         orders = customerOrderInbox,
-                        isBranchAssigned = isBranchAssigned
+                        isBranchAssigned = isBranchAssigned,
+                        errorMessage = customerOrderInboxError
                     )
                 }
 
