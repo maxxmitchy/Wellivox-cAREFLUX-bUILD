@@ -998,9 +998,9 @@ service cloud.firestore {
     // The pharmacist app receives a read-only projection for its active branch;
     // all state transitions must use the separately authorised order workflow.
     match /branch_customer_order_inbox/{branchOrderId} {
-      allow read: if isAuth() && isApprovedStaff() && (
+      allow read: if isAuth() && (
         isAdmin() ||
-        (getBranchId() != null && resource.data.branchId == getBranchId())
+        (isApprovedStaff() && getBranchId() != null && resource.data.branchId == getBranchId())
       );
       allow create, update, delete: if false;
     }
