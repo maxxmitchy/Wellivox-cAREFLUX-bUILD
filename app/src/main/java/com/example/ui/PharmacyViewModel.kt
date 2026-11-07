@@ -781,6 +781,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     val operationTasks: StateFlow<List<OperationTask>>
     val customerOrderInbox: StateFlow<List<Map<String, Any>>>
+    private val _customerOrderInboxError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val customerOrderInboxError: StateFlow<String?> = _customerOrderInboxError.asStateFlow()
     val receipts: StateFlow<List<Receipt>>
     val inventoryItems: StateFlow<List<InventoryItem>>
     val lowStockItems: StateFlow<List<InventoryItem>>
@@ -1942,11 +1944,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         customerOrderInbox = _currentPharmacistBranchId
             .flatMapLatest { branchId ->
+                _customerOrderInboxError.value = null
                 if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
                 else repository.observeBranchCustomerOrderInbox(branchId)
             }
             .catch { error ->
                 android.util.Log.w("PharmacyViewModel", "Customer order inbox observer failed: ${error.localizedMessage}")
+                _customerOrderInboxError.value = "Customer order requests could not be loaded. Check connectivity or branch access."
                 emit(emptyList())
             }
             .stateIn(
