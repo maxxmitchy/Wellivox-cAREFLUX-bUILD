@@ -574,6 +574,40 @@ class FirestoreRemoteDataSourceImpl(
         awaitClose { listener?.remove() }
     }
 
+    /**
+     * Customer order intake is a separate server-owned collection. Pharmacist
+     * clients can observe only the active branch projection; writes are denied
+     * by Firestore rules and must go through the trusted customer-order service.
+     */
+    override fun observeBranchCustomerOrderInbox(branchId: String): Flow<List<Map<String, Any>>> = callbackFlow {
+        val fs = firestore
+        if (fs == null || branchId.isBlank()) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
+        val listener = try {
+            fs.collection("branch_customer_order_inbox")
+                .whereEqualTo("branchId", branchId)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        android.util.Log.w("FirestoreRemote", "observeBranchCustomerOrderInbox listen error: ${error.localizedMessage}")
+                        return@addSnapshotListener
+                    }
+                    val list = snapshot?.documents?.map { doc ->
+                        val data = doc.data?.toMutableMap() ?: mutableMapOf()
+                        data["id"] = doc.id
+                        data
+                    } ?: emptyList()
+                    trySend(list)
+                }
+        } catch (e: Exception) {
+            android.util.Log.w("FirestoreRemote", "observeBranchCustomerOrderInbox registration error: ${e.localizedMessage}")
+            null
+        }
+        awaitClose { listener?.remove() }
+    }
+
     override fun observeBranchReceipts(branchId: String): Flow<List<Map<String, Any>>> = callbackFlow {
         val fs = firestore
         if (fs == null) {
