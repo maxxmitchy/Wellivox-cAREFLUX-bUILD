@@ -105,7 +105,6 @@ service firebase.storage {
       }
       allow read: if isPromotionBranchManager() || isSystemAdmin();
       allow create: if isPromotionBranchManager() &&
-        !firestore.exists(/databases/(default)/documents/branches/$(branchId)/_reserved_storage_names/$(fileName)) &&
         request.resource != null &&
         request.resource.size > 0 &&
         request.resource.size <= 5 * 1024 * 1024 &&
