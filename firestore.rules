@@ -994,6 +994,17 @@ service cloud.firestore {
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 
+    // Customer order intake is created by the trusted server (Admin SDK).
+    // The pharmacist app receives a read-only projection for its active branch;
+    // all state transitions must use the separately authorised order workflow.
+    match /branch_customer_order_inbox/{branchOrderId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+      allow create, update, delete: if false;
+    }
+
     match /branch_operation_tasks/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
