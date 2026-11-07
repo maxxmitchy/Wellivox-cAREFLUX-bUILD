@@ -55,6 +55,7 @@ fun OperationsWorkspace(
 
     // State collections
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
+    val customerOrderInbox by viewModel.customerOrderInbox.collectAsStateWithLifecycle()
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
@@ -321,6 +322,7 @@ fun OperationsWorkspace(
                         OperationsSubTab.TASK_QUEUE -> queueTasksCount
                         OperationsSubTab.EXCEPTIONS -> exceptionsCount
                         OperationsSubTab.AUDITS -> auditsCount
+                        OperationsSubTab.CUSTOMER_ORDERS -> customerOrderInbox.count { (it["status"] as? String) == "pending_acceptance" }
                         else -> 0
                     }
 
@@ -508,6 +510,13 @@ fun OperationsWorkspace(
                         },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task }
+                    )
+                }
+
+                OperationsSubTab.CUSTOMER_ORDERS -> {
+                    CustomerOrdersInboxView(
+                        orders = customerOrderInbox,
+                        isBranchAssigned = isBranchAssigned
                     )
                 }
 
