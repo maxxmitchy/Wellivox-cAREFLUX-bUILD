@@ -99,6 +99,16 @@ service cloud.firestore {
         getProfile().role == 'Branch Manager';
     }
 
+    function isOwnedActivePharmacy(pharmacyId) {
+      return isAuth() &&
+        pharmacyId is string &&
+        pharmacyId != "" &&
+        existsAfter(/databases/$(database)/documents/pharmacies/$(pharmacyId)) &&
+        getAfter(/databases/$(database)/documents/pharmacies/$(pharmacyId)).data.id == pharmacyId &&
+        getAfter(/databases/$(database)/documents/pharmacies/$(pharmacyId)).data.ownerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/pharmacies/$(pharmacyId)).data.status == 'active';
+    }
+
     function isBranchCreator(targetBranchId) {
       return targetBranchId != null &&
         targetBranchId != "" &&
@@ -458,21 +468,55 @@ service cloud.firestore {
     // 2. BRANCHES MANAGEMENT
     // ============================================================
 
+    match /pharmacies/{pharmacyId} {
+      allow get: if isAuth() && (
+        isAdmin() ||
+        resource.data.ownerUid == request.auth.uid
+      );
+      allow list: if isAdmin();
+      allow create: if isAuth() &&
+        request.resource.data.id == pharmacyId &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.timezone == 'Africa/Lagos' &&
+        request.resource.data.schemaVersion == 1;
+      // Pharmacy identity and ownership are immutable through client writes.
+      // Future ownership transfers require a dedicated trusted-server workflow.
+      allow update, delete: if false;
+    }
+
     match /branches/{branchId} {
 
       allow read: if isAuth();
 
       allow create: if isAuth() &&
         request.resource.data.id == branchId &&
-        request.resource.data.createdBy == request.auth.uid;
+        request.resource.data.createdBy == request.auth.uid &&
+        isOwnedActivePharmacy(request.resource.data.pharmacyId);
 
-      // Update & Delete: Restricted to Admin or the designated Manager/Creator of THAT SPECIFIC branch
+      // Existing legacy branches may be linked once by their creator/manager
+      // to a pharmacy record they own. Once linked, the parent identity cannot
+      // be changed by ordinary branch profile updates.
       allow update: if isAuth() && (
         isAdmin() ||
         (
           (isBranchManager(branchId) || isBranchCreator(branchId)) &&
           request.resource.data.id == resource.data.id &&
-          request.resource.data.createdBy == resource.data.createdBy
+          request.resource.data.createdBy == resource.data.createdBy &&
+          (
+            (
+              !('pharmacyId' in resource.data) &&
+              (
+                !('pharmacyId' in request.resource.data) ||
+                isOwnedActivePharmacy(request.resource.data.pharmacyId)
+              )
+            ) ||
+            (
+              'pharmacyId' in resource.data &&
+              request.resource.data.pharmacyId == resource.data.pharmacyId
+            )
+          )
         )
       );
 
