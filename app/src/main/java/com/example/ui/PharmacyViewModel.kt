@@ -859,7 +859,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _isMessagingEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val isMessagingEnabled: StateFlow<Boolean> = _isMessagingEnabled.asStateFlow()
 
-    private val _isMarketplaceEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
+    private val _isMarketplaceEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
     val isMarketplaceEnabled: StateFlow<Boolean> = _isMarketplaceEnabled.asStateFlow()
 
     private val _isProcurementEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
@@ -11133,6 +11133,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             _currentPharmacistBranchName.value = "Not Configured"
             _currentPharmacistBranchLocation.value = ""
             _isCurrentUserBranchCreator.value = false
+            _isMarketplaceEnabled.value = false
             return
         }
 
@@ -11150,6 +11151,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             // Never fall back to another branch's cached name.
                             _currentPharmacistBranchName.value = "Branch " + cleanBranchId
                             _currentPharmacistBranchLocation.value = ""
+                            _isMarketplaceEnabled.value = false
                             return@withContext
                         }
 
@@ -11157,6 +11159,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             ?.trim()
                             ?.takeIf { it.isNotBlank() }
                         val remoteLocation = extractBranchLocation(branch)
+                        // Marketplace publication is a persisted branch-level setting.
+                        // Never infer it from the local UI default or a pharmacist feature flag.
+                        _isMarketplaceEnabled.value = branch["marketplaceEnabled"] as? Boolean ?: false
                         _isCurrentUserBranchCreator.value =
                             (branch["createdBy"] as? String)?.trim() == getCurrentUserUid()
 
@@ -11184,8 +11189,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             ?: fallbackName.trim().takeIf { it.isNotBlank() }
             ?: "Branch " + cleanId
         val resolvedLocation = extractBranchLocation(branchDoc)
+        val marketplaceEnabled = branchDoc?.get("marketplaceEnabled") as? Boolean ?: false
 
         withContext(Dispatchers.Main) {
+            _isMarketplaceEnabled.value = marketplaceEnabled
             _currentPharmacistBranchId.value = cleanId
             _currentPharmacistBranchName.value = resolvedName
             _currentPharmacistBranchLocation.value = resolvedLocation
