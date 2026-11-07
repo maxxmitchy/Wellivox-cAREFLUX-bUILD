@@ -11161,7 +11161,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val remoteLocation = extractBranchLocation(branch)
                         // Marketplace publication is a persisted branch-level setting.
                         // Never infer it from the local UI default or a pharmacist feature flag.
-                        _isMarketplaceEnabled.value = branch["marketplaceEnabled"] as? Boolean ?: false
+                        _isMarketplaceEnabled.value = com.example.data.isBranchMarketplacePublished(branch)
                         _isCurrentUserBranchCreator.value =
                             (branch["createdBy"] as? String)?.trim() == getCurrentUserUid()
 
@@ -11189,7 +11189,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             ?: fallbackName.trim().takeIf { it.isNotBlank() }
             ?: "Branch " + cleanId
         val resolvedLocation = extractBranchLocation(branchDoc)
-        val marketplaceEnabled = branchDoc?.get("marketplaceEnabled") as? Boolean ?: false
+        val marketplaceEnabled = com.example.data.isBranchMarketplacePublished(branchDoc)
 
         withContext(Dispatchers.Main) {
             _isMarketplaceEnabled.value = marketplaceEnabled
