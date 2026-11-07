@@ -3131,7 +3131,6 @@ class FirestoreRemoteDataSourceImpl(
 
     companion object {
         @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
-        @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
         fun buildInitialPharmacyMap(
             pharmacyId: String,
             cleanName: String,
