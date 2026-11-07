@@ -31,6 +31,8 @@ interface RemoteDataSource {
     fun observeBranchCustomerMedications(branchId: String = ""): Flow<List<Map<String, Any>>>
     fun observeBranchInterventions(branchId: String = ""): Flow<List<Map<String, Any>>>
     fun observeBranchOperationTasks(branchId: String = ""): Flow<List<Map<String, Any>>>
+    /** Server-created customer requests; branch staff receive a read-only intake projection. */
+    fun observeBranchCustomerOrderInbox(branchId: String = ""): Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
     fun observeBranchReceipts(branchId: String = ""): Flow<List<Map<String, Any>>>
     fun observeBranchAuditLogs(branchId: String = ""): Flow<List<Map<String, Any>>>
     fun observeAllPharmacists(): Flow<List<Map<String, Any>>>
