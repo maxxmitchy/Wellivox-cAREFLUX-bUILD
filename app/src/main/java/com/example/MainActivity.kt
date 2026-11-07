@@ -748,6 +748,21 @@ fun PharmacyRootScreen(
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
                 }
+                androidx.compose.material3.NavigationDrawerItem(
+                    label = {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("Pharmacy Promotions", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text("Submit offers and track review", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    },
+                    selected = activeTab == "pharmacy_promotions",
+                    onClick = {
+                        activeTab = "pharmacy_promotions"
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Filled.Campaign, contentDescription = "Pharmacy Promotions", modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
+                )
                 if (isMarketplaceEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = {
@@ -1312,6 +1327,7 @@ fun PharmacyRootScreen(
                             )
                         }
                     }
+                    "pharmacy_promotions" -> com.example.ui.PharmacyPromotionsScreen(viewModel = viewModel)
                     "rescue_marketplace" -> com.example.ui.RescueMarketplaceScreen(viewModel = viewModel)
                 }
             }
