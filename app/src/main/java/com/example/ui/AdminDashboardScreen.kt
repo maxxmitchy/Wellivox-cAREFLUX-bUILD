@@ -381,7 +381,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     "Analytics" to Icons.Filled.Analytics,
                     "Admin Activity" to Icons.Filled.HistoryToggleOff,
                     "NDPA" to Icons.Filled.Security,
-                    "Master Catalogue" to Icons.Filled.Inventory2
+                    "Master Catalogue" to Icons.Filled.Inventory2,
+                    "Promotions" to Icons.Filled.Campaign
                 ).forEachIndexed { idx, pair ->
                     val isSelected = selectedSubTab == idx
                     Surface(
@@ -3523,6 +3524,85 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (selectedSubTab == 7) {
+            // --- LIVE PHARMACY PROMOTION REVIEW ---
+            val items by viewModel.adminPromotionQueue.collectAsStateWithLifecycle()
+            val loading by viewModel.adminPromotionLoading.collectAsStateWithLifecycle()
+            val error by viewModel.adminPromotionError.collectAsStateWithLifecycle()
+            var selectedStatus by remember { mutableStateOf("pending_review") }
+            var reasonByPromotion by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+            var actionBusy by remember { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(selectedStatus) { viewModel.loadAdminPromotionQueue(selectedStatus) }
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Pharmacy promotion review", style = CarefluxTheme.typography.screenTitle, color = CarefluxTheme.colors.onSurface)
+                Text("Review sponsored pharmacy promotions before they appear to customers. The server enforces reviewer permissions and approval rules.",
+                    style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("pending_review", "approved", "rejected", "paused").forEach { status ->
+                        FilterChip(selected = selectedStatus == status, onClick = { selectedStatus = status },
+                            label = { Text(status.replace('_', ' ').replaceFirstChar { it.uppercase() }) })
+                    }
+                }
+                if (!error.isNullOrBlank()) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (!loading && items.isEmpty()) {
+                    Text("No promotions in this queue.", style = MaterialTheme.typography.bodyMedium, color = CarefluxTheme.colors.onSurfaceVariant)
+                }
+                items.forEach { item ->
+                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant), shape = CarefluxTheme.shapes.card) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(item.title, style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface)
+                            Text(item.headline, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("Pharmacy: ${item.pharmacyId}  •  Branch: ${item.branchId}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("Product: ${item.canonicalProductId}  •  Status: ${item.status}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                            if (item.imageUrl.isNotBlank()) {
+                                TextButton(onClick = {
+                                    runCatching { android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(item.imageUrl)) }
+                                        .onSuccess { context.startActivity(it) }
+                                        .onFailure { Toast.makeText(context, "Unable to open banner image.", Toast.LENGTH_SHORT).show() }
+                                }) { Text("View banner image") }
+                            }
+                            if (selectedStatus == "pending_review") {
+                                OutlinedTextField(value = reasonByPromotion[item.id].orEmpty(),
+                                    onValueChange = { reasonByPromotion = reasonByPromotion + (item.id to it.take(500)) },
+                                    label = { Text("Reason (required for rejection)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(enabled = actionBusy == null, onClick = {
+                                        actionBusy = item.id
+                                        viewModel.reviewPharmacyPromotion(item.id, "approve") { ok, message ->
+                                            actionBusy = null
+                                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                            if (ok) viewModel.loadAdminPromotionQueue(selectedStatus)
+                                        }
+                                    }, modifier = Modifier.weight(1f)) { Text("Approve") }
+                                    OutlinedButton(enabled = actionBusy == null && reasonByPromotion[item.id].orEmpty().isNotBlank(), onClick = {
+                                        actionBusy = item.id
+                                        viewModel.reviewPharmacyPromotion(item.id, "reject", reasonByPromotion[item.id].orEmpty()) { ok, message ->
+                                            actionBusy = null
+                                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                            if (ok) viewModel.loadAdminPromotionQueue(selectedStatus)
+                                        }
+                                    }, modifier = Modifier.weight(1f)) { Text("Reject") }
+                                }
+                            } else if (selectedStatus == "approved") {
+                                OutlinedButton(enabled = actionBusy == null && reasonByPromotion[item.id].orEmpty().isNotBlank(), onClick = {
+                                    actionBusy = item.id
+                                    viewModel.reviewPharmacyPromotion(item.id, "pause", reasonByPromotion[item.id].orEmpty()) { ok, message ->
+                                        actionBusy = null
+                                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                        if (ok) viewModel.loadAdminPromotionQueue(selectedStatus)
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Pause promotion") }
+                                OutlinedTextField(value = reasonByPromotion[item.id].orEmpty(),
+                                    onValueChange = { reasonByPromotion = reasonByPromotion + (item.id to it.take(500)) },
+                                    label = { Text("Pause reason") }, modifier = Modifier.fillMaxWidth())
                             }
                         }
                     }
