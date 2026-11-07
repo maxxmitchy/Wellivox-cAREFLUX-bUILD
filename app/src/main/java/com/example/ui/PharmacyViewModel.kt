@@ -944,7 +944,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
 
     private val promotionApi by lazy {
-        com.example.data.CarefluxPharmacyPromotionApi(getApplication<Application>(), authRepository)
+        com.example.data.CarefluxPharmacyPromotionApi(authRepository = authRepository)
     }
 
     private val _pharmacyPromotionContext = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?>(null)
