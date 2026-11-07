@@ -24,4 +24,34 @@ class FirestoreRemoteDataSourceImplTest {
         assertFalse(branch["aiContentEnabled"] as Boolean)
         assertFalse(branch["triageEnabled"] as Boolean)
     }
+    @Test
+    fun buildInitialPharmacyMap_createsOwnedActiveNigeriaWorkspace() {
+        val pharmacy = FirestoreRemoteDataSourceImpl.buildInitialPharmacyMap(
+            pharmacyId = "pharmacy-1",
+            cleanName = "Test Pharmacy",
+            ownerUid = "uid-1",
+            createdAt = 1L
+        )
+
+        assertEquals("pharmacy-1", pharmacy["id"])
+        assertEquals("Test Pharmacy", pharmacy["name"])
+        assertEquals("uid-1", pharmacy["ownerUid"])
+        assertEquals("uid-1", pharmacy["createdBy"])
+        assertEquals("active", pharmacy["status"])
+        assertEquals("Africa/Lagos", pharmacy["timezone"])
+        assertEquals(1, pharmacy["schemaVersion"])
+        assertEquals(1L, pharmacy["createdAt"])
+        assertEquals(1L, pharmacy["updatedAt"])
+    }
+
+    @Test
+    fun buildInitialPharmacyMap_rejectsMissingIdentityFields() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            FirestoreRemoteDataSourceImpl.buildInitialPharmacyMap(
+                pharmacyId = "", cleanName = "Test Pharmacy", ownerUid = "uid-1", createdAt = 1L
+            )
+        }
+    }
+
+
 }
