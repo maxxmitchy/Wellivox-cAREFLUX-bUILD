@@ -57,6 +57,7 @@ fun BranchTeamTab(
     val staffError by viewModel.branchStaffError.collectAsStateWithLifecycle()
     val isCurrentUserBranchCreator by viewModel.isCurrentUserBranchCreator.collectAsStateWithLifecycle()
     val authorizedBranches by viewModel.authorizedBranches.collectAsStateWithLifecycle()
+    val marketplacePublished by viewModel.isMarketplaceEnabled.collectAsStateWithLifecycle()
 
     val canEditPharmacy = viewModel.isCurrentUserSystemAdmin() ||
         currentRole.equals("Branch Manager", ignoreCase = true) ||
@@ -67,6 +68,7 @@ fun BranchTeamTab(
     var showEditPharmacyDialog by remember { mutableStateOf(false) }
     var showSwitchBranchDialog by remember { mutableStateOf(false) }
     var showJoinBranchDialog by remember { mutableStateOf(false) }
+    var marketplacePublicationSaving by remember { mutableStateOf(false) }
 
     val clipboardManager = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -649,6 +651,61 @@ fun BranchTeamTab(
                                         maxLines = 1
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // --- CUSTOMER MARKETPLACE PUBLICATION ---
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Customer marketplace",
+                                        style = CarefluxTheme.typography.body,
+                                        fontWeight = FontWeight.Medium,
+                                        color = CarefluxTheme.colors.onSurface
+                                    )
+                                    Text(
+                                        if (marketplacePublished) "Publication preference is ON" else "This branch is not publicly listed",
+                                        style = CarefluxTheme.typography.metadata,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = marketplacePublished,
+                                    onCheckedChange = { enabled ->
+                                        if (!canEditPharmacy || marketplacePublicationSaving) return@Switch
+                                        marketplacePublicationSaving = true
+                                        viewModel.setActiveBranchMarketplacePublication(enabled) { success, message ->
+                                            marketplacePublicationSaving = false
+                                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    enabled = canEditPharmacy && !marketplacePublicationSaving
+                                )
+                            }
+                            Text(
+                                "Only the branch manager, creator, or System Administrator can change this setting. Turning it on does not expose all stock: customers see only eligible, saleable batches after marketplace verification.",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                            if (marketplacePublicationSaving) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
                         }
                     }
