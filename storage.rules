@@ -98,15 +98,19 @@ service firebase.storage {
       function isPromotionBranchManager() {
         return isAuthorizedForBranch(branchId) &&
           branchRecord().pharmacyId == pharmacyId &&
+          pharmacyRecord().id == pharmacyId &&
+          pharmacyRecord().status == 'active' &&
           (branchRecord().managerId == request.auth.uid ||
             branchRecord().createdBy == request.auth.uid);
       }
       allow read: if isPromotionBranchManager() || isSystemAdmin();
-      allow write: if isPromotionBranchManager() &&
+      allow create: if isPromotionBranchManager() &&
+        !firestore.exists(/databases/(default)/documents/branches/$(branchId)/_reserved_storage_names/$(fileName)) &&
         request.resource != null &&
         request.resource.size > 0 &&
         request.resource.size <= 5 * 1024 * 1024 &&
         request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+      allow update, delete: if false;
     }
 
     match /{allPaths=**} {
