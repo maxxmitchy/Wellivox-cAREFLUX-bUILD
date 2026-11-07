@@ -1,12 +1,12 @@
 # Customer Order Inbox — Pharmacist Read Surface
 
-**Status:** Read-only pharmacist client foundation on feature branch; customer API writer is not yet deployed.
+**Status:** Read-only pharmacist client foundation merged to `main`; customer API writer and Firebase rules deployment are not yet complete.
 
 ## Purpose
 
 The customer-facing Careflux application needs a branch-specific destination for incoming order requests. This is deliberately separate from the existing POS sale ledger and from generic branch operation tasks.
 
-The pharmacist application currently observes the proposed collection:
+The pharmacist application's `main` branch now observes the proposed collection:
 
 `branch_customer_order_inbox/{branchOrderId}`
 
@@ -39,6 +39,6 @@ The full immutable contract, including quote linkage, product/inventory identity
 
 ## Explicitly not implemented
 
-This read surface does not establish that the collection exists in production, does not create customer orders, does not reserve stock and does not create POS sales. It must not be treated as a completed integration until the customer API writer, Firestore deployment, lifecycle actions, inventory reservation policy and POS conversion are implemented and verified in staging.
+This read surface does not establish that the collection or rules have been deployed to production Firebase, does not create customer orders, does not reserve stock and does not create POS sales. It must not be treated as a completed integration until the customer API writer, Firestore deployment, lifecycle actions, inventory reservation policy and POS conversion are implemented and verified in staging.
 
 The existing `medication_sales`, `branch_sale_transactions`, `branch_sale_line_items`, `branch_receipts` and `branch_payments` collections remain part of the pharmacist's completed POS/dispensing workflow.
