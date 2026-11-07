@@ -95,13 +95,25 @@ service firebase.storage {
       function pharmacyRecord() {
         return firestore.get(/databases/(default)/documents/pharmacies/$(pharmacyId)).data;
       }
+      function hasApprovedManagerMembership() {
+        return firestore.exists(
+          /databases/(default)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(branchId)
+        ) &&
+        firestore.get(
+          /databases/(default)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(branchId)
+        ).data.isApproved == true &&
+        firestore.get(
+          /databases/(default)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(branchId)
+        ).data.role == 'Branch Manager';
+      }
       function isPromotionBranchManager() {
         return isAuthorizedForBranch(branchId) &&
           branchRecord().pharmacyId == pharmacyId &&
           pharmacyRecord().id == pharmacyId &&
           pharmacyRecord().status == 'active' &&
           (branchRecord().managerId == request.auth.uid ||
-            branchRecord().createdBy == request.auth.uid);
+            branchRecord().createdBy == request.auth.uid ||
+            hasApprovedManagerMembership());
       }
       allow read: if isPromotionBranchManager() || isSystemAdmin();
       allow create: if isPromotionBranchManager() &&
