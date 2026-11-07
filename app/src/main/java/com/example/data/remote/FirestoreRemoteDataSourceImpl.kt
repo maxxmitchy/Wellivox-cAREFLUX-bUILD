@@ -2040,16 +2040,11 @@ class FirestoreRemoteDataSourceImpl(
             }
             val pharmacyId = pharmacyRef.id
             val now = System.currentTimeMillis()
-            val pharmacyMap = mapOf(
-                "id" to pharmacyId,
-                "name" to cleanName,
-                "ownerUid" to uid,
-                "createdBy" to uid,
-                "status" to "active",
-                "timezone" to "Africa/Lagos",
-                "schemaVersion" to 1,
-                "createdAt" to now,
-                "updatedAt" to now
+            val pharmacyMap = buildInitialPharmacyMap(
+                pharmacyId = pharmacyId,
+                cleanName = cleanName,
+                ownerUid = uid,
+                createdAt = now
             )
 
             val branchMap = buildInitialBranchMap(
@@ -3136,6 +3131,29 @@ class FirestoreRemoteDataSourceImpl(
 
     companion object {
         @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
+        @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
+        fun buildInitialPharmacyMap(
+            pharmacyId: String,
+            cleanName: String,
+            ownerUid: String,
+            createdAt: Long = System.currentTimeMillis()
+        ): Map<String, Any> {
+            require(pharmacyId.isNotBlank()) { "Pharmacy ID cannot be blank." }
+            require(cleanName.isNotBlank()) { "Pharmacy name cannot be blank." }
+            require(ownerUid.isNotBlank()) { "Pharmacy owner UID cannot be blank." }
+            return mapOf(
+                "id" to pharmacyId,
+                "name" to cleanName,
+                "ownerUid" to ownerUid,
+                "createdBy" to ownerUid,
+                "status" to "active",
+                "timezone" to "Africa/Lagos",
+                "schemaVersion" to 1,
+                "createdAt" to createdAt,
+                "updatedAt" to createdAt
+            )
+        }
+
         fun buildInitialBranchMap(
             finalBranchCode: String,
             pharmacyId: String,
