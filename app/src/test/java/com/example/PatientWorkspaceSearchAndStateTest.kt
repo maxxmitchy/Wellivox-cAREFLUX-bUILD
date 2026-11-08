@@ -271,9 +271,12 @@ class PatientWorkspaceSearchAndStateTest {
         // Filter by REFILLS
         composeTestRule.onNodeWithTag("patient_filter_refills").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_refill_201").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_1").assertDoesNotExist()
         composeTestRule.onNodeWithTag("patient_card_2").assertDoesNotExist()
         composeTestRule.onNodeWithTag("patient_card_3").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Medication refills").assertExists()
+        composeTestRule.onNodeWithTag("refill_status_soon").assertExists()
 
         // Filter by FOLLOW_UP
         composeTestRule.onNodeWithTag("patient_filter_followups").performClick()
@@ -294,6 +297,64 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("patient_card_1").assertExists()
         composeTestRule.onNodeWithTag("patient_card_2").assertDoesNotExist()
+    }
+
+    @Test
+    fun refillQueueShowsOneCardPerMedicationAndViewPatientOpensExistingRecord() {
+        val now = System.currentTimeMillis()
+        val patient = Customer(id = 41, name = "Ngozi Eze", phoneNumber = "08040000041")
+        val overdue = CustomerMedication(
+            id = 401, customerId = 41, inventoryItemId = 0,
+            medicationName = "Amlodipine 5mg", customDosage = "1 tablet daily",
+            cost = 1000.0, cycleDays = 30, nextRefillDate = now - 86400000L
+        )
+        val dueToday = CustomerMedication(
+            id = 402, customerId = 41, inventoryItemId = 0,
+            medicationName = "Metformin 500mg", customDosage = "1 tablet twice daily",
+            cost = 1500.0, cycleDays = 30, nextRefillDate = now
+        )
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = listOf(patient),
+                    customerMeds = listOf(overdue, dueToday),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = emptyList(),
+                    initialSubTab = "refills",
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("patient_refill_401").assertExists()
+        composeTestRule.onNodeWithTag("patient_refill_402").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_41").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("refill_status_overdue").assertExists()
+        composeTestRule.onNodeWithTag("refill_status_today").assertExists()
+
+        composeTestRule.onNodeWithTag("refill_status_overdue").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_refill_401").assertExists()
+        composeTestRule.onNodeWithTag("patient_refill_402").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("refill_status_all").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_refill_401").assertExists()
+        composeTestRule.onNodeWithTag("patient_refill_402").assertExists()
+
+        composeTestRule.onNodeWithTag("patient_refill_view_402").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_detail_sheet").assertExists()
+        composeTestRule.onNodeWithText("Ngozi Eze").assertExists()
     }
 
     @Test
