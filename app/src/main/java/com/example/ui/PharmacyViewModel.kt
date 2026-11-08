@@ -71,14 +71,14 @@ data class CsvProductDiscrepancy(
 )
 
 /**
- * A physical verification task is meaningful when aggregate stock is positive
- * or there is positive stock in an active batch that needs reconciliation.
- * Zero-stock catalogue memberships with no physical batch are not shelf-count work.
+ * Low stock is a replenishment signal, not evidence of an inventory discrepancy.
+ * Physical cycle counts are scheduled independently; only a confirmed count
+ * variance should create a reconciliation workflow.
  */
 internal fun shouldCreatePhysicalLowStockVerification(
     stockQuantity: Int,
     hasActiveBatchStock: Boolean
-): Boolean = stockQuantity > 0 || hasActiveBatchStock
+): Boolean = false
 
 enum class CsvDiscrepancyAction {
     REPLACE,
