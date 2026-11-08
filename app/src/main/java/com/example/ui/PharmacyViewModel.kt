@@ -10112,9 +10112,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val effectiveQty = if (quantity != 0) quantity else qty
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                require(effectiveQty > 0) { "Return quantity must be greater than zero." }
                 val now = System.currentTimeMillis()
                 val itemBranchId = item.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
                 val itemUserUid = getCurrentUserUid()
+                require(itemBranchId.isNotBlank()) { "An active branch is required to process a customer return." }
+                require(itemUserUid.isNotBlank()) { "An authenticated user is required to process a customer return." }
 
                 val targetBatch: com.example.data.InventoryBatch? = if (targetBatchId != null && targetBatchId > 0) {
                     repository.getBatchById(targetBatchId)
@@ -10124,104 +10127,85 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     null
                 }
 
-                if (targetBatch != null) {
-                    val mutatedBatch = targetBatch.copy(
-                        stockQuantity = targetBatch.stockQuantity + effectiveQty,
-                        updatedAt = now
-                    )
-                    val allBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
-                    val otherBatches = allBatches.filter { it.id != mutatedBatch.id }
-                    val newRollUp = mutatedBatch.stockQuantity + otherBatches.sumOf { it.stockQuantity }
-                    val updatedItem = item.copy(stockQuantity = newRollUp, lastUpdated = now)
-
-                    val ledgerEntry = com.example.data.InventoryLedgerEntry(
-                        inventoryItemId = item.id,
-                        itemName = item.name,
-                        batchNumber = mutatedBatch.batchNumber,
-                        transactionType = "RETURN",
-                        debitAccount = "STORE_INVENTORY",
-                        creditAccount = "CUSTOMER_RETURNS",
-                        quantity = effectiveQty,
-                        unitPrice = item.price,
-                        totalValue = effectiveQty * item.price,
-                        referenceId = customerName,
-                        actorName = _currentPharmacistName.value ?: "Pharmacist",
-                        notes = reason,
-                        timestamp = now
-                    )
-
-                    val map = mapOf<String, Any>(
-                        "id" to updatedItem.id,
-                        "name" to updatedItem.name,
-                        "brand" to updatedItem.brand,
-                        "category" to updatedItem.category,
-                        "price" to updatedItem.price,
-                        "stockQuantity" to updatedItem.stockQuantity,
-                        "minRequiredStock" to updatedItem.minRequiredStock,
-                        "expiryDate" to updatedItem.expiryDate,
-                        "lastUpdated" to updatedItem.lastUpdated,
-                        "branchId" to itemBranchId,
-                        "originatingUserUid" to itemUserUid,
-                        "imageUri" to (updatedItem.imageUri ?: "")
-                    )
-                    val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                        branchId = itemBranchId,
-                        entityType = "INVENTORY",
-                        entityId = updatedItem.id.toString(),
-                        operationType = "UPSERT",
-                        payloadJson = org.json.JSONObject(map).toString(),
-                        originatingUserUid = itemUserUid
-                    )
-
-                    repository.executeInventoryBatchMutationTransaction(
-                        updatedItem,
-                        listOf(mutatedBatch),
-                        ledgerEntry,
-                        outboxRecord
-                    )
-                } else {
-                    val updated = item.copy(
-                        stockQuantity = item.stockQuantity + effectiveQty,
-                        lastUpdated = now
-                    )
-                    val map = mapOf<String, Any>(
-                        "id" to updated.id,
-                        "name" to updated.name,
-                        "brand" to updated.brand,
-                        "category" to updated.category,
-                        "price" to updated.price,
-                        "stockQuantity" to updated.stockQuantity,
-                        "minRequiredStock" to updated.minRequiredStock,
-                        "expiryDate" to updated.expiryDate,
-                        "lastUpdated" to updated.lastUpdated,
-                        "branchId" to itemBranchId,
-                        "originatingUserUid" to itemUserUid,
-                        "imageUri" to (updated.imageUri ?: "")
-                    )
-                    val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                        branchId = itemBranchId,
-                        entityType = "INVENTORY",
-                        entityId = updated.id.toString(),
-                        operationType = "UPSERT",
-                        payloadJson = org.json.JSONObject(map).toString(),
-                        originatingUserUid = itemUserUid
-                    )
-                    repository.updateInventoryItemAndOutbox(updated, outboxRecord)
-                    recordDoubleEntryLedger(
-                        itemId = item.id,
-                        itemName = item.name,
-                        batchNumber = item.batchNumber,
-                        transactionType = "CUSTOMER_RETURN",
-                        debitAccount = "STORE_INVENTORY",
-                        creditAccount = "CUSTOMER_RETURNS",
-                        quantity = effectiveQty,
-                        unitPrice = item.price,
-                        referenceId = customerName,
-                        notes = reason
-                    )
+                // Returned stock must be assigned to a known, saleable batch. Do not
+                // increase parent stock without a batch expiry and traceable identity.
+                requireNotNull(targetBatch) {
+                    "Select the original sale batch before accepting this return. Unassigned returns cannot be added to saleable stock."
                 }
+                require(targetBatch.inventoryItemId == item.id) {
+                    "The selected return batch does not belong to this inventory item."
+                }
+                require(targetBatch.branchId == itemBranchId) {
+                    "The selected return batch belongs to a different branch."
+                }
+                require(targetBatch.status == com.example.data.BatchStatus.ACTIVE &&
+                    com.example.data.InventoryExpiryRules.isSaleable(targetBatch.expiryDate, now)
+                ) {
+                    "The selected batch is not eligible for sale. Quarantined, expired, damaged or depleted stock cannot be restored through a customer return."
+                }
+
+                val mutatedBatch = targetBatch.copy(
+                    stockQuantity = targetBatch.stockQuantity + effectiveQty,
+                    updatedAt = now,
+                    originatingUserUid = itemUserUid
+                )
+                val allBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
+                val newRollUp = allBatches.sumOf {
+                    if (it.id == mutatedBatch.id) mutatedBatch.stockQuantity else it.stockQuantity
+                }.coerceAtLeast(0)
+                val updatedItem = item.copy(
+                    branchId = itemBranchId,
+                    stockQuantity = newRollUp,
+                    lastUpdated = now
+                )
+                val transactionId = java.util.UUID.randomUUID().toString()
+                val ledgerEntry = com.example.data.InventoryLedgerEntry(
+                    inventoryItemId = item.id,
+                    itemName = item.name,
+                    batchNumber = mutatedBatch.batchNumber,
+                    transactionType = "RETURN",
+                    debitAccount = "STORE_INVENTORY",
+                    creditAccount = "CUSTOMER_RETURNS",
+                    quantity = effectiveQty,
+                    unitPrice = item.price,
+                    totalValue = effectiveQty * item.price,
+                    referenceId = "CUSTOMER_RETURN_$transactionId",
+                    actorName = _currentPharmacistName.value ?: "Pharmacist",
+                    notes = listOf(customerName, reason).filter { it.isNotBlank() }.joinToString(" — "),
+                    branchId = itemBranchId,
+                    timestamp = now
+                )
+                val payload = mapOf<String, Any>(
+                    "id" to updatedItem.id,
+                    "name" to updatedItem.name,
+                    "brand" to updatedItem.brand,
+                    "category" to updatedItem.category,
+                    "price" to updatedItem.price,
+                    "stockQuantity" to updatedItem.stockQuantity,
+                    "minRequiredStock" to updatedItem.minRequiredStock,
+                    "expiryDate" to updatedItem.expiryDate,
+                    "lastUpdated" to updatedItem.lastUpdated,
+                    "branchId" to itemBranchId,
+                    "originatingUserUid" to itemUserUid,
+                    "imageUri" to (updatedItem.imageUri ?: "")
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = itemBranchId,
+                    entityType = "INVENTORY",
+                    entityId = updatedItem.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(payload).toString(),
+                    originatingUserUid = itemUserUid,
+                    clientTransactionId = transactionId
+                )
+                repository.executeInventoryBatchMutationTransaction(
+                    updatedItem,
+                    listOf(mutatedBatch),
+                    ledgerEntry,
+                    outboxRecord
+                )
             } catch (e: Exception) {
-                android.util.Log.e("PharmacyViewModel", "performReturn failed: ${e.localizedMessage}")
+                android.util.Log.e("PharmacyViewModel", "performReturn failed: ${e.localizedMessage}", e)
             }
         }
     }
@@ -10229,13 +10213,47 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun performExpiryWriteOff(item: InventoryItem, qty: Int, reason: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val updated = item.copy(
-                    stockQuantity = (item.stockQuantity - qty).coerceAtLeast(0),
-                    lastUpdated = System.currentTimeMillis()
-                )
+                require(qty > 0) { "Expiry write-off quantity must be greater than zero." }
+                val now = System.currentTimeMillis()
                 val itemBranchId = item.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
                 val itemUserUid = getCurrentUserUid()
-                val map = mapOf<String, Any>(
+                require(itemBranchId.isNotBlank()) { "An active branch is required for an expiry write-off." }
+                require(itemUserUid.isNotBlank()) { "An authenticated user is required for an expiry write-off." }
+
+                val expiredBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
+                    .filter {
+                        it.stockQuantity > 0 &&
+                            (it.status == com.example.data.BatchStatus.EXPIRED ||
+                                (it.status == com.example.data.BatchStatus.ACTIVE &&
+                                    !com.example.data.InventoryExpiryRules.isSaleable(it.expiryDate, now)))
+                    }
+                    .sortedBy { it.expiryDate }
+                val expiredAvailable = expiredBatches.sumOf { it.stockQuantity }
+                require(expiredAvailable >= qty) {
+                    "Insufficient expired batch stock. Expired stock available: $expiredAvailable; requested write-off: $qty."
+                }
+
+                var remaining = qty
+                val mutatedBatches = expiredBatches.mapNotNull { batch ->
+                    if (remaining <= 0) return@mapNotNull null
+                    val deduction = minOf(batch.stockQuantity, remaining)
+                    remaining -= deduction
+                    batch.copy(
+                        stockQuantity = batch.stockQuantity - deduction,
+                        status = com.example.data.BatchStatus.EXPIRED,
+                        updatedAt = now,
+                        originatingUserUid = itemUserUid
+                    )
+                }
+                check(remaining == 0) { "Could not allocate the full expiry write-off across expired batches." }
+
+                val transactionId = java.util.UUID.randomUUID().toString()
+                val updated = item.copy(
+                    branchId = itemBranchId,
+                    stockQuantity = (item.stockQuantity - qty).coerceAtLeast(0),
+                    lastUpdated = now
+                )
+                val payload = mapOf<String, Any>(
                     "id" to updated.id,
                     "name" to updated.name,
                     "brand" to updated.brand,
@@ -10254,24 +10272,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     entityType = "INVENTORY",
                     entityId = updated.id.toString(),
                     operationType = "UPSERT",
-                    payloadJson = org.json.JSONObject(map).toString(),
-                    originatingUserUid = itemUserUid
+                    payloadJson = org.json.JSONObject(payload).toString(),
+                    originatingUserUid = itemUserUid,
+                    clientTransactionId = transactionId
                 )
-                repository.updateInventoryItemAndOutbox(updated, outboxRecord)
-                recordDoubleEntryLedger(
-                    itemId = item.id,
+                val ledgerEntry = com.example.data.InventoryLedgerEntry(
+                    inventoryItemId = item.id,
                     itemName = item.name,
-                    batchNumber = item.batchNumber,
+                    batchNumber = mutatedBatches.joinToString(", ") { it.batchNumber },
                     transactionType = "EXPIRY_WRITEOFF",
                     debitAccount = "EXPIRY_EXPENSE",
                     creditAccount = "STORE_INVENTORY",
                     quantity = qty,
                     unitPrice = item.price,
-                    referenceId = "WRITEOFF",
-                    notes = reason
+                    totalValue = qty * item.price,
+                    referenceId = "EXPIRY_WRITEOFF_$transactionId",
+                    actorName = _currentPharmacistName.value ?: "Pharmacist",
+                    notes = reason,
+                    branchId = itemBranchId,
+                    timestamp = now
+                )
+                repository.executeInventoryBatchMutationTransaction(
+                    updated,
+                    mutatedBatches,
+                    ledgerEntry,
+                    outboxRecord
                 )
             } catch (e: Exception) {
-                android.util.Log.e("PharmacyViewModel", "performExpiryWriteOff failed: ${e.localizedMessage}")
+                android.util.Log.e("PharmacyViewModel", "performExpiryWriteOff failed: ${e.localizedMessage}", e)
             }
         }
     }
