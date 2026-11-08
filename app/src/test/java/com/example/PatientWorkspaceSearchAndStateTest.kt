@@ -354,7 +354,9 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.onNodeWithTag("patient_refill_view_402").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("patient_detail_sheet").assertExists()
-        composeTestRule.onNodeWithText("Ngozi Eze").assertExists()
+        composeTestRule.onNode(
+            hasText("Ngozi Eze") and hasAnyAncestor(hasTestTag("patient_detail_sheet"))
+        ).assertExists()
     }
 
     @Test
