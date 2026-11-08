@@ -99,7 +99,7 @@ fun CarefluxTaskCard(
     modifier: Modifier = Modifier,
     currentUserId: String? = null,
     isHighlighted: Boolean = false,
-    isUnassigned: Boolean = task.assignedToUid.isNullOrEmpty() && (task.assignedToName.isNullOrBlank() || task.assignedToName == "All Staff" || task.assignedToName == "Unassigned"),
+    isUnassigned: Boolean = task.assignedToUid.isNullOrBlank(),
     isTaskBeingClaimed: Boolean = false,
     isUserSupervisor: Boolean = false,
     isBranchAssigned: Boolean = true,
