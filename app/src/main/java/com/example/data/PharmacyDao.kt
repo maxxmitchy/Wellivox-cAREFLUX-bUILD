@@ -2828,10 +2828,6 @@ interface PharmacyDao {
           AND branchId = :branchId
           AND isCompleted = 0
           AND (assignedToUid IS NULL OR TRIM(assignedToUid) = '')
-          AND (
-              assignedToName IS NULL OR TRIM(assignedToName) = '' OR
-              LOWER(assignedToName) IN ('all staff', 'unassigned')
-          )
     """)
     suspend fun compareAndSetOperationTaskClaim(
         taskId: Int,
