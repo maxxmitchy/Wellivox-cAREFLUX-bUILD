@@ -5538,6 +5538,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     android.util.Log.w("PharmacyViewModel", "Cannot unclaim task ${task.id}: task is not in ASSIGNED state ($effectiveState). Failing closed.")
                     return@launch
                 }
+                val actorUid = getCurrentUserUid()
+                if (actorUid.isBlank() || existing.taskGlobalId.isBlank()) return@launch
+                val released = repository.releaseOperationTask(
+                    branchId = activeBranch,
+                    taskGlobalId = existing.taskGlobalId,
+                    actorUid = actorUid
+                ).getOrThrow()
+                if (!released) {
+                    android.util.Log.w("PharmacyViewModel", "Task ${task.id} could not be released; remote ownership changed.")
+                    return@launch
+                }
                 val updated = existing.copy(assignedToName = null, assignedToUid = null)
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
@@ -5562,8 +5573,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Cannot reassign task: cross-branch or missing branch lineage. Failing closed.")
             return
         }
-        if (newAssigneeName.isBlank()) {
-            onFinished(false, "Cannot reassign task: assignee name is required.")
+        if (newAssigneeName.isBlank() || newAssigneeUid.isBlank()) {
+            onFinished(false, "Select a valid branch staff member with an authenticated account.")
             return
         }
         val effectiveState = task.resolveEffectiveState()
@@ -5577,9 +5588,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val existing = repository.getOperationTaskById(task.id) ?: task
+                val actorUid = getCurrentUserUid()
+                if (actorUid.isBlank() || existing.taskGlobalId.isBlank()) {
+                    onFinished(false, "Cannot reassign task: missing authenticated or stable task identity.")
+                    return@launch
+                }
+                val remoteReassigned = repository.reassignOperationTask(
+                    branchId = activeBranch,
+                    taskGlobalId = existing.taskGlobalId,
+                    actorUid = actorUid,
+                    assigneeUid = newAssigneeUid,
+                    assigneeName = newAssigneeName
+                ).getOrThrow()
+                if (!remoteReassigned) {
+                    onFinished(false, "Task could not be reassigned. It may have been completed or changed remotely.")
+                    return@launch
+                }
                 val updated = existing.copy(
                     assignedToName = newAssigneeName,
-                    assignedToUid = newAssigneeUid.ifBlank { null }
+                    assignedToUid = newAssigneeUid
                 )
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
