@@ -263,10 +263,10 @@ fun PatientWorkspaceScreen(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        RefillStatusChip("All ${allRefillItems.size}", refillStatusFilter == RefillStatusFilter.ALL) { refillStatusFilter = RefillStatusFilter.ALL }
-                        RefillStatusChip("Overdue $overdueRefillCount", refillStatusFilter == RefillStatusFilter.OVERDUE) { refillStatusFilter = RefillStatusFilter.OVERDUE }
-                        RefillStatusChip("Due today $dueTodayRefillCount", refillStatusFilter == RefillStatusFilter.DUE_TODAY) { refillStatusFilter = RefillStatusFilter.DUE_TODAY }
-                        RefillStatusChip("Due soon $dueSoonRefillCount", refillStatusFilter == RefillStatusFilter.DUE_SOON) { refillStatusFilter = RefillStatusFilter.DUE_SOON }
+                        RefillStatusChip("All ${allRefillItems.size}", refillStatusFilter == RefillStatusFilter.ALL, "refill_status_all") { refillStatusFilter = RefillStatusFilter.ALL }
+                        RefillStatusChip("Overdue $overdueRefillCount", refillStatusFilter == RefillStatusFilter.OVERDUE, "refill_status_overdue") { refillStatusFilter = RefillStatusFilter.OVERDUE }
+                        RefillStatusChip("Due today $dueTodayRefillCount", refillStatusFilter == RefillStatusFilter.DUE_TODAY, "refill_status_today") { refillStatusFilter = RefillStatusFilter.DUE_TODAY }
+                        RefillStatusChip("Due soon $dueSoonRefillCount", refillStatusFilter == RefillStatusFilter.DUE_SOON, "refill_status_soon") { refillStatusFilter = RefillStatusFilter.DUE_SOON }
                     }
                 if (refillItems.isEmpty()) {
                     PatientWorkspaceNoResults(
@@ -368,12 +368,12 @@ private fun refillStatus(dueAt: Long, now: Long): RefillStatusFilter {
 }
 
 @Composable
-private fun RefillStatusChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RefillStatusChip(label: String, selected: Boolean, testTag: String, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label, maxLines = 1) },
-        modifier = Modifier.height(40.dp),
+        modifier = Modifier.height(40.dp).testTag(testTag),
         shape = RoundedCornerShape(50),
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = TealPrimary,
