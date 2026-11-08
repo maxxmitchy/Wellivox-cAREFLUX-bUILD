@@ -27,10 +27,12 @@ class OperationTaskClaimTransactionTest {
             .allowMainThreadQueries()
             .build()
         dao = database.pharmacyDao()
+        PharmacyDatabase.setTestInstance(database)
     }
 
     @After
     fun tearDown() {
+        PharmacyDatabase.setTestInstance(null)
         database.close()
     }
 
