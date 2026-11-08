@@ -70,9 +70,36 @@ interface RemoteDataSource {
         claimantUid: String,
         claimantName: String,
         updatedDescription: String? = null
-    ): Result<Boolean> = Result.failure(
-        UnsupportedOperationException("Authoritative remote task claiming is not supported by this data source.")
-    )
+    ): Result<Boolean> {
+        // Lightweight fallback for deterministic in-memory test doubles.
+        // Production FirestoreRemoteDataSourceImpl overrides this with a transaction.
+        if (getCurrentUserUid() != claimantUid || getPharmacistActiveBranchId(claimantUid) != branchId) {
+            return Result.failure(SecurityException("Task claim actor or branch is not authorised."))
+        }
+        val documentId = "${branchId}_${taskGlobalId}"
+        val existing = getDocument("branch_operation_tasks", documentId).getOrElse {
+            return Result.failure(it)
+        } ?: return Result.success(false)
+        if (existing["branchId"] != branchId || existing["taskGlobalId"] != taskGlobalId ||
+            existing["isCompleted"] == true || existing["taskType"] == "LEGACY_UNRESOLVED"
+        ) return Result.success(false)
+
+        val assignedUid = existing["assignedToUid"] as? String ?: ""
+        if (assignedUid == claimantUid) return Result.success(true)
+        if (assignedUid.isNotBlank()) return Result.success(false)
+        val assignedName = existing["assignedToName"] as? String ?: ""
+        if (assignedName.isNotBlank() &&
+            !assignedName.equals("All Staff", ignoreCase = true) &&
+            !assignedName.equals("Unassigned", ignoreCase = true)
+        ) return Result.success(false)
+
+        val updates = mutableMapOf<String, Any?>(
+            "assignedToName" to claimantName,
+            "assignedToUid" to claimantUid
+        )
+        if (updatedDescription != null) updates["description"] = updatedDescription
+        return updateDocumentFields("branch_operation_tasks", documentId, updates).map { true }
+    }
 
     /**
      * Task upserts must preserve a remote claim when a stale local device submits
