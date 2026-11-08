@@ -3355,6 +3355,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 isNewProductIntake -> "Additional Stock Intake"
                 else -> reason
             }
+            val intakeLedgerUnitPrice = if (costPrice > 0.0) costPrice else price
 
             var finalSavedId = actualId
 
@@ -3413,8 +3414,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         debitAccount = "BRANCH:$currentBranchName",
                         creditAccount = if (newItem.supplier.isNotBlank()) "SUPPLIER:${newItem.supplier}" else "SUPPLIER:Acquisitions",
                         quantity = currentStock,
-                        unitPrice = price,
-                        totalValue = currentStock * price,
+                        unitPrice = intakeLedgerUnitPrice,
+                        totalValue = currentStock * intakeLedgerUnitPrice,
                         referenceId = "INTAKE_${System.currentTimeMillis()}",
                         actorName = userName,
                         notes = finalReason,
@@ -4233,6 +4234,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     lastUpdated = now
                 )
 
+                val intakeLedgerUnitPrice = if (costPrice > 0.0) costPrice else price
                 val ledgerEntry = com.example.data.InventoryLedgerEntry(
                     inventoryItemId = item.id,
                     itemName = item.name,
@@ -4241,8 +4243,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     debitAccount = "BRANCH:$currentBranchName",
                     creditAccount = if (supplier.isNotBlank()) "SUPPLIER:$supplier" else (if (item.supplier.isNotBlank()) "SUPPLIER:${item.supplier}" else "SUPPLIER:Acquisitions"),
                     quantity = quantity,
-                    unitPrice = price,
-                    totalValue = quantity * price,
+                    unitPrice = intakeLedgerUnitPrice,
+                    totalValue = quantity * intakeLedgerUnitPrice,
                     referenceId = "INTAKE_${item.id}_${now}",
                     actorName = userName,
                     notes = notes,
