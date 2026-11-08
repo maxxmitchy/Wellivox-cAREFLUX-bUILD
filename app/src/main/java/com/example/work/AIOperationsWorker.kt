@@ -53,12 +53,11 @@ class AIOperationsWorker(
         } catch (_: Exception) {
             null
         }
-        if (authoritativeRole.isNullOrBlank()) {
-            prefs.edit().remove("verified_notification_role_uid").apply()
-        } else {
+        if (!authoritativeRole.isNullOrBlank()) {
             prefs.edit()
                 .putString("cached_role", authoritativeRole)
                 .putString("verified_notification_role_uid", authUser.uid)
+                .putLong("verified_notification_role_at", System.currentTimeMillis())
                 .apply()
         }
 
