@@ -350,13 +350,40 @@ class PharmacyRepository(
         assigneeName: String,
         assigneeUid: String,
         updatedDescription: String? = null
-    ): Boolean = pharmacyDao.claimOperationTaskIfUnassignedAndOutbox(
-        taskId = taskId,
-        branchId = branchId,
-        assigneeName = assigneeName,
-        assigneeUid = assigneeUid,
-        updatedDescription = updatedDescription
-    )
+    ): Boolean {
+        val localTask = pharmacyDao.getOperationTaskById(taskId) ?: return false
+        if (localTask.branchId != branchId || localTask.taskGlobalId.isBlank() ||
+            localTask.isCompleted || localTask.taskType == "LEGACY_UNRESOLVED"
+        ) return false
+        if (!localTask.assignedToUid.isNullOrBlank() && localTask.assignedToUid != assigneeUid) {
+            return false
+        }
+
+        // Firestore is the cross-device authority. Do not optimistically claim
+        // offline: two disconnected devices cannot safely arbitrate ownership.
+        val remoteClaimed = remoteDataSource.claimOperationTask(
+            branchId = branchId,
+            taskGlobalId = localTask.taskGlobalId,
+            claimantUid = assigneeUid,
+            claimantName = assigneeName,
+            updatedDescription = updatedDescription
+        ).getOrThrow()
+        if (!remoteClaimed) return false
+
+        if (localTask.assignedToUid == assigneeUid) return true
+        val localClaimed = pharmacyDao.claimOperationTaskIfUnassignedAndOutbox(
+            taskId = taskId,
+            branchId = branchId,
+            assigneeName = assigneeName,
+            assigneeUid = assigneeUid,
+            updatedDescription = updatedDescription
+        )
+        if (localClaimed) return true
+
+        // A same-device concurrent action may have completed the local write
+        // after the authoritative remote claim. Confirm the resulting owner.
+        return pharmacyDao.getOperationTaskById(taskId)?.assignedToUid == assigneeUid
+    }
 
     suspend fun deleteOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteOperationTaskAndOutbox(task, outbox)
