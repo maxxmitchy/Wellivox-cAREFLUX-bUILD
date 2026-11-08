@@ -84,6 +84,77 @@ class AIOperationsWorker(
                     batch.inventoryItemId == item.id && batch.branchId == item.branchId)
         val now = currentTimeMillisProvider()
 
+        suspend fun persistTaskNotification(
+            title: String,
+            content: String,
+            urgency: com.example.util.NotificationUrgency,
+            targetTaskId: Long?,
+            dedupKey: String
+        ) {
+            val userUid = authUser.uid
+            val globalId = java.util.UUID.nameUUIDFromBytes(
+                "$branchId|$userUid|$dedupKey".toByteArray(Charsets.UTF_8)
+            ).toString()
+            val transactionId = globalId
+            val createdAt = now
+            val notification = com.example.data.AppNotification(
+                globalId = globalId,
+                clientTransactionId = transactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                recipientScope = "USER",
+                recipientUid = userUid,
+                title = title,
+                content = content,
+                urgency = urgency.name,
+                targetTab = "operations",
+                targetSubTab = "task_queue",
+                targetTaskId = targetTaskId,
+                createdAt = createdAt,
+                expiresAt = createdAt + 7L * 24 * 60 * 60 * 1000
+            )
+            val payload = org.json.JSONObject(
+                mapOf(
+                    "id" to 0,
+                    "globalId" to globalId,
+                    "clientTransactionId" to transactionId,
+                    "branchId" to branchId,
+                    "originatingUserUid" to userUid,
+                    "recipientScope" to "USER",
+                    "recipientRole" to "",
+                    "recipientUid" to userUid,
+                    "title" to title,
+                    "content" to content,
+                    "urgency" to urgency.name,
+                    "targetTab" to "operations",
+                    "targetSubTab" to "task_queue",
+                    "targetTaskId" to (targetTaskId ?: 0L),
+                    "isRead" to false,
+                    "isAcknowledged" to false,
+                    "createdAt" to createdAt,
+                    "expiresAt" to notification.expiresAt,
+                    "version" to 1L
+                )
+            )
+            val outbox = com.example.data.sync.SyncOutboxRecord(
+                entityId = globalId,
+                entityType = "APP_NOTIFICATION",
+                operationType = "UPSERT",
+                payloadJson = payload.toString(),
+                branchId = branchId,
+                originatingUserUid = userUid,
+                clientTransactionId = transactionId,
+                status = "PENDING"
+            )
+            dao.executeAppNotificationUpsertTransaction(
+                notification = notification,
+                branchId = branchId,
+                userUid = userUid,
+                clientTransactionId = transactionId,
+                outboxRecord = outbox
+            )
+        }
+
         // Branch-scoped outstanding-task alert lifecycle. Room is the source of truth;
         // SharedPreferences only records this device's last dispatch times.
         val unclaimedTasks = tasks.filter { task ->
@@ -120,6 +191,8 @@ class AIOperationsWorker(
                 if (additional > 2) append("; and ${additional - 2} more")
                 append(". Open Operations to claim responsibility.")
             }
+            val dedupKey = "unclaimed_new_${branchId}_${newlyUnclaimedTasks.map(taskIdentity).sorted().joinToString("_").hashCode()}"
+            persistTaskNotification(title, content, pendingTaskUrgency, firstTask.id.toLong(), dedupKey)
             showNotification(
                 context, title, content,
                 targetTab = "operations",
@@ -127,7 +200,7 @@ class AIOperationsWorker(
                 urgency = pendingTaskUrgency,
                 targetBranchId = branchId,
                 targetTaskId = firstTask.id.toLong(),
-                dedupKey = "unclaimed_new_${branchId}_${newlyUnclaimedTasks.map(taskIdentity).sorted().joinToString("_").hashCode()}"
+                dedupKey = dedupKey
             )
         } else if (unclaimedTasks.isNotEmpty()) {
             val oldest = unclaimedTasks.first()
@@ -137,16 +210,19 @@ class AIOperationsWorker(
             if (now >= reminderDueAt) {
                 val firstTask = unclaimedTasks.first()
                 val content = "${unclaimedTasks.size} task(s) remain unclaimed. Oldest: ${oldest.title}. Open Operations to take responsibility."
+                val reminderTitle = "Outstanding tasks need attention (${unclaimedTasks.size})"
+                val reminderDedupKey = "unclaimed_reminder_${branchId}_${now / (15L * 60 * 1000)}"
+                persistTaskNotification(reminderTitle, content, pendingTaskUrgency, firstTask.id.toLong(), reminderDedupKey)
                 val dispatched = showNotification(
                     context,
-                    "Outstanding tasks need attention (${unclaimedTasks.size})",
+                    reminderTitle,
                     content,
                     targetTab = "operations",
                     targetSubTab = "task_queue",
                     urgency = pendingTaskUrgency,
                     targetBranchId = branchId,
                     targetTaskId = firstTask.id.toLong(),
-                    dedupKey = "unclaimed_reminder_${branchId}_${now / (15L * 60 * 1000)}"
+                    dedupKey = reminderDedupKey
                 )
                 if (dispatched) prefs.edit().putLong(reminderKey, now).apply()
             }
@@ -159,17 +235,25 @@ class AIOperationsWorker(
                 (lastEscalationAt == 0L || now - lastEscalationAt >= 15L * 60 * 1000)
             if (escalationDue) {
                 val firstTask = unclaimedTasks.first()
+                val escalationTitle = "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)"
+                val escalationContent = "The oldest outstanding task is '${oldest.title}'. No staff member has claimed responsibility after 30 minutes."
+                val escalationDedupKey = "unclaimed_escalation_${branchId}_${now / (15L * 60 * 1000)}"
+                persistTaskNotification(
+                    escalationTitle, escalationContent,
+                    com.example.util.NotificationUrgency.CRITICAL, firstTask.id.toLong(),
+                    escalationDedupKey
+                )
                 val dispatched = showNotification(
                     context,
-                    "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)",
-                    "The oldest outstanding task is '${oldest.title}'. No staff member has claimed responsibility after 30 minutes.",
+                    escalationTitle,
+                    escalationContent,
                     targetTab = "operations",
                     targetSubTab = "task_queue",
                     urgency = com.example.util.NotificationUrgency.CRITICAL,
                     targetRole = "Manager",
                     targetBranchId = branchId,
                     targetTaskId = firstTask.id.toLong(),
-                    dedupKey = "unclaimed_escalation_${branchId}_${now / (15L * 60 * 1000)}"
+                    dedupKey = escalationDedupKey
                 )
                 if (dispatched) prefs.edit().putLong(escalationKey, now).apply()
             }
