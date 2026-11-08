@@ -2063,9 +2063,10 @@ interface PharmacyDao {
             inventoryItemGlobalId = quarantinedBatch.inventoryItemGlobalId.ifBlank { parentItem.globalId },
             originatingUserUid = actorUid
         )
-        if (batchToSync != quarantinedBatch) {
-            updateInventoryBatch(batchToSync)
-        }
+        // Persist the authoritative status/version mutation even when lineage metadata
+        // was already complete. Equality here does not mean the database row is updated:
+        // quarantinedBatch was copied from targetBatch and must always be written.
+        updateInventoryBatch(batchToSync)
         val batchMap: Map<String, Any> = mapOf(
             "id" to batchToSync.id,
             "inventoryItemId" to batchToSync.inventoryItemId,
