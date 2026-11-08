@@ -3454,7 +3454,7 @@ fun sendWhatsAppMessage(context: Context, phoneNumber: String, message: String) 
 @Composable
 fun AddEditMedDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, Int, Int, String, Double, Long?, String, String, String?, String, String, Boolean) -> Unit
+    onConfirm: (String, String, Int, Int, String, Double, Double, Long?, String, String, String?, String, String, Boolean) -> Unit
 ) {
     val appContext = LocalContext.current
     var name by remember { mutableStateOf("") }
@@ -3465,6 +3465,7 @@ fun AddEditMedDialog(
     var minStock by remember { mutableStateOf("15") }
     var category by remember { mutableStateOf("Antibiotic") }
     var price by remember { mutableStateOf("0.0") }
+    var costPrice by remember { mutableStateOf("") }
     var expiryDateStr by remember { mutableStateOf("") }
     var batchNumber by remember { mutableStateOf("") }
     var supplier by remember { mutableStateOf("") }
@@ -3493,6 +3494,7 @@ fun AddEditMedDialog(
                       minStock != "15" ||
                       category != "Antibiotic" ||
                       price != "0.0" ||
+                      costPrice.isNotBlank() ||
                       expiryDateStr.isNotBlank() ||
                       batchNumber.isNotBlank() ||
                       supplier.isNotBlank() ||
@@ -3589,14 +3591,28 @@ fun AddEditMedDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedTextField(
-                    value = price,
-                    onValueChange = { price = it },
-                    label = { Text("Price (₦)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
-                )
+                ) {
+                    OutlinedTextField(
+                        value = costPrice,
+                        onValueChange = { costPrice = it; validationError = null },
+                        label = { Text("Cost Price (₦)") },
+                        placeholder = { Text("Purchase cost") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = price,
+                        onValueChange = { price = it; validationError = null },
+                        label = { Text("Selling Price (₦)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3636,7 +3652,7 @@ fun AddEditMedDialog(
                     OutlinedTextField(
                         value = batchNumber,
                         onValueChange = { batchNumber = it },
-                        label = { Text("Batch # (Optional)") },
+                        label = { Text("Manufacturer Batch #") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -3720,19 +3736,40 @@ fun AddEditMedDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsedExpiry = InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
+                    val stockVal = stock.toIntOrNull() ?: 0
+                    val parsedExpiry = if (stockVal > 0) {
+                        InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
+                    } else {
+                        expiryDateStr.takeIf { it.isNotBlank() }?.let(InventoryExpiryRules::parseRequiredExpiryDate)
+                    }
+                    val costPriceVal = costPrice.toDoubleOrNull()
+                    val priceVal = price.toDoubleOrNull() ?: 0.0
                     when {
                         name.isBlank() -> {
                             validationError = "Medicine name is required."
                         }
-                        parsedExpiry == null -> {
-                            validationError = "A valid expiry date is required."
+                        stockVal < 0 -> {
+                            validationError = "Initial stock cannot be negative."
+                        }
+                        stockVal > 0 && batchNumber.isBlank() -> {
+                            validationError = "Enter the actual manufacturer batch number for initial stock."
+                        }
+                        stockVal > 0 && parsedExpiry == null -> {
+                            validationError = "A valid future expiry date is required when receiving stock."
+                        }
+                        costPrice.isNotBlank() && (costPriceVal == null || costPriceVal < 0.0) -> {
+                            validationError = "Enter a valid non-negative cost price."
+                        }
+                        price.isNotBlank() && (price.toDoubleOrNull() == null || priceVal < 0.0) -> {
+                            validationError = "Enter a valid non-negative selling price."
                         }
                         else -> {
-                            val stockVal = stock.toIntOrNull() ?: 0
                             val minStockVal = minStock.toIntOrNull() ?: 10
-                            val priceVal = price.toDoubleOrNull() ?: 0.0
-                            onConfirm(name, dosage, stockVal, minStockVal, category, priceVal, parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, isFastMoving)
+                            onConfirm(
+                                name, dosage, stockVal, minStockVal, category, priceVal,
+                                costPriceVal ?: 0.0, parsedExpiry, batchNumber, supplier,
+                                imageUri, unitForm, brand, isFastMoving
+                            )
                         }
                     }
                 }
