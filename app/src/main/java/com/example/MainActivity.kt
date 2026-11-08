@@ -3737,6 +3737,14 @@ fun AddEditMedDialog(
             Button(
                 onClick = {
                     val stockVal = stock.toIntOrNull() ?: 0
+                    val normalizedBatchNumber = batchNumber.trim()
+                    val hasInvalidBatchIdentity =
+                        normalizedBatchNumber.isBlank() ||
+                            normalizedBatchNumber.startsWith("LOT-", ignoreCase = true) ||
+                            normalizedBatchNumber.startsWith("BAT-", ignoreCase = true) ||
+                            normalizedBatchNumber.startsWith("MIGRATED-LEGACY-", ignoreCase = true) ||
+                            normalizedBatchNumber.equals("N/A", ignoreCase = true) ||
+                            normalizedBatchNumber.equals("None", ignoreCase = true)
                     val parsedExpiry = if (stockVal > 0) {
                         InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
                     } else {
@@ -3751,7 +3759,7 @@ fun AddEditMedDialog(
                         stockVal < 0 -> {
                             validationError = "Initial stock cannot be negative."
                         }
-                        stockVal > 0 && batchNumber.isBlank() -> {
+                        stockVal > 0 && hasInvalidBatchIdentity -> {
                             validationError = "Enter the actual manufacturer batch number for initial stock."
                         }
                         stockVal > 0 && parsedExpiry == null -> {
@@ -4357,11 +4365,22 @@ fun EditStockQuantityDialog(
                 onClick = {
                     val stockVal = stock.toIntOrNull() ?: 0
                     val stockChanged = stockVal != item.stockQuantity
+                    val isAddingStock = stockVal > item.stockQuantity
+                    val normalizedBatchNumber = batchNumber.trim()
+                    val hasInvalidBatchIdentity =
+                        normalizedBatchNumber.isBlank() ||
+                            normalizedBatchNumber.startsWith("LOT-", ignoreCase = true) ||
+                            normalizedBatchNumber.startsWith("BAT-", ignoreCase = true) ||
+                            normalizedBatchNumber.startsWith("MIGRATED-LEGACY-", ignoreCase = true) ||
+                            normalizedBatchNumber.equals("N/A", ignoreCase = true) ||
+                            normalizedBatchNumber.equals("None", ignoreCase = true)
                     val parsedExpiry = InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
                     if (name.isBlank()) {
                         validationError = "Medicine name is required."
                     } else if (parsedExpiry == null) {
                         validationError = "A valid expiry date is required."
+                    } else if (isAddingStock && hasInvalidBatchIdentity) {
+                        validationError = "Use the actual manufacturer batch number before increasing stock."
                     } else if (stockChanged && adjustmentReason.trim().isBlank()) {
                         android.widget.Toast.makeText(appContext, "Compliance error: Please select an audit justification reason or specify one before saving stock changes.", android.widget.Toast.LENGTH_LONG).show()
                         coroutineScope.launch {
