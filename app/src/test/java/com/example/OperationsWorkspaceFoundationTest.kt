@@ -304,7 +304,7 @@ class OperationsWorkspaceFoundationTest {
         composeTestRule.onNodeWithTag("operations_audits_view").assertExists()
 
         // Navigate back to Overview
-        composeTestRule.onNodeWithTag("operations_tab_overview").assertExists().performClick()
+        composeTestRule.onNodeWithTag("operations_tab_overview").assertExists().performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("operations_overview_view").assertExists()
     }
@@ -319,7 +319,7 @@ class OperationsWorkspaceFoundationTest {
         // 10. Every tab has non-blank label
         // 11. Every tab has an icon
         val tabs = OperationsSubTab.entries
-        assertEquals(5, tabs.size)
+        assertEquals(6, tabs.size)
 
         for (tab in tabs) {
             assertTrue("Tab ID must not be blank", tab.id.isNotBlank())
@@ -332,6 +332,7 @@ class OperationsWorkspaceFoundationTest {
         assertEquals("my_work", OperationsSubTab.MY_WORK.id)
         assertEquals("task_queue", OperationsSubTab.TASK_QUEUE.id)
         assertEquals("exceptions", OperationsSubTab.EXCEPTIONS.id)
+        assertEquals("customer_orders", OperationsSubTab.CUSTOMER_ORDERS.id)
         assertEquals("audits", OperationsSubTab.AUDITS.id)
     }
 
