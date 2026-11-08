@@ -238,11 +238,17 @@ class AIOperationsWorker(
                 val escalationTitle = "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)"
                 val escalationContent = "The oldest outstanding task is '${oldest.title}'. No staff member has claimed responsibility after 30 minutes."
                 val escalationDedupKey = "unclaimed_escalation_${branchId}_${now / (15L * 60 * 1000)}"
-                persistTaskNotification(
-                    escalationTitle, escalationContent,
-                    com.example.util.NotificationUrgency.CRITICAL, firstTask.id.toLong(),
-                    escalationDedupKey
-                )
+                val currentRole = prefs.getString("cached_role", "Pharmacist") ?: "Pharmacist"
+                val isManagerDevice = currentRole.equals("Branch Manager", true) ||
+                    currentRole.equals("Manager", true) ||
+                    currentRole.equals("Admin", true)
+                if (isManagerDevice) {
+                    persistTaskNotification(
+                        escalationTitle, escalationContent,
+                        com.example.util.NotificationUrgency.CRITICAL, firstTask.id.toLong(),
+                        escalationDedupKey
+                    )
+                }
                 val dispatched = showNotification(
                     context,
                     escalationTitle,
