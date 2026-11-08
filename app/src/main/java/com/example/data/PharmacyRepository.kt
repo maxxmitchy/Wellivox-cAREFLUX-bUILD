@@ -132,6 +132,12 @@ class PharmacyRepository(
     suspend fun upsertRemoteDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> =
         remoteDataSource.upsertDocument(collection, documentId, data)
 
+    suspend fun upsertOperationTaskWithConflictCheck(
+        branchId: String,
+        taskGlobalId: String,
+        data: Map<String, Any?>
+    ): Result<Unit> = remoteDataSource.upsertOperationTaskWithConflictCheck(branchId, taskGlobalId, data)
+
     suspend fun publishRescueListingAtomically(reservationId: String, listingId: String, batchGlobalId: String, ownerUid: String, branchId: String, listingData: Map<String, Any?>, now: Long): Result<Unit> =
         remoteDataSource.publishRescueListingAtomically(reservationId, listingId, batchGlobalId, ownerUid, branchId, listingData, now)
 
