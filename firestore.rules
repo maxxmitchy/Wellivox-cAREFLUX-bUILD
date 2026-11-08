@@ -1059,6 +1059,8 @@ service cloud.firestore {
 
       function isSelfClaimingUnassignedTask() {
         return (
+          resource.data.get('isCompleted', false) == false &&
+          resource.data.get('taskType', '') != 'LEGACY_UNRESOLVED' &&
           resource.data.get('assignedToUid', '') == '' &&
           (
             resource.data.get('assignedToName', '') == '' ||
@@ -1070,7 +1072,8 @@ service cloud.firestore {
       }
 
       function isSelfReleasingTask() {
-        return resource.data.get('assignedToUid', '') == request.auth.uid &&
+        return resource.data.get('isCompleted', false) == false &&
+          resource.data.get('assignedToUid', '') == request.auth.uid &&
           request.resource.data.get('assignedToUid', '') == '';
       }
 
