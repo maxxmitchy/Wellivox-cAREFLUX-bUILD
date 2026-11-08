@@ -89,6 +89,7 @@ class AIOperationsWorker(
         // created on another device while this device was offline.
         val unclaimedTasks = tasks.filter { task ->
             !task.isCompleted &&
+                task.taskType != "LEGACY_UNRESOLVED" &&
                 task.branchId == branchId &&
                 task.assignedToUid.isNullOrBlank() &&
                 (task.assignedToName.isNullOrBlank() ||
