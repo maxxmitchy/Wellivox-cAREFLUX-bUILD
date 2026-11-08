@@ -170,8 +170,8 @@ class AIOperationsWorker(
         val taskIdentity: (com.example.data.OperationTask) -> String = { task ->
             task.taskGlobalId.takeIf { it.isNotBlank() } ?: "legacy-${task.id}"
         }
-        val currentUnclaimedIds = unclaimedTasks.map(taskIdentity).toSet()
-        val previousUnclaimedIds = prefs.getStringSet("ops_unclaimed_ids_$branchId", emptySet())
+        val currentUnclaimedIds = unclaimedTasks.map(taskIdentity).toMutableSet()
+        val previousUnclaimedIds = prefs.getStringSet("ops_unclaimed_ids_$branchId", mutableSetOf<String>())
             ?.toSet() ?: emptySet()
         val newlyUnclaimedTasks = unclaimedTasks.filter { taskIdentity(it) !in previousUnclaimedIds }
         val pendingTaskUrgency = if (unclaimedTasks.any {
