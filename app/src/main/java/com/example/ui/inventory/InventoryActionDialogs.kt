@@ -133,9 +133,11 @@ fun ReceiveStockDialog(
 
     val isQtyValid = qty > 0
     val normalizedBatchNumber = batchNumber.trim()
-    val matchingBatch = batches.firstOrNull {
+    val matchingBatches = batches.filter {
         it.batchNumber.trim().equals(normalizedBatchNumber, ignoreCase = true)
     }
+    val matchingBatch = matchingBatches.singleOrNull()
+    val hasAmbiguousBatchIdentity = matchingBatches.size > 1
     val isInactiveExistingBatch = matchingBatch != null &&
         matchingBatch.status !in listOf(BatchStatus.ACTIVE, BatchStatus.DEPLETED)
     val effectiveExpiry = if (parsedExpiryMs > 0L) parsedExpiryMs else matchingBatch?.expiryDate ?: 0L
@@ -143,6 +145,7 @@ fun ReceiveStockDialog(
     val isExpiryCompatibleWithExistingBatch = matchingBatch == null ||
         parsedExpiryMs == 0L || parsedExpiryMs == matchingBatch.expiryDate
     val isBatchValid = normalizedBatchNumber.isNotBlank() &&
+        !hasAmbiguousBatchIdentity &&
         !isInactiveExistingBatch &&
         isExpiryCompatibleWithExistingBatch
     val isCostValid = costPriceStr.isBlank() || (costPriceStr.toDoubleOrNull() != null && costPrice >= 0.0)
@@ -264,6 +267,7 @@ fun ReceiveStockDialog(
                     isError = !isBatchValid,
                     supportingText = when {
                         batchNumber.isBlank() -> ({ Text("Enter the manufacturer's batch / lot number.") })
+                        hasAmbiguousBatchIdentity -> ({ Text("Multiple records use this batch number. Resolve the duplicate batch records before receiving.") })
                         isInactiveExistingBatch -> ({ Text("This lot is not active. Resolve its quarantine, damage or expiry status before receiving.") })
                         matchingBatch != null && !isExpiryCompatibleWithExistingBatch -> ({ Text("The expiry date must match the date already recorded for this batch.") })
                         matchingBatch != null && matchingBatch.status == BatchStatus.DEPLETED -> ({
