@@ -4090,16 +4090,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-                val cleanBatchNum = batchNumber.trim().ifBlank { "LOT-${now % 100000}" }
-                val existingBatch = activeBatches.find { 
-                    it.batchNumber.equals(cleanBatchNum, ignoreCase = true) 
+                val cleanBatchNum = batchNumber.trim()
+                val existingBatch = activeBatches.find {
+                    it.batchNumber.equals(cleanBatchNum, ignoreCase = true)
                 }
+                val intakeValidationError = com.example.util.StockIntakeValidation.validate(
+                    batchNumber = cleanBatchNum,
+                    suppliedExpiryDate = expiryDate,
+                    existingBatchExpiryDate = existingBatch?.expiryDate,
+                    now = now
+                )
+                if (intakeValidationError != null) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, intakeValidationError)
+                    }
+                    return@launch
+                }
+                val effectiveExpiryDate = if (expiryDate > 0L) expiryDate else existingBatch?.expiryDate ?: 0L
 
                 val batchToPersist: com.example.data.InventoryBatch
                 if (existingBatch != null) {
                     batchToPersist = existingBatch.copy(
                         stockQuantity = existingBatch.stockQuantity + quantity,
-                        expiryDate = if (expiryDate > 0) expiryDate else existingBatch.expiryDate,
+                        expiryDate = effectiveExpiryDate,
                         supplier = supplier.ifBlank { existingBatch.supplier },
                         costPrice = if (costPrice > 0) costPrice else existingBatch.costPrice,
                         price = if (price > 0) price else existingBatch.price,
@@ -4118,7 +4131,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         inventoryItemId = item.id,
                         batchNumber = cleanBatchNum,
                         stockQuantity = initialBatchQty,
-                        expiryDate = expiryDate,
+                        expiryDate = effectiveExpiryDate,
                         supplier = supplier.ifBlank { item.supplier },
                         costPrice = costPrice,
                         price = price,
@@ -4136,7 +4149,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val updatedItem = item.copy(
                     stockQuantity = newTotalStock,
                     batchNumber = cleanBatchNum,
-                    expiryDate = if (expiryDate > 0) expiryDate else item.expiryDate,
+                    expiryDate = effectiveExpiryDate,
                     supplier = supplier.ifBlank { item.supplier },
                     price = if (price > 0) price else item.price,
                     branchId = itemBranchId,
