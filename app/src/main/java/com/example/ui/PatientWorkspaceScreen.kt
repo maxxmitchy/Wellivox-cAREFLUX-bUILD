@@ -114,7 +114,18 @@ fun PatientWorkspaceScreen(
         }
     }
 
-    val refillCount = customers.count(::needsRefillAttention)
+    val refillItems = customerMeds.mapNotNull { medication ->
+        val patient = customers.firstOrNull { it.id == medication.customerId } ?: return@mapNotNull null
+        val dueAt = medication.nextRefillDate
+        if (dueAt <= 0L || dueAt > now + horizon) return@mapNotNull null
+        val searchTerm = query.trim()
+        val searchMatch = searchTerm.isBlank() ||
+            patient.name.contains(searchTerm, ignoreCase = true) ||
+            patient.phoneNumber.contains(searchTerm, ignoreCase = true) ||
+            medication.medicationName.contains(searchTerm, ignoreCase = true)
+        if (searchMatch) PatientRefillItem(patient, medication) else null
+    }.sortedBy { it.medication.nextRefillDate }
+    val refillCount = customerMeds.count { it.nextRefillDate > 0L && it.nextRefillDate <= now + horizon }
     val followUpCount = customers.count(::hasPendingFollowUp)
     val attentionCount = customers.count { needsRefillAttention(it) || hasPendingFollowUp(it) }
     val normalizedQuery = query.trim()
@@ -211,6 +222,33 @@ fun PatientWorkspaceScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 onAddPatient = onAddNewCustomerClick
             )
+            filter == PatientFilter.REFILLS -> {
+                if (refillItems.isEmpty()) {
+                    PatientWorkspaceNoResults(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        query = query,
+                        filter = filter,
+                        onClear = { query = ""; filter = PatientFilter.ALL }
+                    )
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp)
+                    ) {
+                        items(refillItems, key = { it.medication.globalId }) { item ->
+                            PatientRefillMedicationCard(
+                                item = item,
+                                onViewPatient = {
+                                    query = ""
+                                    filter = PatientFilter.ALL
+                                    selectedPatient = item.patient
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             patients.isEmpty() -> PatientWorkspaceNoResults(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 query = query,
@@ -261,6 +299,105 @@ fun PatientWorkspaceScreen(
                 )
             }
         )
+    }
+}
+
+private data class PatientRefillItem(
+    val patient: Customer,
+    val medication: CustomerMedication
+)
+
+@Composable
+private fun PatientRefillMedicationCard(
+    item: PatientRefillItem,
+    onViewPatient: () -> Unit
+) {
+    val date = Date(item.medication.nextRefillDate)
+    val today = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+    val dueDay = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(date)
+    val dueLabel = SimpleDateFormat("d MMM", Locale.getDefault()).format(date)
+    val status = when {
+        dueDay < today -> "OVERDUE"
+        dueDay == today -> "DUE TODAY"
+        else -> "DUE SOON"
+    }
+    val statusColor = when (status) {
+        "OVERDUE" -> MaterialTheme.colorScheme.error
+        "DUE TODAY" -> MaterialTheme.colorScheme.tertiary
+        else -> TealPrimary
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("patient_refill_" + item.medication.id),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.8f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        item.medication.medicationName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        item.medication.customDosage.ifBlank { "Dosage not specified" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SlateTextMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = 0.12f)) {
+                    Text(
+                        status,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.7f))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        item.patient.name.ifBlank { "Unnamed patient" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text("Due " + dueLabel, style = MaterialTheme.typography.labelSmall, color = statusColor)
+                }
+                OutlinedButton(
+                    onClick = onViewPatient,
+                    modifier = Modifier.height(34.dp).testTag("patient_refill_view_" + item.medication.id),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.65f)),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                ) {
+                    Text("View patient", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(3.dp))
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
     }
 }
 
