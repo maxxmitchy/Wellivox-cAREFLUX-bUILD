@@ -109,7 +109,9 @@ class AIOperationsWorker(
                 urgency = urgency.name,
                 targetTab = "operations",
                 targetSubTab = "task_queue",
-                targetTaskId = targetTaskId,
+                // Local Room task IDs differ across devices; the durable inbox item
+                // opens the task queue, while the OS notification carries this device's local ID.
+                targetTaskId = null,
                 createdAt = createdAt,
                 expiresAt = createdAt + 7L * 24 * 60 * 60 * 1000
             )
@@ -128,7 +130,7 @@ class AIOperationsWorker(
                     "urgency" to urgency.name,
                     "targetTab" to "operations",
                     "targetSubTab" to "task_queue",
-                    "targetTaskId" to (targetTaskId ?: 0L),
+                    "targetTaskId" to 0L,
                     "isRead" to false,
                     "isAcknowledged" to false,
                     "createdAt" to createdAt,
