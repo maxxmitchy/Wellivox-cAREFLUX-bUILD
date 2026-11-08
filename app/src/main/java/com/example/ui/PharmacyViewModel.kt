@@ -3331,14 +3331,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
 
                 if (currentStock > 0) {
-                    if (itemBatch.isBlank() || itemExpiry <= now ||
-                        itemBatch.startsWith("MIGRATED-LEGACY-") ||
-                        itemBatch.startsWith("LOT-") ||
-                        itemBatch.equals("N/A", ignoreCase = true) ||
-                        itemBatch.equals("None", ignoreCase = true)
-                    ) {
-                        val message = "To receive stock, enter the actual batch number and a future expiry date."
-                        android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
+                    val intakeValidationError = com.example.util.StockIntakeValidation.validate(
+                        batchNumber = itemBatch,
+                        suppliedExpiryDate = itemExpiry,
+                        existingBatchExpiryDate = null,
+                        now = now
+                    )
+                    if (intakeValidationError != null) {
+                        android.widget.Toast.makeText(
+                            getApplication(),
+                            intakeValidationError,
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
                         return@launch
                     }
                     val initialBatch = com.example.data.InventoryBatch(
