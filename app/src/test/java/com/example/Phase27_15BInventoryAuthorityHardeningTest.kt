@@ -53,6 +53,26 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             val dao = database.pharmacyDao()
             dao.clearAllData()
             dao.clearSyncOutbox()
+
+            // Notification actions must resolve role and branch authorization
+            // from the same local staff cache used by offline-first operation.
+            val userId = dao.insertUser(
+                User(
+                    id = 1,
+                    fullName = "Dr. Test",
+                    role = "Pharmacist",
+                    phoneNumber = "user-uid-001",
+                    globalId = "user-uid-001",
+                    isActive = true
+                )
+            )
+            dao.insertUserBranchAccess(
+                UserBranchAccess(
+                    id = 1,
+                    userId = userId.toInt(),
+                    branchId = "branch-alpha"
+                )
+            )
         }
         repository = PharmacyRepository(database.pharmacyDao())
     }
