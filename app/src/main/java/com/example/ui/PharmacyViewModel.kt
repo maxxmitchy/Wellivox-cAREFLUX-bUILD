@@ -7856,8 +7856,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             if (existing.status in setOf("RESOLVED", "DISMISSED", "EXPIRED")) return@launch
             if (!isValidEngagementTransition(existing.status, status) || !isValidEngagementOutcome(status, outcome)) return@launch
             val now = System.currentTimeMillis()
+            val normalizedNote = notes.trim()
+            val updatedNotes = when {
+                normalizedNote.isBlank() -> existing.notes
+                existing.notes.isBlank() -> normalizedNote
+                existing.notes.lineSequence().any { it.trim() == normalizedNote } -> existing.notes
+                else -> existing.notes.trimEnd() + "\n" + normalizedNote
+            }
             persistEngagementUpdate(existing.copy(
-                status = status, outcome = outcome, notes = notes.ifBlank { existing.notes },
+                status = status, outcome = outcome, notes = updatedNotes,
                 scheduledFor = scheduledFor ?: existing.scheduledFor,
                 lastEventAt = now, updatedAt = now, version = existing.version + 1
             ))
