@@ -130,9 +130,21 @@ class Phase27_10BOperationsTaskIdentityTest {
             branchId = "MAIN_BRANCH"
         )
         database.pharmacyDao().insertInventoryItem(lowStockItem)
+        database.pharmacyDao().insertInventoryBatch(
+            InventoryBatch(
+                inventoryItemId = lowStockItem.id,
+                inventoryItemGlobalId = lowStockItem.globalId,
+                batchNumber = "AMOX-LOW-STOCK-101",
+                stockQuantity = 5,
+                expiryDate = lowStockItem.expiryDate,
+                status = BatchStatus.ACTIVE,
+                branchId = lowStockItem.branchId,
+                originatingUserUid = "TEST_USER_UID",
+                globalId = "stable-amoxicillin-low-stock-batch"
+            )
+        )
 
-        var finished = false
-        viewModel.dispatchAutomatedVerificationTasks { finished = true }
+        viewModel.dispatchAutomatedVerificationTasks()
 
         val tasks = waitUntilTasksDispatched { list -> list.any { it.taskType == "LOW_STOCK_VERIFICATION" } }
         val lowStockTask = tasks.find { it.taskType == "LOW_STOCK_VERIFICATION" }
@@ -152,6 +164,42 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertEquals("Task must have exact taskType", "LOW_STOCK_VERIFICATION", lowStockTask.taskType)
         assertNotNull("Task must have dueTimestamp", lowStockTask.dueTimestamp)
         assertTrue("dueTimestamp must be in the future", lowStockTask.dueTimestamp!! > System.currentTimeMillis())
+    }
+
+    @Test
+    fun testLowStockCatalogueItemsWithoutActiveBatchDoNotCreatePhysicalVerification() = runBlocking {
+        val zeroStockCatalogueItem = createTestItem(
+            id = 104,
+            name = "New Catalogue Product",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            branchId = "MAIN_BRANCH"
+        )
+        val positiveAggregateWithoutBatch = createTestItem(
+            id = 105,
+            name = "Legacy Aggregate Only Product",
+            stockQuantity = 5,
+            minRequiredStock = 10,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(zeroStockCatalogueItem)
+        database.pharmacyDao().insertInventoryItem(positiveAggregateWithoutBatch)
+
+        val dispatchFinished = kotlinx.coroutines.CompletableDeferred<Int>()
+        viewModel.dispatchAutomatedVerificationTasks { count ->
+            dispatchFinished.complete(count)
+        }
+        kotlinx.coroutines.withTimeout(5_000L) { dispatchFinished.await() }
+
+        val tasks = database.pharmacyDao().getAllOperationTasks().first()
+        assertFalse(
+            "A zero-stock catalogue row without a batch must not create a physical verification task",
+            tasks.any { it.taskType == "LOW_STOCK_VERIFICATION" && it.inventoryItemId == zeroStockCatalogueItem.id }
+        )
+        assertFalse(
+            "A stale aggregate without active batch stock must not create a physical verification task",
+            tasks.any { it.taskType == "LOW_STOCK_VERIFICATION" && it.inventoryItemId == positiveAggregateWithoutBatch.id }
+        )
     }
 
     @Test
