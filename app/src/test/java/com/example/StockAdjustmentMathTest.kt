@@ -25,6 +25,32 @@ class StockAdjustmentMathTest {
     }
 
     @Test
+    fun unchangedStaleAggregateIsTreatedAsMetadataSaveAndRepairedFromBatches() {
+        assertEquals(
+            10,
+            StockAdjustmentMath.effectiveRequestedQuantity(
+                requestedStockQuantity = 0,
+                cachedAggregateQuantity = 0,
+                hasBatchHistory = true,
+                saleableBatchQuantity = 10
+            )
+        )
+    }
+
+    @Test
+    fun genuinelyChangedRequestedQuantityRemainsAnExplicitAdjustment() {
+        assertEquals(
+            12,
+            StockAdjustmentMath.effectiveRequestedQuantity(
+                requestedStockQuantity = 12,
+                cachedAggregateQuantity = 0,
+                hasBatchHistory = true,
+                saleableBatchQuantity = 10
+            )
+        )
+    }
+
+    @Test
     fun returnsZeroWhenThereAreNoSaleableActiveBatches() {
         assertEquals(0, StockAdjustmentMath.saleableBatchQuantity(listOf(batch("OLD", 4, expiry = now - 1)), now))
     }
