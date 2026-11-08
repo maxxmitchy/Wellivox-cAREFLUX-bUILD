@@ -1075,9 +1075,10 @@ service cloud.firestore {
       }
 
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
-      allow create: if isAuth() && isApprovedStaff() && (
+      allow create: if isAuth() && (
         isAdmin() ||
         (
+          isApprovedStaff() &&
           getBranchId() != null &&
           request.resource.data.branchId == getBranchId() &&
           (
@@ -1089,9 +1090,10 @@ service cloud.firestore {
           )
         )
       );
-      allow update: if isAuth() && isApprovedStaff() && (
+      allow update: if isAuth() && (
         isAdmin() ||
         (
+          isApprovedStaff() &&
           getBranchId() != null &&
           resource.data.branchId == getBranchId() &&
           request.resource.data.branchId == resource.data.branchId &&
