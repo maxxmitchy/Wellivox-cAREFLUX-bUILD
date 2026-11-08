@@ -83,6 +83,97 @@ class AIOperationsWorker(
                 (batch.inventoryItemGlobalId.isBlank() &&
                     batch.inventoryItemId == item.id && batch.branchId == item.branchId)
         val now = currentTimeMillisProvider()
+
+        // Keep the shared Operations queue visible on every authenticated branch device.
+        // WorkManager's 15-minute periodic cadence is the durable fallback for tasks
+        // created on another device while this device was offline.
+        val unclaimedTasks = tasks.filter { task ->
+            !task.isCompleted &&
+                task.branchId == branchId &&
+                task.assignedToUid.isNullOrBlank() &&
+                (task.assignedToName.isNullOrBlank() ||
+                    task.assignedToName.equals("All Staff", ignoreCase = true) ||
+                    task.assignedToName.equals("Unassigned", ignoreCase = true))
+        }
+        val unclaimedReminderKey = "ops_unclaimed_reminder_at_$branchId"
+        val managerEscalationKey = "ops_unclaimed_manager_escalation_at_$branchId"
+        if (unclaimedTasks.isEmpty()) {
+            prefs.edit()
+                .remove(unclaimedReminderKey)
+                .remove(managerEscalationKey)
+                .apply()
+        } else {
+            val urgencyRank = { task: com.example.data.OperationTask ->
+                when (task.urgency.uppercase()) {
+                    "CRITICAL" -> 0
+                    "HIGH" -> 1
+                    "MEDIUM" -> 2
+                    else -> 3
+                }
+            }
+            val priorityTask = unclaimedTasks.sortedWith(
+                compareBy<com.example.data.OperationTask> { urgencyRank(it) }
+                    .thenBy { it.dueTimestamp ?: Long.MAX_VALUE }
+                    .thenBy { it.createdAt }
+            ).first()
+            val oldestCreatedAt = unclaimedTasks.minOf { it.createdAt }
+            val hasUrgentTask = unclaimedTasks.any {
+                it.urgency.equals("CRITICAL", ignoreCase = true) ||
+                    it.urgency.equals("HIGH", ignoreCase = true)
+            }
+            val reminderDue = now - prefs.getLong(unclaimedReminderKey, 0L) >= 15L * 60L * 1000L
+            val isOvernightQuietWindow = RefillNotificationSchedule.isOvernightQuietWindow(now)
+
+            if (reminderDue && (!isOvernightQuietWindow || hasUrgentTask)) {
+                val taskPreview = unclaimedTasks.take(3).joinToString("; ") { it.title }
+                val remaining = (unclaimedTasks.size - 3).coerceAtLeast(0)
+                val message = buildString {
+                    append("${unclaimedTasks.size} task(s) are waiting to be claimed. ")
+                    append(taskPreview)
+                    if (remaining > 0) append("; plus $remaining more")
+                    append(". Open Operations and claim responsibility.")
+                }
+                val dispatched = showNotification(
+                    context = context,
+                    title = "${unclaimedTasks.size} unclaimed Operations task(s)",
+                    content = message,
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
+                    targetTaskId = priorityTask.id.toLong(),
+                    targetBranchId = branchId,
+                    urgency = if (hasUrgentTask) com.example.util.NotificationUrgency.CRITICAL
+                        else com.example.util.NotificationUrgency.STANDARD,
+                    bypassPeakRush = true,
+                    dedupKey = "ops_unclaimed_digest_${branchId}"
+                )
+                if (dispatched) {
+                    prefs.edit().putLong(unclaimedReminderKey, now).apply()
+                }
+            }
+
+            // Escalate unresolved unclaimed work to the branch manager after 30 minutes.
+            val managerReminderDue =
+                now - prefs.getLong(managerEscalationKey, 0L) >= 30L * 60L * 1000L
+            if (managerReminderDue && now - oldestCreatedAt >= 30L * 60L * 1000L) {
+                val dispatched = showNotification(
+                    context = context,
+                    title = "Manager escalation: unclaimed Operations work",
+                    content = "${unclaimedTasks.size} task(s) remain unclaimed for at least 30 minutes. Please assign or claim the highest-priority task.",
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
+                    targetTaskId = priorityTask.id.toLong(),
+                    targetBranchId = branchId,
+                    urgency = com.example.util.NotificationUrgency.CRITICAL,
+                    targetRole = "Manager",
+                    bypassPeakRush = true,
+                    dedupKey = "ops_unclaimed_manager_${branchId}"
+                )
+                if (dispatched) {
+                    prefs.edit().putLong(managerEscalationKey, now).apply()
+                }
+            }
+        }
+
         fun matchingBatches(item: com.example.data.InventoryItem): List<com.example.data.InventoryBatch> =
             branchBatches.filter { belongsToItem(it, item) }
         fun hasBatchRecords(item: com.example.data.InventoryItem): Boolean =
@@ -536,6 +627,9 @@ class AIOperationsWorker(
         targetCustomerName: String? = null,
         urgency: com.example.util.NotificationUrgency = com.example.util.NotificationUrgency.STANDARD,
         targetRole: String? = null,
+        targetTaskId: Long? = null,
+        targetBranchId: String? = null,
+        bypassPeakRush: Boolean = false,
         dedupKey: String? = null
     ): Boolean {
         return com.example.util.SmartNotificationDispatcher.dispatchNotification(
@@ -547,6 +641,9 @@ class AIOperationsWorker(
             targetTab = targetTab,
             targetSubTab = targetSubTab,
             targetCustomerName = targetCustomerName,
+            targetTaskId = targetTaskId,
+            targetBranchId = targetBranchId,
+            bypassPeakRush = bypassPeakRush,
             dedupKey = dedupKey
         )
     }
