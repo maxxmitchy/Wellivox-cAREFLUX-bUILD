@@ -1342,8 +1342,8 @@ fun PharmacyRootScreen(
     if (showAddMedDialog) {
         AddEditMedDialog(
             onDismiss = { showAddMedDialog = false },
-            onConfirm = { name, dosage, stock, minStock, category, price, expiryDate, batch, supplier, imageUri, unitForm, brand, isFastMoving ->
-                viewModel.addOrUpdateInventory(name = name, dosage = dosage, currentStock = stock, minStock = minStock, category = category, price = price, expiryDate = expiryDate, batchNumber = batch, supplier = supplier, imageUri = imageUri, unitForm = unitForm, brand = brand, isFastMoving = isFastMoving)
+            onConfirm = { name, dosage, stock, minStock, category, price, costPrice, expiryDate, batch, supplier, imageUri, unitForm, brand, isFastMoving ->
+                viewModel.addOrUpdateInventory(name = name, dosage = dosage, currentStock = stock, minStock = minStock, category = category, price = price, costPrice = costPrice, expiryDate = expiryDate, batchNumber = batch, supplier = supplier, imageUri = imageUri, unitForm = unitForm, brand = brand, isFastMoving = isFastMoving)
                 showAddMedDialog = false
             }
         )
@@ -3454,17 +3454,18 @@ fun sendWhatsAppMessage(context: Context, phoneNumber: String, message: String) 
 @Composable
 fun AddEditMedDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, Int, Int, String, Double, Long?, String, String, String?, String, String, Boolean) -> Unit
+    onConfirm: (String, String, Int, Int, String, Double, Double, Long?, String, String, String?, String, String, Boolean) -> Unit
 ) {
     val appContext = LocalContext.current
     var name by remember { mutableStateOf("") }
     var brand by remember { mutableStateOf("") }
     var dosage by remember { mutableStateOf("500mg") }
     var unitForm by remember { mutableStateOf("") }
-    var stock by remember { mutableStateOf("50") }
+    var stock by remember { mutableStateOf("0") }
     var minStock by remember { mutableStateOf("15") }
     var category by remember { mutableStateOf("Antibiotic") }
     var price by remember { mutableStateOf("0.0") }
+    var costPrice by remember { mutableStateOf("0.0") }
     var expiryDateStr by remember { mutableStateOf("") }
     var batchNumber by remember { mutableStateOf("") }
     var supplier by remember { mutableStateOf("") }
@@ -3489,10 +3490,11 @@ fun AddEditMedDialog(
                       brand.isNotBlank() ||
                       dosage != "500mg" ||
                       unitForm.isNotBlank() ||
-                      stock != "50" ||
+                      stock != "0" ||
                       minStock != "15" ||
                       category != "Antibiotic" ||
                       price != "0.0" ||
+                      costPrice != "0.0" ||
                       expiryDateStr.isNotBlank() ||
                       batchNumber.isNotBlank() ||
                       supplier.isNotBlank() ||
@@ -3589,14 +3591,27 @@ fun AddEditMedDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedTextField(
-                    value = price,
-                    onValueChange = { price = it },
-                    label = { Text("Price (₦)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
-                )
+                ) {
+                    OutlinedTextField(
+                        value = costPrice,
+                        onValueChange = { costPrice = it; validationError = null },
+                        label = { Text("Cost Price (₦)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = price,
+                        onValueChange = { price = it; validationError = null },
+                        label = { Text("Selling Price (₦)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3636,7 +3651,7 @@ fun AddEditMedDialog(
                     OutlinedTextField(
                         value = batchNumber,
                         onValueChange = { batchNumber = it },
-                        label = { Text("Batch # (Optional)") },
+                        label = { Text("Batch # (required when stock > 0)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -3653,7 +3668,7 @@ fun AddEditMedDialog(
                 OutlinedTextField(
                     value = expiryDateStr,
                     onValueChange = { expiryDateStr = it; validationError = null },
-                    label = { Text("Expiry Date (YYYY-MM-DD) *") },
+                    label = { Text("Expiry Date (YYYY-MM-DD; required when stock > 0)") },
                     singleLine = true,
                     isError = validationError == "A valid expiry date is required.",
                     supportingText = {
@@ -3720,19 +3735,37 @@ fun AddEditMedDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsedExpiry = InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
+                    val stockVal = stock.toIntOrNull()
+                    val minStockVal = minStock.toIntOrNull()
+                    val priceVal = price.toDoubleOrNull()
+                    val costPriceVal = costPrice.toDoubleOrNull()
+                    val parsedExpiry = if ((stockVal ?: 0) > 0) {
+                        InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
+                    } else null
                     when {
                         name.isBlank() -> {
                             validationError = "Medicine name is required."
                         }
-                        parsedExpiry == null -> {
-                            validationError = "A valid expiry date is required."
+                        stockVal == null || stockVal < 0 -> {
+                            validationError = "Enter a valid non-negative initial stock quantity."
+                        }
+                        minStockVal == null || minStockVal < 0 -> {
+                            validationError = "Enter a valid non-negative minimum stock level."
+                        }
+                        priceVal == null || priceVal < 0.0 || costPriceVal == null || costPriceVal < 0.0 -> {
+                            validationError = "Enter valid non-negative cost and selling prices."
+                        }
+                        stockVal > 0 && batchNumber.isBlank() -> {
+                            validationError = "A supplier batch number is required when receiving stock."
+                        }
+                        stockVal > 0 && parsedExpiry == null -> {
+                            validationError = "A valid future expiry date is required when receiving stock."
                         }
                         else -> {
-                            val stockVal = stock.toIntOrNull() ?: 0
-                            val minStockVal = minStock.toIntOrNull() ?: 10
-                            val priceVal = price.toDoubleOrNull() ?: 0.0
-                            onConfirm(name, dosage, stockVal, minStockVal, category, priceVal, parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, isFastMoving)
+                            onConfirm(
+                                name, dosage, stockVal, minStockVal, category, priceVal, costPriceVal,
+                                parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, isFastMoving
+                            )
                         }
                     }
                 }
