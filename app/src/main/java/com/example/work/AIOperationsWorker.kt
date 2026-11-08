@@ -83,6 +83,105 @@ class AIOperationsWorker(
                 (batch.inventoryItemGlobalId.isBlank() &&
                     batch.inventoryItemId == item.id && batch.branchId == item.branchId)
         val now = currentTimeMillisProvider()
+
+        // Branch-scoped outstanding-task alert lifecycle. Room is the source of truth;
+        // SharedPreferences only records this device's last dispatch times.
+        val unclaimedTasks = tasks.filter { task ->
+            !task.isCompleted &&
+                task.assignedToUid.isNullOrBlank() &&
+                (task.assignedToName.isNullOrBlank() ||
+                    task.assignedToName.equals("All Staff", ignoreCase = true) ||
+                    task.assignedToName.equals("Unassigned", ignoreCase = true)) &&
+                task.branchId == branchId
+        }.sortedBy { it.createdAt }
+        val taskIdentity: (com.example.data.OperationTask) -> String = { task ->
+            task.taskGlobalId.takeIf { it.isNotBlank() } ?: "legacy-${task.id}"
+        }
+        val currentUnclaimedIds = unclaimedTasks.map(taskIdentity).toSet()
+        val previousUnclaimedIds = prefs.getStringSet("ops_unclaimed_ids_$branchId", emptySet())
+            ?.toSet() ?: emptySet()
+        val newlyUnclaimedTasks = unclaimedTasks.filter { taskIdentity(it) !in previousUnclaimedIds }
+        val pendingTaskUrgency = if (unclaimedTasks.any {
+                it.urgency.equals("Critical", true) || it.urgency.equals("High", true)
+            }) com.example.util.NotificationUrgency.CRITICAL
+            else com.example.util.NotificationUrgency.STANDARD
+
+        if (newlyUnclaimedTasks.isNotEmpty()) {
+            val firstTask = newlyUnclaimedTasks.first()
+            val additional = (newlyUnclaimedTasks.size - 1).coerceAtLeast(0)
+            val title = if (newlyUnclaimedTasks.size == 1) {
+                "New task requires attention"
+            } else {
+                "${newlyUnclaimedTasks.size} new operational tasks"
+            }
+            val preview = newlyUnclaimedTasks.take(3).joinToString("; ") { it.title }
+            val content = buildString {
+                append(preview)
+                if (additional > 2) append("; and ${additional - 2} more")
+                append(". Open Operations to claim responsibility.")
+            }
+            showNotification(
+                context, title, content,
+                targetTab = "operations",
+                targetSubTab = "task_queue",
+                urgency = pendingTaskUrgency,
+                targetBranchId = branchId,
+                targetTaskId = firstTask.id.toLong(),
+                dedupKey = "unclaimed_new_${branchId}_${newlyUnclaimedTasks.map(taskIdentity).sorted().joinToString("_").hashCode()}"
+            )
+        } else if (unclaimedTasks.isNotEmpty()) {
+            val oldest = unclaimedTasks.first()
+            val reminderKey = "ops_unclaimed_last_reminder_$branchId"
+            val lastReminderAt = prefs.getLong(reminderKey, oldest.createdAt)
+            val reminderDueAt = maxOf(oldest.createdAt + 15L * 60 * 1000, lastReminderAt + 15L * 60 * 1000)
+            if (now >= reminderDueAt) {
+                val firstTask = unclaimedTasks.first()
+                val content = "${unclaimedTasks.size} task(s) remain unclaimed. Oldest: ${oldest.title}. Open Operations to take responsibility."
+                val dispatched = showNotification(
+                    context,
+                    "Outstanding tasks need attention (${unclaimedTasks.size})",
+                    content,
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
+                    urgency = pendingTaskUrgency,
+                    targetBranchId = branchId,
+                    targetTaskId = firstTask.id.toLong(),
+                    dedupKey = "unclaimed_reminder_${branchId}_${now / (15L * 60 * 1000)}"
+                )
+                if (dispatched) prefs.edit().putLong(reminderKey, now).apply()
+            }
+        }
+        if (unclaimedTasks.isNotEmpty()) {
+            val oldest = unclaimedTasks.first()
+            val escalationKey = "ops_unclaimed_last_escalation_$branchId"
+            val lastEscalationAt = prefs.getLong(escalationKey, 0L)
+            val escalationDue = now >= oldest.createdAt + 30L * 60 * 1000 &&
+                (lastEscalationAt == 0L || now - lastEscalationAt >= 15L * 60 * 1000)
+            if (escalationDue) {
+                val firstTask = unclaimedTasks.first()
+                val dispatched = showNotification(
+                    context,
+                    "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)",
+                    "The oldest outstanding task is '${oldest.title}'. No staff member has claimed responsibility after 30 minutes.",
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
+                    urgency = com.example.util.NotificationUrgency.CRITICAL,
+                    targetRole = "Manager",
+                    targetBranchId = branchId,
+                    targetTaskId = firstTask.id.toLong(),
+                    dedupKey = "unclaimed_escalation_${branchId}_${now / (15L * 60 * 1000)}"
+                )
+                if (dispatched) prefs.edit().putLong(escalationKey, now).apply()
+            }
+        }
+        prefs.edit().putStringSet("ops_unclaimed_ids_$branchId", currentUnclaimedIds).apply()
+        if (unclaimedTasks.isEmpty()) {
+            prefs.edit()
+                .remove("ops_unclaimed_last_reminder_$branchId")
+                .remove("ops_unclaimed_last_escalation_$branchId")
+                .apply()
+        }
+
         fun matchingBatches(item: com.example.data.InventoryItem): List<com.example.data.InventoryBatch> =
             branchBatches.filter { belongsToItem(it, item) }
         fun hasBatchRecords(item: com.example.data.InventoryItem): Boolean =
@@ -536,6 +635,8 @@ class AIOperationsWorker(
         targetCustomerName: String? = null,
         urgency: com.example.util.NotificationUrgency = com.example.util.NotificationUrgency.STANDARD,
         targetRole: String? = null,
+        targetBranchId: String? = null,
+        targetTaskId: Long? = null,
         dedupKey: String? = null
     ): Boolean {
         return com.example.util.SmartNotificationDispatcher.dispatchNotification(
@@ -544,8 +645,10 @@ class AIOperationsWorker(
             content = content,
             urgency = urgency,
             targetRole = targetRole,
+            targetBranchId = targetBranchId,
             targetTab = targetTab,
             targetSubTab = targetSubTab,
+            targetTaskId = targetTaskId,
             targetCustomerName = targetCustomerName,
             dedupKey = dedupKey
         )
