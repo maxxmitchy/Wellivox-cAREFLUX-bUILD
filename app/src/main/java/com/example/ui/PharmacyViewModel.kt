@@ -3234,7 +3234,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         brand: String = "",
         reason: String = "Manual Adjustment",
         isFastMoving: Boolean? = null,
-        canonicalProductId: String = ""
+        canonicalProductId: String = "",
+        costPrice: Double = 0.0
     ) {
         viewModelScope.launch {
             var actualId = id
@@ -3352,7 +3353,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         stockQuantity = currentStock,
                         expiryDate = itemExpiry,
                         price = price,
-                        costPrice = 0.0,
+                        costPrice = costPrice.coerceAtLeast(0.0),
                         receivedAt = now,
                         status = com.example.data.BatchStatus.ACTIVE
                     )
@@ -3364,8 +3365,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         debitAccount = "BRANCH:$currentBranchName",
                         creditAccount = if (newItem.supplier.isNotBlank()) "SUPPLIER:${newItem.supplier}" else "SUPPLIER:Acquisitions",
                         quantity = currentStock,
-                        unitPrice = price,
-                        totalValue = currentStock * price,
+                        unitPrice = costPrice.coerceAtLeast(0.0),
+                        totalValue = currentStock * costPrice.coerceAtLeast(0.0),
                         referenceId = "INTAKE_${System.currentTimeMillis()}",
                         actorName = userName,
                         notes = finalReason,
@@ -4195,8 +4196,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     debitAccount = "BRANCH:$currentBranchName",
                     creditAccount = if (supplier.isNotBlank()) "SUPPLIER:$supplier" else (if (item.supplier.isNotBlank()) "SUPPLIER:${item.supplier}" else "SUPPLIER:Acquisitions"),
                     quantity = quantity,
-                    unitPrice = price,
-                    totalValue = quantity * price,
+                    unitPrice = batchToPersist.costPrice,
+                    totalValue = quantity * batchToPersist.costPrice,
                     referenceId = "INTAKE_${item.id}_${now}",
                     actorName = userName,
                     notes = notes,
