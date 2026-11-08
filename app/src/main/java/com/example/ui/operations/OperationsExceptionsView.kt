@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
+import com.example.data.isUnclaimed
 import com.example.ui.components.operations.OperationalExceptionCard
 import com.example.ui.components.operations.OperationalExceptionData
 import com.example.ui.components.operations.OperationalExceptionType
@@ -114,7 +115,7 @@ fun OperationsExceptionsView(
         // 3. Unassigned Critical tasks
         val unassignedCritical = openTasks.filter {
             (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
-                it.assignedToUid.isNullOrBlank()
+                it.isUnclaimed()
         }
         unassignedCritical.forEach { task ->
             list.add(
