@@ -3287,7 +3287,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } else {
                 com.example.util.StockAdjustmentMath.saleableBatchQuantity(existingBatches, now)
             }
-            val delta = currentStock - oldQty
+            val effectiveCurrentStock = com.example.util.StockAdjustmentMath.effectiveRequestedQuantity(
+                requestedStockQuantity = currentStock,
+                cachedAggregateQuantity = previousExisting?.stockQuantity ?: 0,
+                hasBatchHistory = existingBatches.isNotEmpty(),
+                saleableBatchQuantity = oldQty
+            )
+            val delta = effectiveCurrentStock - oldQty
 
             val itemExpiry = expiryDate ?: previousExisting?.expiryDate ?: 0L
             val itemBatch = batchNumber.ifBlank { previousExisting?.batchNumber ?: "" }
@@ -3437,7 +3443,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val updatedItem = previousExisting!!.copy(
                         name = name.trim(),
                         dosage = dosage.trim(),
-                        stockQuantity = currentStock,
+                        stockQuantity = effectiveCurrentStock,
                         minRequiredStock = minStock,
                         category = category.trim(),
                         price = price,
