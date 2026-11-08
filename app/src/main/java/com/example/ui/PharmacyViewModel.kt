@@ -4096,6 +4096,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                     return@launch
                 }
+                if (!costPrice.isFinite() || costPrice < 0.0 || !price.isFinite() || price < 0.0) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Cost price and selling price must be valid non-negative amounts.")
+                    }
+                    return@launch
+                }
                 val activeBranch = getActiveBranchId()
                 val itemBranchId = item.branchId.ifBlank { activeBranch }
                 val currentUserUid = getCurrentUserUid()
