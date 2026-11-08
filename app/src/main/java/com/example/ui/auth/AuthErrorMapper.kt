@@ -51,8 +51,50 @@ object AuthErrorMapper {
             mapFirebaseCode(cause.errorCode)?.let { return it }
         }
 
+        if (hasNetworkFailure(exception)) {
+            return "Network connection unavailable. Please check your internet or Wi-Fi connection and retry."
+        }
+
         val msg = exception.localizedMessage ?: exception.message ?: ""
         return mapErrorMessage(msg)
+    }
+
+    /**
+     * Authentication transport failures are often wrapped (for example by Tasks or
+     * coroutine adapters). Inspect the complete cause chain and avoid looping if a
+     * malformed exception graph contains a cycle.
+     */
+    private fun hasNetworkFailure(exception: Throwable): Boolean {
+        val visited = java.util.Collections.newSetFromMap(
+            java.util.IdentityHashMap<Throwable, Boolean>()
+        )
+        var current: Throwable? = exception
+
+        while (current != null && visited.add(current)) {
+            if (current is java.io.IOException || isNetworkMessage(current.localizedMessage ?: current.message.orEmpty())) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun isNetworkMessage(rawMessage: String): Boolean {
+        val lower = rawMessage.lowercase()
+        return lower.contains("network-request-failed") ||
+            lower.contains("unable to resolve host") ||
+            lower.contains("timeout") ||
+            lower.contains("network error") ||
+            lower.contains("unreachable host") ||
+            lower.contains("failed to connect") ||
+            lower.contains("connection refused") ||
+            lower.contains("connection reset") ||
+            lower.contains("no route to host") ||
+            lower.contains("network is unreachable") ||
+            lower.contains("socketexception") ||
+            lower.contains("socket timeout") ||
+            lower.contains("connect timed out") ||
+            lower.contains("connection timed out")
     }
 
     private fun mapFirebaseCode(code: String?): String? {
@@ -117,11 +159,7 @@ object AuthErrorMapper {
                 lower.contains("error_weak_password") ->
                 "Password is too weak. Please choose a stronger password."
 
-            lower.contains("network-request-failed") ||
-                lower.contains("unable to resolve host") ||
-                lower.contains("timeout") ||
-                lower.contains("network error") ||
-                lower.contains("unreachable host") ->
+            isNetworkMessage(lower) ->
                 "Network connection unavailable. Please check your internet or Wi-Fi connection and retry."
 
             lower.contains("too-many-requests") ||
