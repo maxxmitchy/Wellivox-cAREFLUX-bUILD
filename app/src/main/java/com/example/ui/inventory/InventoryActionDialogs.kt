@@ -79,7 +79,7 @@ fun ReceiveStockDialog(
         batchNumber: String,
         expiryDate: Long,
         supplier: String,
-        costPrice: Double,
+        costPrice: Double?,
         price: Double,
         notes: String,
         onResult: (Boolean, String) -> Unit
@@ -114,7 +114,7 @@ fun ReceiveStockDialog(
     var expiryDateStr by remember { mutableStateOf(defaultExpiryStr) }
 
     val qty = quantityStr.toIntOrNull() ?: 0
-    val costPrice = costPriceStr.toDoubleOrNull() ?: 0.0
+    val costPrice = costPriceStr.toDoubleOrNull()
     val sellingPrice = sellingPriceStr.toDoubleOrNull() ?: item.price
 
     val parsedExpiry = remember(expiryDateStr) {
@@ -148,7 +148,7 @@ fun ReceiveStockDialog(
         !hasAmbiguousBatchIdentity &&
         !isInactiveExistingBatch &&
         isExpiryCompatibleWithExistingBatch
-    val isCostValid = costPriceStr.isBlank() || (costPriceStr.toDoubleOrNull() != null && costPrice >= 0.0)
+    val isCostValid = costPriceStr.isBlank() || (costPrice != null && costPrice.isFinite() && costPrice >= 0.0)
     val isSellingValid = sellingPriceStr.isBlank() || (sellingPriceStr.toDoubleOrNull() != null && sellingPrice >= 0.0)
 
     val isValid = isQtyValid && isBatchValid && isExpiryValid && isCostValid && isSellingValid
