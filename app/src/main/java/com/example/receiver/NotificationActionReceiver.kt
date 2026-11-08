@@ -168,10 +168,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         }
                     }
                     ACTION_QUARANTINE_TASK -> {
+                        // Quarantine is destructive. Do not rely only on cached role
+                        // metadata, which may be stale after a branch-role change.
+                        val authoritativeRole = repository.getPharmacistRole(userUid).orEmpty()
                         val isAuthorized = isSystemAdmin ||
-                                userRole.equals("Pharmacist", ignoreCase = true) ||
-                                userRole.equals("Branch Manager", ignoreCase = true) ||
-                                userRole.equals("Manager", ignoreCase = true)
+                                authoritativeRole.equals("Pharmacist", ignoreCase = true) ||
+                                authoritativeRole.equals("Branch Manager", ignoreCase = true) ||
+                                authoritativeRole.equals("BRANCH_MANAGER", ignoreCase = true) ||
+                                authoritativeRole.equals("Manager", ignoreCase = true)
 
                         if (!isAuthorized) {
                             CoroutineScope(Dispatchers.Main).launch {
