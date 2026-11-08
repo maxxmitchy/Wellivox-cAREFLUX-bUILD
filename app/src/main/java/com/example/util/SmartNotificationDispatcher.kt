@@ -79,7 +79,9 @@ object SmartNotificationDispatcher {
         val isFollowup = lowerTitle.contains("follow-up") || lowerTitle.contains("intervention") || lowerContent.contains("follow-up") || lowerContent.contains("intervention")
         val isEscalation = lowerTitle.contains("escalation") || lowerTitle.contains("unconfirmed") || lowerContent.contains("escalat")
         val isBriefing = lowerTitle.contains("opening") || lowerTitle.contains("closing") || lowerTitle.contains("briefing") || lowerTitle.contains("summary")
-        val isTaskAssignment = lowerTitle.contains("task") || lowerContent.contains("assigned to you")
+        val isTaskAssignment = lowerTitle.contains("task") ||
+            lowerContent.contains("assigned to you") ||
+            targetSubTab.equals("task_queue", ignoreCase = true)
         val isStockTransfer = lowerTitle.contains("transfer") || lowerContent.contains("stock transfer")
 
         if (isExpiry && (!prefs.getBoolean("notif_pref_expiry", true))) return suppress("EXPIRY_PREFERENCE_DISABLED")
@@ -188,18 +190,24 @@ object SmartNotificationDispatcher {
 
         // 10a. Add Notification Shade Direct System Actions
         if (targetTaskId != null && targetTaskId > 0L) {
-            val claimIntent = Intent(context, com.example.receiver.NotificationActionReceiver::class.java).apply {
-                action = com.example.receiver.NotificationActionReceiver.ACTION_CLAIM_TASK
-                putExtra(com.example.receiver.NotificationActionReceiver.EXTRA_TASK_ID, targetTaskId)
-                putExtra(com.example.receiver.NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            val isUnclaimedTaskAlert =
+                title.contains("unclaimed", ignoreCase = true) ||
+                    content.contains("unclaimed", ignoreCase = true) ||
+                    content.contains("claim responsibility", ignoreCase = true)
+            if (isUnclaimedTaskAlert) {
+                val claimIntent = Intent(context, com.example.receiver.NotificationActionReceiver::class.java).apply {
+                    action = com.example.receiver.NotificationActionReceiver.ACTION_CLAIM_TASK
+                    putExtra(com.example.receiver.NotificationActionReceiver.EXTRA_TASK_ID, targetTaskId)
+                    putExtra(com.example.receiver.NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                }
+                val claimPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    (targetTaskId.toInt() * 10) + 1,
+                    claimIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_menu_add, "Claim Task", claimPendingIntent)
             }
-            val claimPendingIntent = PendingIntent.getBroadcast(
-                context,
-                (targetTaskId.toInt() * 10) + 1,
-                claimIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(android.R.drawable.ic_menu_add, "Claim Task", claimPendingIntent)
 
             // A high-priority task is not automatically a quarantine task.
             // Expose the destructive stock action only when the notification itself
