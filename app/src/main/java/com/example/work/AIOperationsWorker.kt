@@ -91,10 +91,7 @@ class AIOperationsWorker(
             !task.isCompleted &&
                 task.taskType != "LEGACY_UNRESOLVED" &&
                 task.branchId == branchId &&
-                task.assignedToUid.isNullOrBlank() &&
-                (task.assignedToName.isNullOrBlank() ||
-                    task.assignedToName.equals("All Staff", ignoreCase = true) ||
-                    task.assignedToName.equals("Unassigned", ignoreCase = true))
+                task.assignedToUid.isNullOrBlank()
         }
         val unclaimedReminderKey = "ops_unclaimed_reminder_at_$branchId"
         val managerEscalationKey = "ops_unclaimed_manager_escalation_at_$branchId"
