@@ -2765,8 +2765,9 @@ class FirestoreRemoteDataSourceImpl(
         ) {
             return Result.failure(IllegalArgumentException("Task upsert identity and branch must match its payload."))
         }
-        val callerUid = auth.currentUser?.uid
-            ?: return Result.failure(IllegalStateException("Authenticated task sync actor is unavailable."))
+        if (auth.currentUser?.uid.isNullOrBlank()) {
+            return Result.failure(IllegalStateException("Authenticated task sync actor is unavailable."))
+        }
         return try {
             val taskRef = firestore.collection("branch_operation_tasks")
                 .document("${branchId}_${taskGlobalId}")
