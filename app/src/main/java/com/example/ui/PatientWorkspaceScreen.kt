@@ -246,7 +246,7 @@ fun PatientWorkspaceScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Medication refills", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            Text("$refillCount medications need attention", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                            Text("${allRefillItems.size} medications need attention", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                         }
                         Box {
                             TextButton(onClick = { showRefillSortMenu = true }, modifier = Modifier.height(42.dp)) {
