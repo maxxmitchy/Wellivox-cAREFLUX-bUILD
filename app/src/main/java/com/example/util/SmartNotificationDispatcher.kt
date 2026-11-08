@@ -201,7 +201,17 @@ object SmartNotificationDispatcher {
             )
             builder.addAction(android.R.drawable.ic_menu_add, "Claim Task", claimPendingIntent)
 
-            if (urgency == NotificationUrgency.CRITICAL || title.contains("Expiry", ignoreCase = true) || title.contains("Expired", ignoreCase = true)) {
+            // A high-priority task is not automatically a quarantine task.
+            // Expose the destructive stock action only when the notification itself
+            // explicitly describes expiry or quarantine work.
+            val isQuarantineCandidate =
+                title.contains("expiry", ignoreCase = true) ||
+                    title.contains("expired", ignoreCase = true) ||
+                    title.contains("quarantine", ignoreCase = true) ||
+                    content.contains("expiry", ignoreCase = true) ||
+                    content.contains("expired", ignoreCase = true) ||
+                    content.contains("quarantine", ignoreCase = true)
+            if (isQuarantineCandidate) {
                 val quarantineIntent = Intent(context, com.example.receiver.NotificationActionReceiver::class.java).apply {
                     action = com.example.receiver.NotificationActionReceiver.ACTION_QUARANTINE_TASK
                     putExtra(com.example.receiver.NotificationActionReceiver.EXTRA_TASK_ID, targetTaskId)
