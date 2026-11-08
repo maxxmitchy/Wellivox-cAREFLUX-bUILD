@@ -3459,6 +3459,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 ).show()
                                 return@launch
                             }
+                            // The product-edit path must enforce the same receipt rules as
+                            // Receive Stock. In particular, an ACTIVE-but-expired or
+                            // DEPLETED-but-expired lot must never be reopened by a quantity edit.
+                            if (delta > 0) {
+                                val intakeValidationError = com.example.util.StockIntakeValidation.validate(
+                                    batchNumber = itemBatch,
+                                    suppliedExpiryDate = itemExpiry,
+                                    existingBatchExpiryDate = matched.expiryDate,
+                                    now = now
+                                )
+                                if (intakeValidationError != null) {
+                                    android.widget.Toast.makeText(
+                                        getApplication(),
+                                        intakeValidationError,
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                    return@launch
+                                }
+                            }
                             val newQty = matched.stockQuantity + delta
                             if (newQty < 0) {
                                 android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
@@ -4131,7 +4150,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                 val cleanBatchNum = batchNumber.trim()
                 val matchingBatches = existingBatches.filter {
-                    it.batchNumber.equals(cleanBatchNum, ignoreCase = true)
+                    it.batchNumber.trim().equals(cleanBatchNum, ignoreCase = true)
                 }
                 if (matchingBatches.size > 1) {
                     withContext(Dispatchers.Main) {
