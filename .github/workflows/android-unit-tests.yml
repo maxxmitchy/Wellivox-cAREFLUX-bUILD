@@ -1,6 +1,15 @@
 name: Android unit tests
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/android-unit-tests.yml"
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -23,10 +32,37 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Cache Robolectric Android runtimes
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Run Android unit tests
-        run: set -o pipefail; ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee android-unit-tests.log
+      - name: Run Android unit tests (retry Maven Central rate limits only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee android-unit-tests.log
+            status=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 3 ] && grep -Eiq 'HTTP response code: 429|status code: 429|Too Many Requests' android-unit-tests.log; then
+              echo "Maven Central rate limit detected; retrying after backoff (attempt $attempt/3)."
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
+          exit 1
       - name: Upload test log
         if: always()
         uses: actions/upload-artifact@v4
