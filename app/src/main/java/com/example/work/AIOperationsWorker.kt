@@ -15,6 +15,7 @@ import com.example.data.CarefluxAIEngine
 import com.example.util.InventoryNotificationPolicy
 import com.example.util.InventoryExpiryNotificationPolicy
 import com.example.data.PharmacyDatabase
+import com.example.data.isUnclaimed
 import com.example.util.RefillNotificationSchedule
 import java.util.Calendar
 import kotlinx.coroutines.flow.first
@@ -83,6 +84,95 @@ class AIOperationsWorker(
                 (batch.inventoryItemGlobalId.isBlank() &&
                     batch.inventoryItemId == item.id && batch.branchId == item.branchId)
         val now = currentTimeMillisProvider()
+
+        // Keep the shared Operations queue visible on every authenticated branch device.
+        // WorkManager's 15-minute periodic cadence is the durable fallback for tasks
+        // created on another device while this device was offline.
+        val unclaimedTasks = tasks.filter { task ->
+            !task.isCompleted &&
+                task.taskType != "LEGACY_UNRESOLVED" &&
+                task.branchId == branchId &&
+                task.isUnclaimed()
+        }
+        val unclaimedReminderKey = "ops_unclaimed_reminder_at_$branchId"
+        val managerEscalationKey = "ops_unclaimed_manager_escalation_at_$branchId"
+        if (unclaimedTasks.isEmpty()) {
+            prefs.edit()
+                .remove(unclaimedReminderKey)
+                .remove(managerEscalationKey)
+                .apply()
+        } else {
+            val urgencyRank = { task: com.example.data.OperationTask ->
+                when (task.urgency.uppercase()) {
+                    "CRITICAL" -> 0
+                    "HIGH" -> 1
+                    "MEDIUM" -> 2
+                    else -> 3
+                }
+            }
+            val priorityTask = unclaimedTasks.sortedWith(
+                compareBy<com.example.data.OperationTask> { urgencyRank(it) }
+                    .thenBy { it.dueTimestamp ?: Long.MAX_VALUE }
+                    .thenBy { it.createdAt }
+            ).first()
+            val oldestCreatedAt = unclaimedTasks.minOf { it.createdAt }
+            val hasUrgentTask = unclaimedTasks.any {
+                it.urgency.equals("CRITICAL", ignoreCase = true) ||
+                    it.urgency.equals("HIGH", ignoreCase = true)
+            }
+            val reminderDue = now - prefs.getLong(unclaimedReminderKey, 0L) >= 15L * 60L * 1000L
+            val isOvernightQuietWindow = RefillNotificationSchedule.isOvernightQuietWindow(now)
+
+            if (reminderDue && (!isOvernightQuietWindow || hasUrgentTask)) {
+                val taskPreview = unclaimedTasks.take(3).joinToString("; ") { it.title }
+                val remaining = (unclaimedTasks.size - 3).coerceAtLeast(0)
+                val message = buildString {
+                    append("${unclaimedTasks.size} task(s) are waiting to be claimed. ")
+                    append(taskPreview)
+                    if (remaining > 0) append("; plus $remaining more")
+                    append(". Open Operations and claim responsibility.")
+                }
+                val dispatched = showNotification(
+                    context = context,
+                    title = "${unclaimedTasks.size} unclaimed Operations task(s)",
+                    content = message,
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
+                    targetTaskId = priorityTask.id.toLong(),
+                    targetBranchId = branchId,
+                    urgency = if (hasUrgentTask) com.example.util.NotificationUrgency.CRITICAL
+                        else com.example.util.NotificationUrgency.STANDARD,
+                    bypassPeakRush = true,
+                    dedupKey = "ops_unclaimed_digest_${branchId}"
+                )
+                if (dispatched) {
+                    prefs.edit().putLong(unclaimedReminderKey, now).apply()
+                }
+            }
+
+            // Escalate unresolved unclaimed work to the branch manager after 30 minutes.
+            val managerReminderDue =
+                now - prefs.getLong(managerEscalationKey, 0L) >= 30L * 60L * 1000L
+            if (managerReminderDue && now - oldestCreatedAt >= 30L * 60L * 1000L) {
+                val dispatched = showNotification(
+                    context = context,
+                    title = "Manager escalation: unclaimed Operations work",
+                    content = "${unclaimedTasks.size} task(s) remain unclaimed for at least 30 minutes. Please assign or claim the highest-priority task.",
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
+                    targetTaskId = priorityTask.id.toLong(),
+                    targetBranchId = branchId,
+                    urgency = com.example.util.NotificationUrgency.CRITICAL,
+                    targetRole = "Manager",
+                    bypassPeakRush = true,
+                    dedupKey = "ops_unclaimed_manager_${branchId}"
+                )
+                if (dispatched) {
+                    prefs.edit().putLong(managerEscalationKey, now).apply()
+                }
+            }
+        }
+
         fun matchingBatches(item: com.example.data.InventoryItem): List<com.example.data.InventoryBatch> =
             branchBatches.filter { belongsToItem(it, item) }
         fun hasBatchRecords(item: com.example.data.InventoryItem): Boolean =
@@ -116,7 +206,6 @@ class AIOperationsWorker(
         val isMorningExpiry = RefillNotificationSchedule.isMorningExpiryWindow(now)
         val isPriorityRefill = RefillNotificationSchedule.isPriorityRefillWindow(now)
         val isPeakRush = RefillNotificationSchedule.isPeakRushWindow(now)
-        val isAfternoonRestock = RefillNotificationSchedule.isAfternoonRestockWindow(now)
         val isPriorityExpiry = RefillNotificationSchedule.isPriorityExpiryWindow(now)
         val isEveningTaskDelegation = RefillNotificationSchedule.isEveningTaskDelegationWindow(now)
         val isEveningAudit = RefillNotificationSchedule.isEveningAuditWindow(now)
@@ -126,6 +215,63 @@ class AIOperationsWorker(
         // Snapshot filtering is for notification/insight input only; it never deletes Room rows.
         val validMeds = com.example.util.CustomerMedicationSnapshotPolicy
             .visibleForCurrentSnapshot(meds, customers)
+
+        // Replenishment is independent from physical reconciliation. Build one branch
+        // digest here so shortages are surfaced on the first worker pass, not only at 2 PM.
+        val lowStockItems = inventory
+            .filter {
+                InventoryNotificationPolicy.shouldRecommendRestock(
+                    stockQuantity = it.stockQuantity,
+                    minRequiredStock = it.minRequiredStock,
+                    hasBatchRecords = hasBatchRecords(it),
+                    saleableBatchQuantity = saleableBatchQuantity(it),
+                    hasDepletedBatchHistory = hasDepletedBatchHistory(it),
+                    isLowStock = it.isLowStock
+                )
+            }
+            .sortedBy { if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity }
+        val lowStockReminderKey = "last_low_stock_reminder_at_$branchId"
+        if (lowStockItems.isEmpty()) {
+            prefs.edit().remove(lowStockReminderKey).apply()
+        } else {
+            val outOfStockCount = lowStockItems.count { item ->
+                (if (hasBatchRecords(item)) saleableBatchQuantity(item) else item.stockQuantity) <= 0
+            }
+            val reminderIntervalMs = if (outOfStockCount > 0) 60L * 60L * 1000L else 4L * 60L * 60L * 1000L
+            val reminderDue = now - prefs.getLong(lowStockReminderKey, 0L) >= reminderIntervalMs
+            if (reminderDue && (!isOvernight || outOfStockCount > 0)) {
+                val preview = lowStockItems.take(3).joinToString("; ") { item ->
+                    val dosage = item.dosage.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                    val available = if (hasBatchRecords(item)) saleableBatchQuantity(item) else item.stockQuantity
+                    "${item.name}$dosage: $available units (minimum ${item.minRequiredStock})"
+                }
+                val remainingCount = (lowStockItems.size - 3).coerceAtLeast(0)
+                val title = if (outOfStockCount > 0) {
+                    "Restock required: ${lowStockItems.size} products ($outOfStockCount out of stock)"
+                } else {
+                    "Restock review: ${lowStockItems.size} products below minimum"
+                }
+                val message = buildString {
+                    append("Review stock and create purchase orders where needed. ")
+                    append(preview)
+                    if (remainingCount > 0) append("; plus $remainingCount more product(s)")
+                    append(". Tap to review inventory and restock priorities.")
+                }
+                val dispatched = showNotification(
+                    context = context,
+                    title = title,
+                    content = message,
+                    targetTab = "inventory",
+                    targetSubTab = "stock",
+                    targetBranchId = branchId,
+                    urgency = if (outOfStockCount > 0) com.example.util.NotificationUrgency.CRITICAL
+                        else com.example.util.NotificationUrgency.STANDARD,
+                    bypassPeakRush = true,
+                    dedupKey = "lowstock_digest_$branchId"
+                )
+                if (dispatched) prefs.edit().putLong(lowStockReminderKey, now).apply()
+            }
+        }
 
         // 1. Overnight Quiet Window (10 PM - 9 AM)
         if (isOvernight) {
@@ -158,19 +304,6 @@ class AIOperationsWorker(
             inventory = inventory, batches = branchBatches, branchId = branchId,
             nowMs = now, horizonMs = ninetyDaysMs
         )
-        val lowStockItems = inventory
-            .filter {
-                InventoryNotificationPolicy.shouldRecommendRestock(
-                    stockQuantity = it.stockQuantity,
-                    minRequiredStock = it.minRequiredStock,
-                    hasBatchRecords = hasBatchRecords(it),
-                    saleableBatchQuantity = saleableBatchQuantity(it),
-                    hasDepletedBatchHistory = hasDepletedBatchHistory(it),
-                    isLowStock = it.isLowStock
-                )
-            }
-            .sortedBy { if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity }
-
         // Compute today's start timestamp
         val startOfDayCal = Calendar.getInstance().apply {
             timeInMillis = now
@@ -348,41 +481,6 @@ class AIOperationsWorker(
             }
         }
 
-        // 5. Low-Stock & Reorder Audit (2:00 PM – 3:59 PM)
-        if (isAfternoonRestock && lowStockItems.isNotEmpty()) {
-            val lastSent = prefs.getString("last_afternoon_restock_date", "")
-            if (lastSent != todayStr) {
-                // A useful digest is more actionable than rotating through only one
-                // low-stock product per day while other shortages remain unseen.
-                val outOfStockCount = lowStockItems.count { it.stockQuantity <= 0 }
-                val title = if (outOfStockCount > 0) {
-                    "Restock review: ${lowStockItems.size} products ($outOfStockCount out of stock)"
-                } else {
-                    "Restock review: ${lowStockItems.size} products need attention"
-                }
-                val preview = lowStockItems.take(3).joinToString("; ") { item ->
-                    val dosage = item.dosage.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
-                    "${item.name}$dosage: ${item.stockQuantity} units (minimum ${item.minRequiredStock})"
-                }
-                val remainingCount = (lowStockItems.size - 3).coerceAtLeast(0)
-                val text = buildString {
-                    append("Review stock and create purchase orders where needed. ")
-                    append(preview)
-                    if (remainingCount > 0) append("; plus $remainingCount more product(s)")
-                    append(". Tap to review inventory and restock priorities.")
-                }
-                val dispatched = showNotification(
-                    context, title, text,
-                    targetTab = "inventory", targetSubTab = "stock",
-                    urgency = if (outOfStockCount > 0) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
-                    dedupKey = "lowstock_digest_$todayStr"
-                )
-                if (dispatched) {
-                    prefs.edit().putString("last_afternoon_restock_date", todayStr).apply()
-                }
-            }
-        }
-
         // 6a. Morning Short-Dated & Expiry Warning (10:00 AM – 10:59 AM)
         if (isMorningExpiry && expiringBatches.isNotEmpty()) {
             val lastSent = prefs.getString("last_morning_expiry_date", "")
@@ -536,6 +634,9 @@ class AIOperationsWorker(
         targetCustomerName: String? = null,
         urgency: com.example.util.NotificationUrgency = com.example.util.NotificationUrgency.STANDARD,
         targetRole: String? = null,
+        targetTaskId: Long? = null,
+        targetBranchId: String? = null,
+        bypassPeakRush: Boolean = false,
         dedupKey: String? = null
     ): Boolean {
         return com.example.util.SmartNotificationDispatcher.dispatchNotification(
@@ -547,6 +648,9 @@ class AIOperationsWorker(
             targetTab = targetTab,
             targetSubTab = targetSubTab,
             targetCustomerName = targetCustomerName,
+            targetTaskId = targetTaskId,
+            targetBranchId = targetBranchId,
+            bypassPeakRush = bypassPeakRush,
             dedupKey = dedupKey
         )
     }

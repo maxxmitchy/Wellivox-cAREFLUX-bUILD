@@ -1046,9 +1046,63 @@ service cloud.firestore {
     }
 
     match /branch_operation_tasks/{docId} {
+      function canManageTaskAssignments() {
+        return isAdmin() || isManager() ||
+          isBranchManager(resource.data.branchId) ||
+          isBranchCreator(resource.data.branchId);
+      }
+
+      function taskAssignmentUnchanged() {
+        return request.resource.data.get('assignedToUid', '') == resource.data.get('assignedToUid', '') &&
+          request.resource.data.get('assignedToName', '') == resource.data.get('assignedToName', '');
+      }
+
+      function isSelfClaimingUnassignedTask() {
+        return (
+          resource.data.get('isCompleted', false) == false &&
+          resource.data.get('taskType', '') != 'LEGACY_UNRESOLVED' &&
+          resource.data.get('assignedToUid', '') == '' &&
+          request.resource.data.get('assignedToUid', '') == request.auth.uid
+        );
+      }
+
+      function isSelfReleasingTask() {
+        return resource.data.get('isCompleted', false) == false &&
+          resource.data.get('assignedToUid', '') == request.auth.uid &&
+          request.resource.data.get('assignedToUid', '') == '';
+      }
+
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
-      allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
-      allow update: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId() && request.resource.data.branchId == resource.data.branchId));
+      allow create: if isAuth() && (
+        isAdmin() ||
+        (
+          isApprovedStaff() &&
+          getBranchId() != null &&
+          request.resource.data.branchId == getBranchId() &&
+          (
+            request.resource.data.get('assignedToUid', '') == '' ||
+            request.resource.data.get('assignedToUid', '') == request.auth.uid ||
+            isManager() ||
+            isBranchManager(request.resource.data.branchId) ||
+            isBranchCreator(request.resource.data.branchId)
+          )
+        )
+      );
+      allow update: if isAuth() && (
+        isAdmin() ||
+        (
+          isApprovedStaff() &&
+          getBranchId() != null &&
+          resource.data.branchId == getBranchId() &&
+          request.resource.data.branchId == resource.data.branchId &&
+          (
+            canManageTaskAssignments() ||
+            taskAssignmentUnchanged() ||
+            isSelfClaimingUnassignedTask() ||
+            isSelfReleasingTask()
+          )
+        )
+      );
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 

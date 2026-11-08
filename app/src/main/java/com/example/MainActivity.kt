@@ -1342,8 +1342,8 @@ fun PharmacyRootScreen(
     if (showAddMedDialog) {
         AddEditMedDialog(
             onDismiss = { showAddMedDialog = false },
-            onConfirm = { name, dosage, stock, minStock, category, price, expiryDate, batch, supplier, imageUri, unitForm, brand, isFastMoving ->
-                viewModel.addOrUpdateInventory(name = name, dosage = dosage, currentStock = stock, minStock = minStock, category = category, price = price, expiryDate = expiryDate, batchNumber = batch, supplier = supplier, imageUri = imageUri, unitForm = unitForm, brand = brand, isFastMoving = isFastMoving)
+            onConfirm = { name, dosage, stock, minStock, category, price, costPrice, expiryDate, batch, supplier, imageUri, unitForm, brand, isFastMoving ->
+                viewModel.addOrUpdateInventory(name = name, dosage = dosage, currentStock = stock, minStock = minStock, category = category, price = price, costPrice = costPrice, expiryDate = expiryDate, batchNumber = batch, supplier = supplier, imageUri = imageUri, unitForm = unitForm, brand = brand, isFastMoving = isFastMoving)
                 showAddMedDialog = false
             }
         )
@@ -3454,17 +3454,18 @@ fun sendWhatsAppMessage(context: Context, phoneNumber: String, message: String) 
 @Composable
 fun AddEditMedDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, Int, Int, String, Double, Long?, String, String, String?, String, String, Boolean) -> Unit
+    onConfirm: (String, String, Int, Int, String, Double, Double, Long?, String, String, String?, String, String, Boolean) -> Unit
 ) {
     val appContext = LocalContext.current
     var name by remember { mutableStateOf("") }
     var brand by remember { mutableStateOf("") }
     var dosage by remember { mutableStateOf("500mg") }
     var unitForm by remember { mutableStateOf("") }
-    var stock by remember { mutableStateOf("50") }
+    var stock by remember { mutableStateOf("0") }
     var minStock by remember { mutableStateOf("15") }
     var category by remember { mutableStateOf("Antibiotic") }
     var price by remember { mutableStateOf("0.0") }
+    var costPrice by remember { mutableStateOf("0.0") }
     var expiryDateStr by remember { mutableStateOf("") }
     var batchNumber by remember { mutableStateOf("") }
     var supplier by remember { mutableStateOf("") }
@@ -3484,15 +3485,17 @@ fun AddEditMedDialog(
 
     var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
+    var showMoreDetails by remember { mutableStateOf(false) }
 
     val isFormDirty = name.isNotBlank() ||
                       brand.isNotBlank() ||
                       dosage != "500mg" ||
                       unitForm.isNotBlank() ||
-                      stock != "50" ||
+                      stock != "0" ||
                       minStock != "15" ||
                       category != "Antibiotic" ||
                       price != "0.0" ||
+                      costPrice != "0.0" ||
                       expiryDateStr.isNotBlank() ||
                       batchNumber.isNotBlank() ||
                       supplier.isNotBlank() ||
@@ -3512,7 +3515,7 @@ fun AddEditMedDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
             Text(
-                text = "New Medication Record",
+                text = "Add Product / Receive Stock",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium
             )
@@ -3528,28 +3531,6 @@ fun AddEditMedDialog(
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    if (imageUri != null) {
-                        coil.compose.AsyncImage(
-                            model = imageUri,
-                            contentDescription = "Selected Image",
-                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color.LightGray),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.Image, contentDescription = "Placeholder", tint = Color.Gray)
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Button(onClick = { launcher.launch("image/*") }) {
-                        Text(if (imageUri == null) "Add Image" else "Change Image")
-                    }
                 }
 
                 OutlinedTextField(
@@ -3571,7 +3552,6 @@ fun AddEditMedDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-
                     OutlinedTextField(
                         value = unitForm,
                         onValueChange = { unitForm = it },
@@ -3580,19 +3560,11 @@ fun AddEditMedDialog(
                         modifier = Modifier.weight(1.5f)
                     )
                 }
-                
-                OutlinedTextField(
-                    value = brand,
-                    onValueChange = { brand = it },
-                    label = { Text("Brand (Optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
 
                 OutlinedTextField(
                     value = price,
-                    onValueChange = { price = it },
-                    label = { Text("Price (₦)") },
+                    onValueChange = { price = it; validationError = null },
+                    label = { Text("Selling Price (₦)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -3604,16 +3576,18 @@ fun AddEditMedDialog(
                 ) {
                     OutlinedTextField(
                         value = stock,
-                        onValueChange = { stock = it },
-                        label = { Text("Initial Stock") },
+                        onValueChange = { stock = it; validationError = null },
+                        label = { Text("Initial / Received Quantity") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        supportingText = {
+                            Text("For an existing product, this quantity is added to its stock.")
+                        },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-
                     OutlinedTextField(
                         value = minStock,
-                        onValueChange = { minStock = it },
+                        onValueChange = { minStock = it; validationError = null },
                         label = { Text("Min Stock Alert") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -3628,116 +3602,164 @@ fun AddEditMedDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = batchNumber,
-                        onValueChange = { batchNumber = it },
-                        label = { Text("Batch # (Optional)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    OutlinedTextField(
-                        value = supplier,
-                        onValueChange = { supplier = it },
-                        label = { Text("Supplier (Optional)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = expiryDateStr,
-                    onValueChange = { expiryDateStr = it; validationError = null },
-                    label = { Text("Expiry Date (YYYY-MM-DD) *") },
-                    singleLine = true,
-                    isError = validationError == "A valid expiry date is required.",
-                    supportingText = {
-                        if (validationError == "A valid expiry date is required.") {
-                            Text("Required. Enter a valid date in YYYY-MM-DD format.")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // High Velocity Fast Moving Switch Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (isFastMoving) Color(0xFFFEF3C7)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                            RoundedCornerShape(8.dp)
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            "⚡ High-Velocity Product",
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "Triggers 7-day rolling cycle count audits instead of standard 14-day cycle",
-                            fontSize = 10.sp,
-                            color = Color.Gray,
-                            maxLines = 2,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                    Switch(
-                        checked = isFastMoving,
-                        onCheckedChange = { isFastMoving = it },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    )
-                }
-
-                // Simple spinner replacement category chips row
                 Text(
                     text = "Suggestions:",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline
                 )
-
                 CategoryFlowSelection(
                     categories = categoriesList,
                     selected = category,
                     onSelected = { category = it }
                 )
+
+                OutlinedTextField(
+                    value = batchNumber,
+                    onValueChange = { batchNumber = it; validationError = null },
+                    label = { Text("Batch # (required when stock > 0)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = expiryDateStr,
+                    onValueChange = { expiryDateStr = it; validationError = null },
+                    label = { Text("Expiry Date (YYYY-MM-DD; required when stock > 0)") },
+                    singleLine = true,
+                    isError = validationError?.contains("expiry", ignoreCase = true) == true,
+                    supportingText = {
+                        if (validationError?.contains("expiry", ignoreCase = true) == true) {
+                            Text("When stock is entered, use a valid future date in YYYY-MM-DD format.")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                TextButton(onClick = { showMoreDetails = !showMoreDetails }) {
+                    Text(if (showMoreDetails) "Hide additional details" else "More details (optional)")
+                }
+                if (showMoreDetails) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            if (imageUri != null) {
+                                coil.compose.AsyncImage(
+                                    model = imageUri,
+                                    contentDescription = "Selected Image",
+                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color.LightGray),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Image, contentDescription = "Placeholder", tint = Color.Gray)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Button(onClick = { launcher.launch("image/*") }) {
+                                Text(if (imageUri == null) "Add Image" else "Change Image")
+                            }
+                        }
+                        OutlinedTextField(
+                            value = brand,
+                            onValueChange = { brand = it },
+                            label = { Text("Brand (Optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = costPrice,
+                            onValueChange = { costPrice = it; validationError = null },
+                            label = { Text("Cost Price (₦)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = supplier,
+                            onValueChange = { supplier = it },
+                            label = { Text("Supplier (Optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isFastMoving) Color(0xFFFEF3C7)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    "⚡ High-Velocity Product",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Triggers 7-day rolling cycle count audits instead of standard 14-day cycle",
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
+                            Switch(
+                                checked = isFastMoving,
+                                onCheckedChange = { isFastMoving = it },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    val parsedExpiry = InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
+                    val stockVal = stock.toIntOrNull()
+                    val minStockVal = minStock.toIntOrNull()
+                    val priceVal = price.toDoubleOrNull()
+                    val costPriceVal = costPrice.toDoubleOrNull()
+                    val parsedExpiry = if ((stockVal ?: 0) > 0) {
+                        InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
+                    } else null
                     when {
                         name.isBlank() -> {
                             validationError = "Medicine name is required."
                         }
-                        parsedExpiry == null -> {
-                            validationError = "A valid expiry date is required."
+                        stockVal == null || stockVal < 0 -> {
+                            validationError = "Enter a valid non-negative initial stock quantity."
+                        }
+                        minStockVal == null || minStockVal < 0 -> {
+                            validationError = "Enter a valid non-negative minimum stock level."
+                        }
+                        priceVal == null || priceVal < 0.0 || costPriceVal == null || costPriceVal < 0.0 -> {
+                            validationError = "Enter valid non-negative cost and selling prices."
+                        }
+                        stockVal > 0 && batchNumber.isBlank() -> {
+                            validationError = "A supplier batch number is required when receiving stock."
+                        }
+                        stockVal > 0 && (parsedExpiry == null || parsedExpiry <= System.currentTimeMillis()) -> {
+                            validationError = "A valid future expiry date is required when receiving stock."
                         }
                         else -> {
-                            val stockVal = stock.toIntOrNull() ?: 0
-                            val minStockVal = minStock.toIntOrNull() ?: 10
-                            val priceVal = price.toDoubleOrNull() ?: 0.0
-                            onConfirm(name, dosage, stockVal, minStockVal, category, priceVal, parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, isFastMoving)
+                            onConfirm(
+                                name, dosage, stockVal, minStockVal, category, priceVal, costPriceVal,
+                                parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, isFastMoving
+                            )
                         }
                     }
                 }
             ) {
-                Text("Catalog Medicine")
+                Text(if ((stock.toIntOrNull() ?: 0) > 0) "Save Product & Stock" else "Save Product")
             }
         },
         dismissButton = {

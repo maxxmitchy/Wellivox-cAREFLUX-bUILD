@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
+import com.example.data.isUnclaimed
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.CarefluxTaskCard
 import com.example.ui.components.operations.OperationTaskState
@@ -68,7 +69,7 @@ fun OperationsTaskQueueView(
     val context = LocalContext.current
     val claimingTaskIds by viewModel.claimingTaskIds.collectAsState()
     var selectedFilterKey by remember { mutableStateOf("all") } // all, my_tasks, unassigned, verification, overdue, approvals, resolved
-    var sortMode by remember { mutableIntStateOf(0) } // 0 = Latest First, 1 = Urgency Priority, 2 = Near Due / SLA
+    var sortMode by remember { mutableIntStateOf(1) } // Default: unclaimed first, then urgency; 0 = Latest, 2 = Near Due / SLA
     var searchQuery by remember { mutableStateOf("") }
     var showCreatorForm by remember { mutableStateOf(false) }
 
@@ -80,12 +81,9 @@ fun OperationsTaskQueueView(
         TaskQueueCounts(
             allCount = open.size,
             myTasksCount = open.count {
-                it.assignedToName?.equals(activeStaffName, ignoreCase = true) == true ||
-                    (!it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId)
+                !currentUserId.isNullOrBlank() && it.assignedToUid == currentUserId
             },
-            unassignedCount = open.count {
-                it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty()
-            },
+            unassignedCount = open.count { it.isUnclaimed() },
             verificationCount = open.count { it.requiresVerification },
             overdueCount = open.count { it.dueTimestamp != null && it.dueTimestamp < now },
             needsAttentionCount = open.count {
@@ -100,11 +98,10 @@ fun OperationsTaskQueueView(
     val filteredTasks = remember(tasks, selectedFilterKey, searchQuery, activeStaffName, currentUserId, now) {
         var list = when (selectedFilterKey) {
             "my_tasks" -> tasks.filter {
-                !it.isCompleted && (it.assignedToName?.equals(activeStaffName, ignoreCase = true) == true ||
-                    (!it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId))
+                !it.isCompleted && !currentUserId.isNullOrBlank() && it.assignedToUid == currentUserId
             }
             "unassigned" -> tasks.filter {
-                !it.isCompleted && (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
+                !it.isCompleted && it.isUnclaimed()
             }
             "verification" -> tasks.filter { !it.isCompleted && it.requiresVerification }
             "overdue" -> tasks.filter { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
@@ -136,14 +133,17 @@ fun OperationsTaskQueueView(
     val sortedTasks = remember(filteredTasks, sortMode) {
         when (sortMode) {
             1 -> filteredTasks.sortedWith(
-                compareByDescending<OperationTask> {
-                    when (it.urgency.uppercase()) {
-                        "CRITICAL" -> 4
-                        "HIGH" -> 3
-                        "MEDIUM" -> 2
-                        else -> 1
+                compareBy<OperationTask> { if (it.isUnclaimed()) 0 else 1 }
+                    .thenByDescending {
+                        when (it.urgency.uppercase()) {
+                            "CRITICAL" -> 4
+                            "HIGH" -> 3
+                            "MEDIUM" -> 2
+                            else -> 1
+                        }
                     }
-                }.thenByDescending { it.createdAt }
+                    .thenBy { it.dueTimestamp ?: Long.MAX_VALUE }
+                    .thenByDescending { it.createdAt }
             )
             2 -> filteredTasks.sortedWith(
                 compareBy<OperationTask> { it.dueTimestamp ?: Long.MAX_VALUE }
@@ -570,9 +570,7 @@ fun OperationsTaskQueueView(
         item {
             if (isManager) {
             val openTasks = tasks.filter { !it.isCompleted }
-            val managerUnassignedCount = openTasks.count {
-                it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty()
-            }
+            val managerUnassignedCount = openTasks.count { it.isUnclaimed() }
             val managerOverdueCount = openTasks.count { it.isOverdue(now) }
             val managerApprovalCount = tasks.count { it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL }
             val managerAttentionCount = openTasks.count {
@@ -623,7 +621,7 @@ fun OperationsTaskQueueView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ManagerControlMetric(
-                            label = "Unassigned",
+                            label = "Unclaimed",
                             count = managerUnassignedCount,
                             modifier = Modifier.weight(1f),
                             onClick = { selectedFilterKey = "unassigned" },
@@ -711,10 +709,7 @@ fun OperationsTaskQueueView(
                     task = task,
                     currentUserId = currentUserId,
                     isHighlighted = isTargeted,
-                    isUnassigned = task.assignedToUid.isNullOrBlank() &&
-                        (task.assignedToName.isNullOrBlank() ||
-                            task.assignedToName.equals("All Staff", ignoreCase = true) ||
-                            task.assignedToName.equals("Unassigned", ignoreCase = true)),
+                    isUnassigned = task.assignedToUid.isNullOrBlank(),
                     isTaskBeingClaimed = task.id in claimingTaskIds,
                     isUserSupervisor = isManager,
                     isBranchAssigned = isBranchAssigned,

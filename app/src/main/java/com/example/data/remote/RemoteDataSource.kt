@@ -58,6 +58,114 @@ interface RemoteDataSource {
     suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any): Result<List<Map<String, Any>>>
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
+
+    /**
+     * Claims a branch task on the authoritative remote document. Implementations
+     * must use a server-side compare-and-set/transaction; a local Room update is
+     * not sufficient to arbitrate claims across devices.
+     */
+    suspend fun claimOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        claimantUid: String,
+        claimantName: String,
+        updatedDescription: String? = null
+    ): Result<Boolean> {
+        // Lightweight fallback for deterministic in-memory test doubles.
+        // Production FirestoreRemoteDataSourceImpl overrides this with a transaction.
+        if (getCurrentUserUid() != claimantUid || getPharmacistActiveBranchId(claimantUid) != branchId) {
+            return Result.failure(SecurityException("Task claim actor or branch is not authorised."))
+        }
+        val documentId = "${branchId}_${taskGlobalId}"
+        val existing = getDocument("branch_operation_tasks", documentId).getOrElse {
+            return Result.failure(it)
+        } ?: return Result.success(false)
+        if (existing["branchId"] != branchId || existing["taskGlobalId"] != taskGlobalId ||
+            existing["isCompleted"] == true || existing["taskType"] == "LEGACY_UNRESOLVED"
+        ) return Result.success(false)
+
+        val assignedUid = existing["assignedToUid"] as? String ?: ""
+        if (assignedUid == claimantUid) return Result.success(true)
+        if (assignedUid.isNotBlank()) return Result.success(false)
+        val assignedName = existing["assignedToName"] as? String ?: ""
+        if (assignedName.isNotBlank() &&
+            !assignedName.equals("All Staff", ignoreCase = true) &&
+            !assignedName.equals("Unassigned", ignoreCase = true)
+        ) return Result.success(false)
+
+        val updates = mutableMapOf<String, Any?>(
+            "assignedToName" to claimantName,
+            "assignedToUid" to claimantUid
+        )
+        if (updatedDescription != null) updates["description"] = updatedDescription
+        return updateDocumentFields("branch_operation_tasks", documentId, updates).map { true }
+    }
+
+    suspend fun reassignOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String,
+        assigneeUid: String,
+        assigneeName: String
+    ): Result<Boolean> {
+        if (getCurrentUserUid() != actorUid || getPharmacistActiveBranchId(actorUid) != branchId ||
+            assigneeUid.isBlank() || assigneeName.isBlank()
+        ) return Result.failure(SecurityException("Task reassignment actor, target or branch is invalid."))
+        val role = getPharmacistRole(actorUid).orEmpty()
+        if (!getPharmacistIsSystemAdmin(actorUid) && !role.equals("Branch Manager", ignoreCase = true)) {
+            return Result.failure(SecurityException("Manager authority is required to reassign tasks."))
+        }
+        val documentId = "${branchId}_${taskGlobalId}"
+        val existing = getDocument("branch_operation_tasks", documentId).getOrElse {
+            return Result.failure(it)
+        } ?: return Result.success(false)
+        if (existing["branchId"] != branchId || existing["taskGlobalId"] != taskGlobalId ||
+            existing["isCompleted"] == true || existing["taskType"] == "LEGACY_UNRESOLVED"
+        ) return Result.success(false)
+        return updateDocumentFields(
+            "branch_operation_tasks",
+            documentId,
+            mapOf("assignedToUid" to assigneeUid, "assignedToName" to assigneeName)
+        ).map { true }
+    }
+
+    suspend fun releaseOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String
+    ): Result<Boolean> {
+        if (getCurrentUserUid() != actorUid || getPharmacistActiveBranchId(actorUid) != branchId) {
+            return Result.failure(SecurityException("Task release actor or branch is invalid."))
+        }
+        val documentId = "${branchId}_${taskGlobalId}"
+        val existing = getDocument("branch_operation_tasks", documentId).getOrElse {
+            return Result.failure(it)
+        } ?: return Result.success(false)
+        if (existing["branchId"] != branchId || existing["taskGlobalId"] != taskGlobalId ||
+            existing["isCompleted"] == true || existing["assignedToUid"] != actorUid
+        ) return Result.success(false)
+        return updateDocumentFields(
+            "branch_operation_tasks",
+            documentId,
+            mapOf("assignedToUid" to "", "assignedToName" to "")
+        ).map { true }
+    }
+
+    /**
+     * Task upserts must preserve a remote claim when a stale local device submits
+     * unrelated task metadata. Firestore implementations provide transactional
+     * conflict handling; the default keeps simple test fakes source-compatible.
+     */
+    suspend fun upsertOperationTaskWithConflictCheck(
+        branchId: String,
+        taskGlobalId: String,
+        data: Map<String, Any?>
+    ): Result<Unit> = upsertDocument(
+        "branch_operation_tasks",
+        "${branchId}_${taskGlobalId}",
+        data
+    )
+
     suspend fun publishRescueListingAtomically(reservationId: String, listingId: String, batchGlobalId: String, ownerUid: String, branchId: String, listingData: Map<String, Any?>, now: Long): Result<Unit> = Result.failure(UnsupportedOperationException("Atomic rescue publication is not supported by this data source."))
 
     /**

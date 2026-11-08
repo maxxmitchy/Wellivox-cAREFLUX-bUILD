@@ -2819,6 +2819,100 @@ interface PharmacyDao {
         insertOutboxRecord(outbox)
     }
 
+    @Query("""
+        UPDATE operations_tasks
+        SET assignedToName = :assigneeName,
+            assignedToUid = :assigneeUid,
+            description = COALESCE(:updatedDescription, description)
+        WHERE id = :taskId
+          AND branchId = :branchId
+          AND isCompleted = 0
+          AND (assignedToUid IS NULL OR TRIM(assignedToUid) = '')
+    """)
+    suspend fun compareAndSetOperationTaskClaim(
+        taskId: Int,
+        branchId: String,
+        assigneeName: String,
+        assigneeUid: String,
+        updatedDescription: String?
+    ): Int
+
+    /**
+     * Atomic claim + outbox write. The conditional UPDATE is the claim's
+     * compare-and-set boundary, preventing two devices from claiming the same
+     * unassigned task from stale snapshots.
+     */
+    @Transaction
+    suspend fun claimOperationTaskIfUnassignedAndOutbox(
+        taskId: Int,
+        branchId: String,
+        assigneeName: String,
+        assigneeUid: String,
+        updatedDescription: String? = null
+    ): Boolean {
+        if (taskId <= 0 || branchId.isBlank() || assigneeName.isBlank() || assigneeUid.isBlank()) return false
+        val existing = getOperationTaskById(taskId) ?: return false
+        if (existing.branchId != branchId || existing.branchId.isBlank() ||
+            existing.originatingUserUid.isBlank() || existing.isCompleted ||
+            existing.taskType == "LEGACY_UNRESOLVED"
+        ) return false
+
+        val changed = compareAndSetOperationTaskClaim(
+            taskId = taskId,
+            branchId = branchId,
+            assigneeName = assigneeName,
+            assigneeUid = assigneeUid,
+            updatedDescription = updatedDescription
+        )
+        if (changed != 1) return false
+
+        val updated = existing.copy(
+            assignedToName = assigneeName,
+            assignedToUid = assigneeUid,
+            description = updatedDescription ?: existing.description
+        )
+        val payload = mapOf(
+            "id" to updated.id,
+            "taskGlobalId" to updated.taskGlobalId,
+            "title" to updated.title,
+            "description" to updated.description,
+            "urgency" to updated.urgency,
+            "category" to updated.category,
+            "isCompleted" to updated.isCompleted,
+            "createdAt" to updated.createdAt,
+            "branchId" to updated.branchId,
+            "originatingUserUid" to updated.originatingUserUid,
+            "assignedToName" to (updated.assignedToName ?: ""),
+            "assignedToUid" to (updated.assignedToUid ?: ""),
+            "verifiedBy" to (updated.verifiedBy ?: ""),
+            "verificationNotes" to (updated.verificationNotes ?: ""),
+            "verificationChannel" to (updated.verificationChannel ?: ""),
+            "verificationCustomerName" to (updated.verificationCustomerName ?: ""),
+            "verifiedAt" to (updated.verifiedAt ?: 0L),
+            "isApproved" to updated.isApproved,
+            "approvedBy" to (updated.approvedBy ?: ""),
+            "approvedAt" to (updated.approvedAt ?: 0L),
+            "approvalNotes" to (updated.approvalNotes ?: ""),
+            "inventoryItemId" to (updated.inventoryItemId ?: 0),
+            "inventoryItemGlobalId" to (updated.inventoryItemGlobalId ?: ""),
+            "taskType" to (updated.taskType ?: ""),
+            "dueTimestamp" to (updated.dueTimestamp ?: 0L),
+            "inventoryBatchId" to (updated.inventoryBatchId ?: 0),
+            "inventoryBatchGlobalId" to (updated.inventoryBatchGlobalId ?: "")
+        )
+        insertOutboxRecord(
+            com.example.data.sync.SyncOutboxRecord(
+                branchId = updated.branchId,
+                entityType = "TASK",
+                entityId = updated.id.toString(),
+                operationType = "UPSERT",
+                payloadJson = org.json.JSONObject(payload).toString(),
+                originatingUserUid = updated.originatingUserUid
+            )
+        )
+        return true
+    }
+
     @Transaction
     suspend fun deleteOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")

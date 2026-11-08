@@ -1421,10 +1421,10 @@ class CloudSyncWorker(
                                         )
                                     } else {
                                         val docId = "${inProgressRecord.branchId}_${taskGlobalId}"
-                                        uploadResult = repository.upsertRemoteDocument(
-                                            "branch_operation_tasks",
-                                            docId,
-                                            resolvedPayloadMap + ("remoteDocumentId" to docId)
+                                        uploadResult = repository.upsertOperationTaskWithConflictCheck(
+                                            branchId = inProgressRecord.branchId,
+                                            taskGlobalId = taskGlobalId,
+                                            data = resolvedPayloadMap + ("remoteDocumentId" to docId)
                                         )
                                     }
                                 }

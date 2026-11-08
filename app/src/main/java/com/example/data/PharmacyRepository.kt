@@ -132,6 +132,12 @@ class PharmacyRepository(
     suspend fun upsertRemoteDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> =
         remoteDataSource.upsertDocument(collection, documentId, data)
 
+    suspend fun upsertOperationTaskWithConflictCheck(
+        branchId: String,
+        taskGlobalId: String,
+        data: Map<String, Any?>
+    ): Result<Unit> = remoteDataSource.upsertOperationTaskWithConflictCheck(branchId, taskGlobalId, data)
+
     suspend fun publishRescueListingAtomically(reservationId: String, listingId: String, batchGlobalId: String, ownerUid: String, branchId: String, listingData: Map<String, Any?>, now: Long): Result<Unit> =
         remoteDataSource.publishRescueListingAtomically(reservationId, listingId, batchGlobalId, ownerUid, branchId, listingData, now)
 
@@ -343,6 +349,71 @@ class PharmacyRepository(
 
     suspend fun updateOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.updateOperationTaskAndOutbox(task, outbox)
+
+    suspend fun claimOperationTaskIfUnassignedAndOutbox(
+        taskId: Int,
+        branchId: String,
+        assigneeName: String,
+        assigneeUid: String,
+        updatedDescription: String? = null
+    ): Boolean {
+        val localTask = pharmacyDao.getOperationTaskById(taskId) ?: return false
+        if (localTask.branchId != branchId || localTask.taskGlobalId.isBlank() ||
+            localTask.isCompleted || localTask.taskType == "LEGACY_UNRESOLVED"
+        ) return false
+        if (!localTask.assignedToUid.isNullOrBlank() && localTask.assignedToUid != assigneeUid) {
+            return false
+        }
+
+        // Firestore is the cross-device authority. Do not optimistically claim
+        // offline: two disconnected devices cannot safely arbitrate ownership.
+        val remoteClaimed = remoteDataSource.claimOperationTask(
+            branchId = branchId,
+            taskGlobalId = localTask.taskGlobalId,
+            claimantUid = assigneeUid,
+            claimantName = assigneeName,
+            updatedDescription = updatedDescription
+        ).getOrThrow()
+        if (!remoteClaimed) return false
+
+        if (localTask.assignedToUid == assigneeUid) return true
+        val localClaimed = pharmacyDao.claimOperationTaskIfUnassignedAndOutbox(
+            taskId = taskId,
+            branchId = branchId,
+            assigneeName = assigneeName,
+            assigneeUid = assigneeUid,
+            updatedDescription = updatedDescription
+        )
+        if (localClaimed) return true
+
+        // A same-device concurrent action may have completed the local write
+        // after the authoritative remote claim. Confirm the resulting owner.
+        return pharmacyDao.getOperationTaskById(taskId)?.assignedToUid == assigneeUid
+    }
+
+    suspend fun reassignOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String,
+        assigneeUid: String,
+        assigneeName: String
+    ): Result<Boolean> = remoteDataSource.reassignOperationTask(
+        branchId = branchId,
+        taskGlobalId = taskGlobalId,
+        actorUid = actorUid,
+        assigneeUid = assigneeUid,
+        assigneeName = assigneeName
+    )
+
+    suspend fun releaseOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String
+    ): Result<Boolean> = remoteDataSource.releaseOperationTask(
+        branchId = branchId,
+        taskGlobalId = taskGlobalId,
+        actorUid = actorUid
+    )
 
     suspend fun deleteOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteOperationTaskAndOutbox(task, outbox)

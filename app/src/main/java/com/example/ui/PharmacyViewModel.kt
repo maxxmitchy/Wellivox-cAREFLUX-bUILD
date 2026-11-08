@@ -11,6 +11,7 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.BuildConfig
 import com.example.data.*
+import com.example.domain.inventory.InventoryCycleCountPolicy
 import com.example.domain.rescue.RescueHandoffCoordinator
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.components.operations.requiresVerification
@@ -3234,7 +3235,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         brand: String = "",
         reason: String = "Manual Adjustment",
         isFastMoving: Boolean? = null,
-        canonicalProductId: String = ""
+        canonicalProductId: String = "",
+        costPrice: Double = 0.0
     ) {
         viewModelScope.launch {
             var actualId = id
@@ -3242,15 +3244,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             
             val currentBranchId = getActiveBranchId()
             if (actualId == 0) {
-                // Find all existing items with the same name within the active branch
-                val existingItems = repository.getInventoryItemsByName(name.trim()).filter { it.branchId == currentBranchId }
-                
-                // Strictly match dosage, unitForm, and batchNumber to treat each variant as an individual entity
-                previousExisting = existingItems.find { 
-                    it.dosage.trim().equals(dosage.trim(), ignoreCase = true) &&
-                    (unitForm.isBlank() || it.unitForm.trim().equals(unitForm.trim(), ignoreCase = true)) &&
-                    it.batchNumber.trim().equals(batchNumber.trim(), ignoreCase = true)
+                // InventoryItem represents the product identity; batch/lot identity belongs
+                // exclusively to InventoryBatch. A new supplier lot must not create a
+                // duplicate product row.
+                val existingItems = repository.getInventoryItemsByName(name.trim())
+                    .filter { it.branchId == currentBranchId }
+                val matchingProducts = existingItems.filter { existing ->
+                    if (canonicalProductId.isNotBlank()) {
+                        existing.canonicalProductId == canonicalProductId
+                    } else {
+                        existing.dosage.trim().equals(dosage.trim(), ignoreCase = true) &&
+                            (unitForm.isBlank() || existing.unitForm.trim().equals(unitForm.trim(), ignoreCase = true)) &&
+                            (brand.isBlank() || existing.brand.trim().equals(brand.trim(), ignoreCase = true))
+                    }
                 }
+                if (matchingProducts.size > 1) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "More than one product variant matches. Select the exact product from the catalogue before receiving stock.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+                previousExisting = matchingProducts.singleOrNull()
 
                 if (previousExisting != null) {
                     actualId = previousExisting.id
@@ -3260,10 +3276,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
 
             val oldQty = previousExisting?.stockQuantity ?: 0
-            val delta = currentStock - oldQty
+            // When the Add Product form resolves to an existing product, the entered
+            // quantity is a new goods receipt, not a replacement aggregate quantity.
+            val isNewProductIntake = id == 0 && previousExisting != null
+            val delta = if (isNewProductIntake) currentStock else currentStock - oldQty
 
-            val itemExpiry = expiryDate ?: previousExisting?.expiryDate ?: 0L
-            val itemBatch = batchNumber.ifBlank { previousExisting?.batchNumber ?: "" }
+            if (currentStock < 0 || minStock < 0) {
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    "Stock and minimum-stock quantities cannot be negative.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            val itemExpiry = if (isNewProductIntake && currentStock > 0) {
+                expiryDate ?: 0L
+            } else {
+                expiryDate ?: previousExisting?.expiryDate ?: 0L
+            }
+            val itemBatch = if (isNewProductIntake && currentStock > 0) {
+                batchNumber.trim()
+            } else {
+                batchNumber.ifBlank { previousExisting?.batchNumber ?: "" }
+            }
+            if (isNewProductIntake && currentStock > 0 &&
+                (itemBatch.isBlank() || itemExpiry <= System.currentTimeMillis() ||
+                    itemBatch.startsWith("MIGRATED-LEGACY-") ||
+                    itemBatch.startsWith("LOT-") ||
+                    itemBatch.equals("N/A", ignoreCase = true) ||
+                    itemBatch.equals("None", ignoreCase = true))
+            ) {
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    "Enter the supplier's actual batch number and a future expiry date before receiving stock.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
             val itemSupplier = supplier.ifBlank { previousExisting?.supplier ?: "" }
             val itemUnitForm = unitForm.ifBlank { previousExisting?.unitForm ?: "" }
             val itemBrand = brand.ifBlank { previousExisting?.brand ?: "" }
@@ -3301,7 +3350,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
             val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val userRole = _currentPharmacistRole.value ?: "Pharmacist"
-            val finalReason = if (previousExisting == null) "Initial Stock Intake" else reason
+            val finalReason = when {
+                previousExisting == null -> "Initial Stock Intake"
+                isNewProductIntake -> "Additional Stock Intake"
+                else -> reason
+            }
+            val intakeLedgerUnitPrice = if (costPrice > 0.0) costPrice else price
 
             var finalSavedId = actualId
 
@@ -3348,7 +3402,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         stockQuantity = currentStock,
                         expiryDate = itemExpiry,
                         price = price,
-                        costPrice = 0.0,
+                        costPrice = costPrice,
                         receivedAt = now,
                         status = com.example.data.BatchStatus.ACTIVE
                     )
@@ -3360,8 +3414,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         debitAccount = "BRANCH:$currentBranchName",
                         creditAccount = if (newItem.supplier.isNotBlank()) "SUPPLIER:${newItem.supplier}" else "SUPPLIER:Acquisitions",
                         quantity = currentStock,
-                        unitPrice = price,
-                        totalValue = currentStock * price,
+                        unitPrice = intakeLedgerUnitPrice,
+                        totalValue = currentStock * intakeLedgerUnitPrice,
                         referenceId = "INTAKE_${System.currentTimeMillis()}",
                         actorName = userName,
                         notes = finalReason,
@@ -3407,7 +3461,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val updatedItem = previousExisting!!.copy(
                         name = name.trim(),
                         dosage = dosage.trim(),
-                        stockQuantity = currentStock,
+                        stockQuantity = if (isNewProductIntake) previousExisting.stockQuantity else currentStock,
                         minRequiredStock = minStock,
                         category = category.trim(),
                         price = price,
@@ -3434,12 +3488,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val matching = activeBatches.filter { it.batchNumber == itemBatch }
                         if (matching.size == 1) {
                             val matched = matching[0]
+                            if (delta > 0 && matched.expiryDate > 0L && matched.expiryDate != itemExpiry) {
+                                android.widget.Toast.makeText(
+                                    getApplication(),
+                                    "This batch number already exists with a different expiry date. Verify the supplier batch details before proceeding.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                                return@launch
+                            }
                             val newQty = matched.stockQuantity + delta
                             if (newQty < 0) {
                                 android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
                                 return@launch
                             }
-                            targetBatch = matched.copy(stockQuantity = newQty)
+                            targetBatch = matched.copy(
+                                stockQuantity = newQty,
+                                costPrice = if (costPrice > 0.0) costPrice else matched.costPrice
+                            )
                         } else if (matching.size > 1) {
                             android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: ambiguous batchNumber ($itemBatch) with multiple matching active lots.")
                             android.widget.Toast.makeText(getApplication(), "Multiple lots match batch number. Exact batch selection required.", android.widget.Toast.LENGTH_LONG).show()
@@ -3464,7 +3529,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 batchNumber = itemBatch,
                                 expiryDate = itemExpiry,
                                 stockQuantity = delta,
-                                costPrice = 0.0,
+                                costPrice = costPrice,
                                 price = price,
                                 supplier = itemSupplier,
                                 receivedAt = now,
@@ -3582,6 +3647,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "timestamp" to now,
                     "details" to if (previousExisting == null) 
                         "Registered new medication '$name' with initial stock of $currentStock units."
+                    else if (isNewProductIntake)
+                        "Received $delta additional units of '$name' ($dosage) into batch '$itemBatch'. Aggregate stock changed from $oldQty to ${previousExisting?.stockQuantity?.plus(delta) ?: currentStock}."
                     else
                         "Adjusted stock of $name ($dosage) from $oldQty to $currentStock (change: ${if (delta > 0) "+$delta" else delta})",
                     "affectedId" to finalSavedId.toString(),
@@ -4071,6 +4138,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                     return@launch
                 }
+                val cleanBatchNum = batchNumber.trim()
+                val now = System.currentTimeMillis()
+                if (cleanBatchNum.isBlank() ||
+                    cleanBatchNum.startsWith("MIGRATED-LEGACY-", ignoreCase = true) ||
+                    cleanBatchNum.startsWith("LOT-", ignoreCase = true) ||
+                    cleanBatchNum.equals("N/A", ignoreCase = true) ||
+                    cleanBatchNum.equals("None", ignoreCase = true) ||
+                    (expiryDate > 0L && expiryDate <= now)
+                ) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(
+                            false,
+                            "Enter the supplier's actual batch number. If the product expires, its expiry date must be in the future."
+                        )
+                    }
+                    return@launch
+                }
                 val activeBranch = getActiveBranchId()
                 val itemBranchId = item.branchId.ifBlank { activeBranch }
                 val currentUserUid = getCurrentUserUid()
@@ -4086,17 +4170,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val userName = _currentPharmacistName.value?.takeIf { it.isNotBlank() }
                     ?: authRepository.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() }
                     ?: effectiveUserUid
-                val now = System.currentTimeMillis()
-
                 val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-                val cleanBatchNum = batchNumber.trim().ifBlank { "LOT-${now % 100000}" }
                 val existingBatch = activeBatches.find { 
                     it.batchNumber.equals(cleanBatchNum, ignoreCase = true) 
                 }
 
                 val batchToPersist: com.example.data.InventoryBatch
                 if (existingBatch != null) {
+                    if (existingBatch.expiryDate > 0L && expiryDate > 0L && existingBatch.expiryDate != expiryDate) {
+                        withContext(Dispatchers.Main) {
+                            onComplete?.invoke(
+                                false,
+                                "This batch number already exists with a different expiry date. Verify the supplier batch details before proceeding."
+                            )
+                        }
+                        return@launch
+                    }
                     batchToPersist = existingBatch.copy(
                         stockQuantity = existingBatch.stockQuantity + quantity,
                         expiryDate = if (expiryDate > 0) expiryDate else existingBatch.expiryDate,
@@ -4144,6 +4234,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     lastUpdated = now
                 )
 
+                val intakeLedgerUnitPrice = if (costPrice > 0.0) costPrice else price
                 val ledgerEntry = com.example.data.InventoryLedgerEntry(
                     inventoryItemId = item.id,
                     itemName = item.name,
@@ -4152,8 +4243,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     debitAccount = "BRANCH:$currentBranchName",
                     creditAccount = if (supplier.isNotBlank()) "SUPPLIER:$supplier" else (if (item.supplier.isNotBlank()) "SUPPLIER:${item.supplier}" else "SUPPLIER:Acquisitions"),
                     quantity = quantity,
-                    unitPrice = price,
-                    totalValue = quantity * price,
+                    unitPrice = intakeLedgerUnitPrice,
+                    totalValue = quantity * intakeLedgerUnitPrice,
                     referenceId = "INTAKE_${item.id}_${now}",
                     actorName = userName,
                     notes = notes,
@@ -4925,13 +5016,31 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             
-            if (!assignedToName.isNullOrBlank() && assignedToName != "All Staff") {
+            // UID is authoritative. A name-only legacy assignment is not claim ownership.
+            val isUnclaimedTask = task.isUnclaimed()
+            val isAssignedToCurrentUser = task.isAssignedTo(userUid)
+            if (isUnclaimedTask || isAssignedToCurrentUser) {
+                val notificationUrgency = when (urgency.uppercase()) {
+                    "CRITICAL" -> com.example.util.NotificationUrgency.CRITICAL
+                    "HIGH" -> com.example.util.NotificationUrgency.CRITICAL
+                    else -> com.example.util.NotificationUrgency.STANDARD
+                }
                 showLocalNotification(
-                    title = com.example.util.RefillNotificationSchedule.formatTaskAssignedTitle(title),
-                    content = com.example.util.RefillNotificationSchedule.formatTaskAssignedMessage(_currentPharmacistName.value ?: "Manager", title),
+                    title = if (isUnclaimedTask) "New task waiting to be claimed: $title"
+                        else com.example.util.RefillNotificationSchedule.formatTaskAssignedTitle(title),
+                    content = if (isUnclaimedTask) {
+                        "A new task is waiting in your branch Operations queue. Claim responsibility to stop unclaimed-task reminders."
+                    } else {
+                        com.example.util.RefillNotificationSchedule.formatTaskAssignedMessage(
+                            _currentPharmacistName.value ?: "Manager", title
+                        )
+                    },
                     targetTab = "operations",
                     targetSubTab = "task_queue",
-                    targetTaskId = task.id.toLong()
+                    targetTaskId = task.id.toLong(),
+                    urgency = notificationUrgency,
+                    targetBranchId = branchId,
+                    dedupKey = "operation_task_created_${branchId}_${stableTaskGlobalId}"
                 )
             }
             
@@ -5307,10 +5416,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val existing = repository.getOperationTaskById(task.id) ?: task
                 val effectiveState = existing.resolveEffectiveState()
-                val isActuallyUnassigned = existing.assignedToUid.isNullOrBlank() &&
-                    (existing.assignedToName.isNullOrBlank() ||
-                        existing.assignedToName.equals("All Staff", ignoreCase = true) ||
-                        existing.assignedToName.equals("Unassigned", ignoreCase = true))
+                val isActuallyUnassigned = existing.isUnclaimed()
                 if (!isActuallyUnassigned || existing.isCompleted ||
                     effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
                     effectiveState == OperationTaskState.RESOLVED ||
@@ -5353,13 +5459,36 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
 
-                val currentUid = authRepository.getCurrentUser()?.uid ?: ""
-                val updated = existing.copy(
-                    assignedToName = staffName,
-                    assignedToUid = if (!existing.assignedToUid.isNullOrBlank()) existing.assignedToUid else currentUid,
-                    description = updatedDesc
+                val currentUid = getCurrentUserUid()
+                if (currentUid.isBlank()) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "Cannot claim task: authenticated user identity is unavailable.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+                val claimed = repository.claimOperationTaskIfUnassignedAndOutbox(
+                    taskId = existing.id,
+                    branchId = activeBranch,
+                    assigneeName = staffName,
+                    assigneeUid = currentUid,
+                    updatedDescription = updatedDesc
                 )
-                updateOperationTaskAndOutboxHelper(updated)
+                if (!claimed) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "This task has already been claimed or is no longer available.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+                val updated = repository.getOperationTaskById(existing.id)
+                    ?: existing.copy(
+                        assignedToName = staffName,
+                        assignedToUid = currentUid,
+                        description = updatedDesc
+                    )
                 if (_activeHighlightTaskId.value == task.id.toLong()) {
                     _activeHighlightTaskId.value = null
                 }
@@ -5412,6 +5541,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     android.util.Log.w("PharmacyViewModel", "Cannot unclaim task ${task.id}: task is not in ASSIGNED state ($effectiveState). Failing closed.")
                     return@launch
                 }
+                val actorUid = getCurrentUserUid()
+                if (actorUid.isBlank() || existing.taskGlobalId.isBlank()) return@launch
+                val released = repository.releaseOperationTask(
+                    branchId = activeBranch,
+                    taskGlobalId = existing.taskGlobalId,
+                    actorUid = actorUid
+                ).getOrThrow()
+                if (!released) {
+                    android.util.Log.w("PharmacyViewModel", "Task ${task.id} could not be released; remote ownership changed.")
+                    return@launch
+                }
                 val updated = existing.copy(assignedToName = null, assignedToUid = null)
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
@@ -5421,6 +5561,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
             } catch (e: Exception) {
                 e.printStackTrace()
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    "Could not release task safely. Check your connection and branch access.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -5436,8 +5581,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Cannot reassign task: cross-branch or missing branch lineage. Failing closed.")
             return
         }
-        if (newAssigneeName.isBlank()) {
-            onFinished(false, "Cannot reassign task: assignee name is required.")
+        if (newAssigneeName.isBlank() || newAssigneeUid.isBlank()) {
+            onFinished(false, "Select a valid branch staff member with an authenticated account.")
             return
         }
         val effectiveState = task.resolveEffectiveState()
@@ -5451,9 +5596,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val existing = repository.getOperationTaskById(task.id) ?: task
+                val actorUid = getCurrentUserUid()
+                if (actorUid.isBlank() || existing.taskGlobalId.isBlank()) {
+                    onFinished(false, "Cannot reassign task: missing authenticated or stable task identity.")
+                    return@launch
+                }
+                val remoteReassigned = repository.reassignOperationTask(
+                    branchId = activeBranch,
+                    taskGlobalId = existing.taskGlobalId,
+                    actorUid = actorUid,
+                    assigneeUid = newAssigneeUid,
+                    assigneeName = newAssigneeName
+                ).getOrThrow()
+                if (!remoteReassigned) {
+                    onFinished(false, "Task could not be reassigned. It may have been completed or changed remotely.")
+                    return@launch
+                }
                 val updated = existing.copy(
                     assignedToName = newAssigneeName,
-                    assignedToUid = newAssigneeUid.ifBlank { null }
+                    assignedToUid = newAssigneeUid
                 )
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
@@ -5558,50 +5719,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
             var dispatchedCount = 0
 
-            // 1. Low stock automatic verification tasks (with 7-day grace window check).
-            // Zero-stock catalogue membership without physical batch stock is valid and
-            // must not generate a shelf-count task before the first goods receipt.
-            for (item in items.filter { it.stockQuantity <= it.minRequiredStock }) {
-                val itemBatches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
-                val hasPhysicalBatchStock = itemBatches.any {
-                    it.status == com.example.data.BatchStatus.ACTIVE && it.stockQuantity > 0
-                }
-                if (!shouldCreatePhysicalLowStockVerification(item.stockQuantity, hasPhysicalBatchStock)) continue
+            // Low stock is a replenishment signal, not proof of a physical-count discrepancy.
+            // The AIOperationsWorker owns the branch-scoped restock digest. Physical
+            // reconciliation tasks are generated only by the cycle-count policy below.
 
-                val variantDetails = listOfNotNull(
-                    item.dosage.ifBlank { null },
-                    item.unitForm.ifBlank { null }
-                ).joinToString(" • ")
-                val variantSuffix = if (variantDetails.isNotBlank()) " ($variantDetails)" else ""
-                val itemTag = "[Item #${item.id}]"
-
-                val hasActiveTask = activeTasks.any { task ->
-                    task.inventoryItemId == item.id && task.taskType == "LOW_STOCK_VERIFICATION"
-                }
-                val recentTaskCompleted = currentTasks.any { task ->
-                    task.isCompleted &&
-                    task.inventoryItemId == item.id &&
-                    task.taskType == "LOW_STOCK_VERIFICATION" &&
-                    ((task.verifiedAt ?: task.createdAt) >= cutoff7Days)
-                }
-                val recentlyReconciled = item.lastReconciledAt >= cutoff7Days
-
-                if (!hasActiveTask && !recentTaskCompleted && !recentlyReconciled) {
-                    addOperationTask(
-                        title = "Inventory Verification: ${item.name}$variantSuffix $itemTag",
-                        description = "Stock low (${item.stockQuantity} remaining, min ${item.minRequiredStock}). Verify shelf count & reconcile discrepancies for ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " [${item.unitForm}]" else ""} [Item ID: ${item.id}].",
-                        urgency = "High",
-                        category = "Clinical Intelligence",
-                        assignedToName = null,
-                        inventoryItemId = item.id,
-                        taskType = "LOW_STOCK_VERIFICATION",
-                        dueTimestamp = now + (3L * 24 * 60 * 60 * 1000L)
-                    )
-                    dispatchedCount++
-                }
-            }
-
-            // 2. Comprehensive sweep & refresh for active EXPIRY_AUDIT tasks in DB
+            // 1. Comprehensive sweep & refresh for active EXPIRY_AUDIT tasks in DB
             activeTasks.filter { it.taskType == "EXPIRY_AUDIT" && it.inventoryItemId != null }.forEach { task ->
                 val matchedItem = items.find { it.id == task.inventoryItemId }
                 if (matchedItem != null) {
@@ -5689,16 +5811,44 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
 
-            // 4. Rolling Cycle Count automatic tasks (7-day for fast-moving, 14-day for standard items)
-            val reconciledCount = items.count { item ->
-                val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
-                item.lastReconciledAt >= cutoff
+            // 4. Rolling Cycle Count automatic tasks (7-day for fast-moving, 14-day for standard items).
+            // New stock must receive a grace period: an item that has never been counted
+            // uses its last inventory activity as the initial cycle baseline. This avoids
+            // creating a reconciliation task immediately after a valid first stock intake.
+            val firstBatchReceivedAt = try {
+                repository.allInventoryBatches.first()
+                    .filter { it.branchId.isNotBlank() }
+                    .groupBy { it.branchId to it.inventoryItemId }
+                    .mapValues { (_, itemBatches) ->
+                        itemBatches.mapNotNull { batch -> batch.receivedAt.takeIf { it > 0L } }.minOrNull() ?: 0L
+                    }
+            } catch (error: Exception) {
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Could not load batch receipt baselines; falling back to inventory lastUpdated.",
+                    error
+                )
+                emptyMap<Pair<String, Int>, Long>()
             }
-            val overdueItems = items.filter { item ->
+            fun cycleCountBaselineAt(item: InventoryItem): Long =
+                InventoryCycleCountPolicy.baselineAt(
+                    lastReconciledAt = item.lastReconciledAt,
+                    firstBatchReceivedAt = firstBatchReceivedAt[item.branchId to item.id] ?: 0L,
+                    lastUpdated = item.lastUpdated
+                )
+
+            val cycleEligibleItems = items.filter { it.stockQuantity > 0 }
+            val reconciledCount = cycleEligibleItems.count { item ->
                 val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
-                item.lastReconciledAt < cutoff && item.stockQuantity > 0
+                cycleCountBaselineAt(item) >= cutoff
             }
-            val cycleRatio = if (items.isNotEmpty()) reconciledCount.toFloat() / items.size.toFloat() else 1.0f
+            val overdueItems = cycleEligibleItems.filter { item ->
+                val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
+                cycleCountBaselineAt(item) < cutoff
+            }
+            val cycleRatio = if (cycleEligibleItems.isNotEmpty()) {
+                reconciledCount.toFloat() / cycleEligibleItems.size.toFloat()
+            } else 1.0f
             val cycleRatioPctFormatted = String.format(java.util.Locale.US, "%.1f", cycleRatio * 100)
 
             if (cycleRatio < 0.80f) {
@@ -5706,7 +5856,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 currentTasks.filter { !it.isCompleted && it.taskType == "CYCLE_COUNT" }.forEach { activeTask ->
                     val updatedDesc = activeTask.description.replace(
                         Regex("Rolling (?:14-day|7-day) cycle count compliance \\([^)]+\\)"),
-                        "Rolling cycle count compliance ($reconciledCount/${items.size} reconciled, $cycleRatioPctFormatted%)"
+                        "Rolling cycle count compliance ($reconciledCount/${cycleEligibleItems.size} reconciled, $cycleRatioPctFormatted%)"
                     )
                     if (updatedDesc != activeTask.description) {
                         val updatedTask = activeTask.copy(description = updatedDesc)
@@ -5747,14 +5897,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         task.taskType == "CYCLE_COUNT" &&
                         ((task.verifiedAt ?: task.createdAt) >= cutoffForTask)
                     }
-                    val recentlyReconciled = item.lastReconciledAt >= cutoffForTask
+                    val recentlyReconciled = cycleCountBaselineAt(item) >= cutoffForTask
 
                     if (!hasActiveTask && !recentTaskCompleted && !recentlyReconciled) {
-                        val lastRecStr = if (item.lastReconciledAt > 0) sdf.format(java.util.Date(item.lastReconciledAt)) else "Never"
+                        val baselineAt = cycleCountBaselineAt(item)
+                        val lastRecStr = if (item.lastReconciledAt > 0) {
+                            "Last physically counted: ${sdf.format(java.util.Date(item.lastReconciledAt))}"
+                        } else if (baselineAt > 0) {
+                            "Stock added/updated: ${sdf.format(java.util.Date(baselineAt))}"
+                        } else {
+                            "Never counted or updated"
+                        }
                         val cycleLabel = if (item.isFastMoving) "7-day high-velocity" else "14-day"
                         addOperationTask(
                             title = "$cyclePrefix ${item.name}$variantSuffix $itemTag",
-                            description = "Rolling $cycleLabel cycle count compliance ($reconciledCount/${items.size} reconciled, $cycleRatioPctFormatted%). Last counted: $lastRecStr. Verify physical shelf count of ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " • ${item.unitForm}" else ""} [Item ID: ${item.id}].",
+                            description = "Rolling $cycleLabel cycle count compliance ($reconciledCount/${cycleEligibleItems.size} in the current cycle, $cycleRatioPctFormatted%). $lastRecStr. Verify physical shelf count of ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " • ${item.unitForm}" else ""} [Item ID: ${item.id}].",
                             urgency = if (item.isFastMoving) "High" else "Medium",
                             category = "Clinical Intelligence",
                             assignedToName = null,
@@ -10557,10 +10714,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val branchId = (data["branchId"] as? String)?.takeIf { it.isNotBlank() }
                         ?: throw IllegalArgumentException("Task sync requires branchId.")
                     val stableDocId = "${branchId}_${taskGlobalId}"
-                    repository.upsertRemoteDocument(
-                        "branch_operation_tasks",
-                        stableDocId,
-                        data + ("remoteDocumentId" to stableDocId)
+                    repository.upsertOperationTaskWithConflictCheck(
+                        branchId = branchId,
+                        taskGlobalId = taskGlobalId,
+                        data = data + ("remoteDocumentId" to stableDocId)
                     )
                 } else if (collection == "branch_inventory") {
                     val localId = (data["inventoryItemId"] as? Number)?.toInt()
