@@ -92,6 +92,7 @@ fun ReceiveStockDialog(
             item.batchNumber.takeIf {
                 it.isNotBlank() &&
                     !it.startsWith("LOT-", ignoreCase = true) &&
+                    !it.startsWith("BAT-", ignoreCase = true) &&
                     !it.startsWith("MIGRATED-LEGACY-", ignoreCase = true) &&
                     !it.equals("N/A", ignoreCase = true) &&
                     !it.equals("None", ignoreCase = true)
@@ -145,6 +146,11 @@ fun ReceiveStockDialog(
     val isExpiryCompatibleWithExistingBatch = matchingBatch == null ||
         parsedExpiryMs == 0L || parsedExpiryMs == matchingBatch.expiryDate
     val isBatchValid = normalizedBatchNumber.isNotBlank() &&
+        !normalizedBatchNumber.startsWith("LOT-", ignoreCase = true) &&
+        !normalizedBatchNumber.startsWith("BAT-", ignoreCase = true) &&
+        !normalizedBatchNumber.startsWith("MIGRATED-LEGACY-", ignoreCase = true) &&
+        !normalizedBatchNumber.equals("N/A", ignoreCase = true) &&
+        !normalizedBatchNumber.equals("None", ignoreCase = true) &&
         !hasAmbiguousBatchIdentity &&
         !isInactiveExistingBatch &&
         isExpiryCompatibleWithExistingBatch
@@ -266,7 +272,12 @@ fun ReceiveStockDialog(
                     singleLine = true,
                     isError = !isBatchValid,
                     supportingText = when {
-                        batchNumber.isBlank() -> ({ Text("Enter the manufacturer's batch / lot number.") })
+                        batchNumber.isBlank() || normalizedBatchNumber.startsWith("LOT-", true) ||
+                            normalizedBatchNumber.startsWith("BAT-", true) ||
+                            normalizedBatchNumber.startsWith("MIGRATED-LEGACY-", true) ||
+                            normalizedBatchNumber.equals("N/A", true) ||
+                            normalizedBatchNumber.equals("None", true) ->
+                            ({ Text("Enter the actual manufacturer's batch number, not an app-generated placeholder.") })
                         hasAmbiguousBatchIdentity -> ({ Text("Multiple records use this batch number. Resolve the duplicate batch records before receiving.") })
                         isInactiveExistingBatch -> ({ Text("This lot is not active. Resolve its quarantine, damage or expiry status before receiving.") })
                         matchingBatch != null && !isExpiryCompatibleWithExistingBatch -> ({ Text("The expiry date must match the date already recorded for this batch.") })
