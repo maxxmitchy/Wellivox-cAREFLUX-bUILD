@@ -106,11 +106,18 @@ object SmartNotificationDispatcher {
 
         // 4. Role Context Filtering:
         val cachedRole = prefs.getString("cached_role", "Pharmacist") ?: "Pharmacist"
-        val isManager = cachedRole.equals("Branch Manager", ignoreCase = true) || 
-                        cachedRole.equals("Admin", ignoreCase = true) || 
-                        cachedRole.equals("Manager", ignoreCase = true)
-        
+        val isManager = cachedRole.equals("Branch Manager", ignoreCase = true) ||
+            cachedRole.equals("Admin", ignoreCase = true) ||
+            cachedRole.equals("Manager", ignoreCase = true)
+        val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+        val verifiedRoleUid = prefs.getString("verified_notification_role_uid", null)
+
         if (!targetRole.isNullOrBlank()) {
+            if (targetRole.equals("Manager", ignoreCase = true) &&
+                (currentUid.isBlank() || verifiedRoleUid != currentUid)
+            ) {
+                return suppress("MANAGER_ROLE_NOT_AUTHORITATIVELY_VERIFIED")
+            }
             if (targetRole.equals("Manager", ignoreCase = true) && !isManager) {
                 return suppress("ROLE_REQUIRES_MANAGER") // Staff members do not receive Manager-only notifications
             }
