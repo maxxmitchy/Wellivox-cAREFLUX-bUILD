@@ -2856,7 +2856,10 @@ interface PharmacyDao {
     ): Boolean {
         if (taskId <= 0 || branchId.isBlank() || assigneeName.isBlank() || assigneeUid.isBlank()) return false
         val existing = getOperationTaskById(taskId) ?: return false
-        if (existing.branchId != branchId || existing.branchId.isBlank() || existing.originatingUserUid.isBlank()) return false
+        if (existing.branchId != branchId || existing.branchId.isBlank() ||
+            existing.originatingUserUid.isBlank() || existing.isCompleted ||
+            existing.taskType == "LEGACY_UNRESOLVED"
+        ) return false
 
         val changed = compareAndSetOperationTaskClaim(
             taskId = taskId,
