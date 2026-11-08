@@ -10652,10 +10652,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val branchId = (data["branchId"] as? String)?.takeIf { it.isNotBlank() }
                         ?: throw IllegalArgumentException("Task sync requires branchId.")
                     val stableDocId = "${branchId}_${taskGlobalId}"
-                    repository.upsertRemoteDocument(
-                        "branch_operation_tasks",
-                        stableDocId,
-                        data + ("remoteDocumentId" to stableDocId)
+                    repository.upsertOperationTaskWithConflictCheck(
+                        branchId = branchId,
+                        taskGlobalId = taskGlobalId,
+                        data = data + ("remoteDocumentId" to stableDocId)
                     )
                 } else if (collection == "branch_inventory") {
                     val localId = (data["inventoryItemId"] as? Number)?.toInt()
