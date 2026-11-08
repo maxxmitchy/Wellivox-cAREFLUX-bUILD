@@ -3620,7 +3620,7 @@ fun AddEditMedDialog(
                     OutlinedTextField(
                         value = stock,
                         onValueChange = { stock = it },
-                        label = { Text("Initial Stock") },
+                        label = { Text("Initial / Received Quantity") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -3758,7 +3758,7 @@ fun AddEditMedDialog(
                         stockVal > 0 && batchNumber.isBlank() -> {
                             validationError = "A supplier batch number is required when receiving stock."
                         }
-                        stockVal > 0 && parsedExpiry == null -> {
+                        stockVal > 0 && (parsedExpiry == null || parsedExpiry <= System.currentTimeMillis()) -> {
                             validationError = "A valid future expiry date is required when receiving stock."
                         }
                         else -> {
