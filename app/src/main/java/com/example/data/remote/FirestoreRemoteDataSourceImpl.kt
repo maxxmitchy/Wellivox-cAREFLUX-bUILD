@@ -2641,11 +2641,8 @@ class FirestoreRemoteDataSourceImpl(
                 if (existingUid == claimantUid) return@runTransaction true
                 if (existingUid.isNotBlank()) return@runTransaction false
 
-                val existingName = snapshot.getString("assignedToName").orEmpty().trim()
-                if (existingName.isNotBlank() &&
-                    !existingName.equals("All Staff", ignoreCase = true) &&
-                    !existingName.equals("Unassigned", ignoreCase = true)
-                ) return@runTransaction false
+                // A display name without an authenticated UID is not a secure
+                // assignment. Treat it as unclaimed so a staff member can adopt it.
 
                 val updates = mutableMapOf<String, Any>(
                     "assignedToName" to claimantName,
