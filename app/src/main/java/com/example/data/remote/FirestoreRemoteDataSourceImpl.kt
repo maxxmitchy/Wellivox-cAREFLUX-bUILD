@@ -2702,8 +2702,9 @@ class FirestoreRemoteDataSourceImpl(
                     val incomingAssigneeName = data["assignedToName"] as? String ?: ""
                     val assignmentDiffers = remoteAssigneeUid != incomingAssigneeUid ||
                         remoteAssigneeName != incomingAssigneeName
+                    val isSelfRelease = remoteAssigneeUid == callerUid && incomingAssigneeUid.isBlank()
 
-                    if (assignmentDiffers && !mayReassign) {
+                    if (assignmentDiffers && !mayReassign && !isSelfRelease) {
                         merged["assignedToUid"] = remoteAssigneeUid
                         merged["assignedToName"] = remoteAssigneeName
                     }
