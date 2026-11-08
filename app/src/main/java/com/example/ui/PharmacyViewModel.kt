@@ -3223,6 +3223,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         minStock: Int,
         category: String,
         price: Double = 0.0,
+        costPrice: Double = 0.0,
         id: Int = 0,
         updateStockStats: Boolean = false,
         addedQty: Int = 0,
@@ -3242,14 +3243,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             
             val currentBranchId = getActiveBranchId()
             if (actualId == 0) {
-                // Find all existing items with the same name within the active branch
-                val existingItems = repository.getInventoryItemsByName(name.trim()).filter { it.branchId == currentBranchId }
-                
-                // Strictly match dosage, unitForm, and batchNumber to treat each variant as an individual entity
-                previousExisting = existingItems.find { 
-                    it.dosage.trim().equals(dosage.trim(), ignoreCase = true) &&
-                    (unitForm.isBlank() || it.unitForm.trim().equals(unitForm.trim(), ignoreCase = true)) &&
-                    it.batchNumber.trim().equals(batchNumber.trim(), ignoreCase = true)
+                // InventoryItem represents the product identity; batch/lot identity belongs
+                // exclusively to InventoryBatch. A new supplier lot must not create a
+                // duplicate product row.
+                val existingItems = repository.getInventoryItemsByName(name.trim())
+                    .filter { it.branchId == currentBranchId }
+                previousExisting = existingItems.find { existing ->
+                    if (canonicalProductId.isNotBlank()) {
+                        existing.canonicalProductId == canonicalProductId
+                    } else {
+                        existing.dosage.trim().equals(dosage.trim(), ignoreCase = true) &&
+                            existing.unitForm.trim().equals(unitForm.trim(), ignoreCase = true) &&
+                            existing.brand.trim().equals(brand.trim(), ignoreCase = true)
+                    }
                 }
 
                 if (previousExisting != null) {
@@ -3260,10 +3266,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
 
             val oldQty = previousExisting?.stockQuantity ?: 0
-            val delta = currentStock - oldQty
+            // When the Add Product form resolves to an existing product, the entered
+            // quantity is a new goods receipt, not a replacement aggregate quantity.
+            val isNewProductIntake = id == 0 && previousExisting != null
+            val delta = if (isNewProductIntake) currentStock else currentStock - oldQty
 
-            val itemExpiry = expiryDate ?: previousExisting?.expiryDate ?: 0L
-            val itemBatch = batchNumber.ifBlank { previousExisting?.batchNumber ?: "" }
+            if (currentStock < 0 || minStock < 0) {
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    "Stock and minimum-stock quantities cannot be negative.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            val itemExpiry = if (isNewProductIntake && currentStock > 0) {
+                expiryDate ?: 0L
+            } else {
+                expiryDate ?: previousExisting?.expiryDate ?: 0L
+            }
+            val itemBatch = if (isNewProductIntake && currentStock > 0) {
+                batchNumber.trim()
+            } else {
+                batchNumber.ifBlank { previousExisting?.batchNumber ?: "" }
+            }
+            if (isNewProductIntake && currentStock > 0 &&
+                (itemBatch.isBlank() || itemExpiry <= System.currentTimeMillis() ||
+                    itemBatch.startsWith("MIGRATED-LEGACY-") ||
+                    itemBatch.startsWith("LOT-") ||
+                    itemBatch.equals("N/A", ignoreCase = true) ||
+                    itemBatch.equals("None", ignoreCase = true))
+            ) {
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    "Enter the supplier's actual batch number and a future expiry date before receiving stock.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
             val itemSupplier = supplier.ifBlank { previousExisting?.supplier ?: "" }
             val itemUnitForm = unitForm.ifBlank { previousExisting?.unitForm ?: "" }
             val itemBrand = brand.ifBlank { previousExisting?.brand ?: "" }
@@ -3301,7 +3340,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
             val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val userRole = _currentPharmacistRole.value ?: "Pharmacist"
-            val finalReason = if (previousExisting == null) "Initial Stock Intake" else reason
+            val finalReason = when {
+                previousExisting == null -> "Initial Stock Intake"
+                isNewProductIntake -> "Additional Stock Intake"
+                else -> reason
+            }
 
             var finalSavedId = actualId
 
@@ -3348,7 +3391,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         stockQuantity = currentStock,
                         expiryDate = itemExpiry,
                         price = price,
-                        costPrice = 0.0,
+                        costPrice = costPrice,
                         receivedAt = now,
                         status = com.example.data.BatchStatus.ACTIVE
                     )
@@ -3439,7 +3482,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
                                 return@launch
                             }
-                            targetBatch = matched.copy(stockQuantity = newQty)
+                            targetBatch = matched.copy(
+                                stockQuantity = newQty,
+                                costPrice = if (costPrice > 0.0) costPrice else matched.costPrice
+                            )
                         } else if (matching.size > 1) {
                             android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: ambiguous batchNumber ($itemBatch) with multiple matching active lots.")
                             android.widget.Toast.makeText(getApplication(), "Multiple lots match batch number. Exact batch selection required.", android.widget.Toast.LENGTH_LONG).show()
@@ -3464,7 +3510,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 batchNumber = itemBatch,
                                 expiryDate = itemExpiry,
                                 stockQuantity = delta,
-                                costPrice = 0.0,
+                                costPrice = costPrice,
                                 price = price,
                                 supplier = itemSupplier,
                                 receivedAt = now,
@@ -3582,6 +3628,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "timestamp" to now,
                     "details" to if (previousExisting == null) 
                         "Registered new medication '$name' with initial stock of $currentStock units."
+                    else if (isNewProductIntake)
+                        "Received $delta additional units of '$name' ($dosage) into batch '$itemBatch'. Aggregate stock changed from $oldQty to ${previousExisting?.stockQuantity?.plus(delta) ?: currentStock}."
                     else
                         "Adjusted stock of $name ($dosage) from $oldQty to $currentStock (change: ${if (delta > 0) "+$delta" else delta})",
                     "affectedId" to finalSavedId.toString(),
