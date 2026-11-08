@@ -101,6 +101,56 @@ interface RemoteDataSource {
         return updateDocumentFields("branch_operation_tasks", documentId, updates).map { true }
     }
 
+    suspend fun reassignOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String,
+        assigneeUid: String,
+        assigneeName: String
+    ): Result<Boolean> {
+        if (getCurrentUserUid() != actorUid || getPharmacistActiveBranchId(actorUid) != branchId ||
+            assigneeUid.isBlank() || assigneeName.isBlank()
+        ) return Result.failure(SecurityException("Task reassignment actor, target or branch is invalid."))
+        val role = getPharmacistRole(actorUid).orEmpty()
+        if (!getPharmacistIsSystemAdmin(actorUid) && !role.equals("Branch Manager", ignoreCase = true)) {
+            return Result.failure(SecurityException("Manager authority is required to reassign tasks."))
+        }
+        val documentId = "${branchId}_${taskGlobalId}"
+        val existing = getDocument("branch_operation_tasks", documentId).getOrElse {
+            return Result.failure(it)
+        } ?: return Result.success(false)
+        if (existing["branchId"] != branchId || existing["taskGlobalId"] != taskGlobalId ||
+            existing["isCompleted"] == true || existing["taskType"] == "LEGACY_UNRESOLVED"
+        ) return Result.success(false)
+        return updateDocumentFields(
+            "branch_operation_tasks",
+            documentId,
+            mapOf("assignedToUid" to assigneeUid, "assignedToName" to assigneeName)
+        ).map { true }
+    }
+
+    suspend fun releaseOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String
+    ): Result<Boolean> {
+        if (getCurrentUserUid() != actorUid || getPharmacistActiveBranchId(actorUid) != branchId) {
+            return Result.failure(SecurityException("Task release actor or branch is invalid."))
+        }
+        val documentId = "${branchId}_${taskGlobalId}"
+        val existing = getDocument("branch_operation_tasks", documentId).getOrElse {
+            return Result.failure(it)
+        } ?: return Result.success(false)
+        if (existing["branchId"] != branchId || existing["taskGlobalId"] != taskGlobalId ||
+            existing["isCompleted"] == true || existing["assignedToUid"] != actorUid
+        ) return Result.success(false)
+        return updateDocumentFields(
+            "branch_operation_tasks",
+            documentId,
+            mapOf("assignedToUid" to "", "assignedToName" to "")
+        ).map { true }
+    }
+
     /**
      * Task upserts must preserve a remote claim when a stale local device submits
      * unrelated task metadata. Firestore implementations provide transactional
