@@ -621,7 +621,7 @@ fun OperationsTaskQueueView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ManagerControlMetric(
-                            label = "Unassigned",
+                            label = "Unclaimed",
                             count = managerUnassignedCount,
                             modifier = Modifier.weight(1f),
                             onClick = { selectedFilterKey = "unassigned" },
