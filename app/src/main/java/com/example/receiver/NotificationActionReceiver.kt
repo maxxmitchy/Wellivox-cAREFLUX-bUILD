@@ -63,7 +63,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val isSystemAdmin = if (userUid.isNotBlank()) repository.getPharmacistIsSystemAdmin(userUid) else false
+                val isSystemAdmin = if (userUid.isNotBlank()) {
+                    runCatching { repository.getPharmacistIsSystemAdmin(userUid) }.getOrDefault(false)
+                } else false
                 when (action) {
                     ACTION_CLAIM_TASK -> {
                         val task = repository.getOperationTaskById(taskId.toInt())
