@@ -4172,14 +4172,28 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val effectiveExpiryDate = if (expiryDate > 0L) expiryDate else existingBatch?.expiryDate ?: 0L
 
+                // A receipt can have a different purchase cost from earlier deliveries
+                // into the same manufacturer lot. Preserve the historical stock valuation
+                // by maintaining a weighted-average batch cost, while valuing this receipt
+                // in the ledger at its own incoming unit cost.
+                val receiptUnitCost = if (costPrice > 0.0) costPrice else existingBatch?.costPrice ?: 0.0
                 val batchToPersist: com.example.data.InventoryBatch
                 if (existingBatch != null) {
+                    val combinedQuantity = existingBatch.stockQuantity + quantity
+                    val weightedBatchCost = if (costPrice > 0.0 && combinedQuantity > 0) {
+                        (
+                            existingBatch.costPrice * existingBatch.stockQuantity +
+                                costPrice * quantity
+                            ) / combinedQuantity
+                    } else {
+                        existingBatch.costPrice
+                    }
                     batchToPersist = existingBatch.copy(
-                        stockQuantity = existingBatch.stockQuantity + quantity,
+                        stockQuantity = combinedQuantity,
                         status = com.example.data.BatchStatus.ACTIVE,
                         expiryDate = effectiveExpiryDate,
                         supplier = supplier.ifBlank { existingBatch.supplier },
-                        costPrice = if (costPrice > 0) costPrice else existingBatch.costPrice,
+                        costPrice = weightedBatchCost,
                         price = if (price > 0) price else existingBatch.price,
                         updatedAt = now,
                         branchId = itemBranchId,
@@ -4233,8 +4247,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     debitAccount = "BRANCH:$currentBranchName",
                     creditAccount = if (supplier.isNotBlank()) "SUPPLIER:$supplier" else (if (item.supplier.isNotBlank()) "SUPPLIER:${item.supplier}" else "SUPPLIER:Acquisitions"),
                     quantity = quantity,
-                    unitPrice = batchToPersist.costPrice,
-                    totalValue = quantity * batchToPersist.costPrice,
+                    unitPrice = receiptUnitCost,
+                    totalValue = quantity * receiptUnitCost,
                     referenceId = "INTAKE_${item.id}_${now}",
                     actorName = userName,
                     notes = notes,
