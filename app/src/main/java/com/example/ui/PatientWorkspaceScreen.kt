@@ -576,7 +576,7 @@ private fun PatientWorkspaceCard(
                         patient.name.ifBlank { "Unnamed patient" },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (hasContact) {
@@ -585,7 +585,7 @@ private fun PatientWorkspaceCard(
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
                             color = SlateTextMedium,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     } else {
