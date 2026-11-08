@@ -1062,11 +1062,6 @@ service cloud.firestore {
           resource.data.get('isCompleted', false) == false &&
           resource.data.get('taskType', '') != 'LEGACY_UNRESOLVED' &&
           resource.data.get('assignedToUid', '') == '' &&
-          (
-            resource.data.get('assignedToName', '') == '' ||
-            resource.data.get('assignedToName', '') == 'All Staff' ||
-            resource.data.get('assignedToName', '') == 'Unassigned'
-          ) &&
           request.resource.data.get('assignedToUid', '') == request.auth.uid
         );
       }
