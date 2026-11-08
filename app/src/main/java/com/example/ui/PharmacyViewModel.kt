@@ -3436,15 +3436,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     
                     val targetBatch: com.example.data.InventoryBatch
                     if (itemBatch.isNotBlank()) {
-                        val matching = activeBatches.filter { it.batchNumber == itemBatch }
+                        val matching = existingBatches.filter { it.batchNumber.trim().equals(itemBatch.trim(), ignoreCase = true) }
                         if (matching.size == 1) {
                             val matched = matching[0]
+                            if (matched.status !in listOf(
+                                    com.example.data.BatchStatus.ACTIVE,
+                                    com.example.data.BatchStatus.DEPLETED
+                                )
+                            ) {
+                                android.widget.Toast.makeText(
+                                    getApplication(),
+                                    "This batch is quarantined, damaged or expired and cannot be adjusted.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                                return@launch
+                            }
                             val newQty = matched.stockQuantity + delta
                             if (newQty < 0) {
                                 android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
                                 return@launch
                             }
-                            targetBatch = matched.copy(stockQuantity = newQty)
+                            targetBatch = matched.copy(
+                                stockQuantity = newQty,
+                                status = if (newQty > 0) com.example.data.BatchStatus.ACTIVE else com.example.data.BatchStatus.DEPLETED
+                            )
                         } else if (matching.size > 1) {
                             android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: ambiguous batchNumber ($itemBatch) with multiple matching active lots.")
                             android.widget.Toast.makeText(getApplication(), "Multiple lots match batch number. Exact batch selection required.", android.widget.Toast.LENGTH_LONG).show()
@@ -3453,13 +3468,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             // First receipt for a catalogue membership has no batch to
                             // match yet. Create a real batch from receipt details; never
                             // synthesize a lot number or expiry.
-                            if (itemExpiry <= now || itemBatch.startsWith("MIGRATED-LEGACY-") ||
-                                itemBatch.startsWith("LOT-") ||
-                                itemBatch.equals("N/A", ignoreCase = true) ||
-                                itemBatch.equals("None", ignoreCase = true)
-                            ) {
-                                val message = "To receive new stock, enter the actual batch number and a future expiry date."
-                                android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
+                            val intakeValidationError = com.example.util.StockIntakeValidation.validate(
+                                batchNumber = itemBatch,
+                                suppliedExpiryDate = itemExpiry,
+                                existingBatchExpiryDate = null,
+                                now = now
+                            )
+                            if (intakeValidationError != null) {
+                                android.widget.Toast.makeText(
+                                    getApplication(),
+                                    intakeValidationError,
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
                                 return@launch
                             }
                             targetBatch = com.example.data.InventoryBatch(
@@ -3469,7 +3489,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 batchNumber = itemBatch,
                                 expiryDate = itemExpiry,
                                 stockQuantity = delta,
-                                costPrice = 0.0,
+                                costPrice = costPrice.coerceAtLeast(0.0),
                                 price = price,
                                 supplier = itemSupplier,
                                 receivedAt = now,
@@ -3533,8 +3553,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         debitAccount = if (delta > 0) "BRANCH:$currentBranchName" else "ADJUSTMENT:$finalReason",
                         creditAccount = if (delta > 0) (if (updatedItem.supplier.isNotBlank()) "SUPPLIER:${updatedItem.supplier}" else "SUPPLIER:Acquisitions") else "BRANCH:$currentBranchName",
                         quantity = kotlin.math.abs(delta),
-                        unitPrice = price,
-                        totalValue = kotlin.math.abs(delta) * price,
+                        unitPrice = targetBatch.costPrice,
+                        totalValue = kotlin.math.abs(delta) * targetBatch.costPrice,
                         referenceId = "ADJ_${actualId}_${System.currentTimeMillis()}",
                         actorName = userName,
                         notes = finalReason,
