@@ -104,7 +104,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
                             }
                         }
                     }
-                    }
                     ACTION_QUARANTINE_TASK -> {
                         val isAuthorized = isSystemAdmin ||
                                 userRole.equals("Pharmacist", ignoreCase = true) ||
