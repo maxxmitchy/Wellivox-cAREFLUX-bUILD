@@ -114,7 +114,7 @@ fun OperationsExceptionsView(
         // 3. Unassigned Critical tasks
         val unassignedCritical = openTasks.filter {
             (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
-                (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
+                it.assignedToUid.isNullOrBlank()
         }
         unassignedCritical.forEach { task ->
             list.add(
