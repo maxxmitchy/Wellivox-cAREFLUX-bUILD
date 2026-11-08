@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.OperationTask
+import com.example.data.isUnclaimed
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.OperationTaskState
 import com.example.ui.components.operations.resolveEffectiveState
@@ -176,7 +177,7 @@ fun OperationsWorkspace(
             .forEach { exceptionKeys += "OVERDUE_TASK:" + it.title }
         openTasks.filter {
             (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
-                it.assignedToUid.isNullOrBlank()
+                it.isUnclaimed()
         }.forEach { exceptionKeys += "UNASSIGNED_TASK:" + it.title }
         operationTasks.filter { it.resolveEffectiveState() == OperationTaskState.COMPLETED_PENDING_APPROVAL }
             .forEach { exceptionKeys += "APPROVAL_REQUIRED:" + it.title }
