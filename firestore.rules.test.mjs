@@ -1690,3 +1690,46 @@ test('Inventory ledger entries are idempotent, immutable, and branch-authorized'
   await assertFails(dbB.doc('branch_inventory_ledger_entries/ledger_global_001').get());
   await assertFails(dbB.doc('branch_inventory_ledger_entries/ledger_global_001').set(ledger));
 });
+
+test('branch app notifications allow only authenticated branch-scoped outbox writes', async () => {
+  const dbA = testEnv.authenticatedContext('pharm_a').firestore();
+  const dbB = testEnv.authenticatedContext('pharm_b').firestore();
+  const valid = {
+    globalId: 'notification_global_001',
+    branchId: 'BRANCH_A',
+    originatingUserUid: 'pharm_a',
+    recipientScope: 'BRANCH',
+    title: 'Refill due',
+    content: 'A patient refill is due',
+    urgency: 'STANDARD',
+    isRead: false,
+    isAcknowledged: false,
+    version: 1
+  };
+
+  await assertSucceeds(dbA.doc('branch_app_notifications/BRANCH_A_notification_global_001').set(valid));
+  await assertSucceeds(dbA.doc('branch_app_notifications/BRANCH_A_notification_global_001').get());
+  await assertSucceeds(dbA.doc('branch_app_notifications/BRANCH_A_notification_global_001').update({
+    isRead: true,
+    version: 2
+  }));
+
+  // Branch isolation and originator identity are enforced on creation.
+  await assertFails(dbB.doc('branch_app_notifications/BRANCH_A_notification_global_001').get());
+  await assertFails(dbA.doc('branch_app_notifications/BRANCH_B_forged').set({
+    ...valid,
+    globalId: 'forged',
+    branchId: 'BRANCH_B'
+  }));
+  await assertFails(dbA.doc('branch_app_notifications/BRANCH_A_spoofed').set({
+    ...valid,
+    globalId: 'spoofed',
+    originatingUserUid: 'pharm_b'
+  }));
+  await assertFails(dbA.doc('branch_app_notifications/BRANCH_A_notification_global_001').update({
+    branchId: 'BRANCH_B'
+  }));
+  await assertFails(dbB.doc('branch_app_notifications/BRANCH_A_notification_global_001').update({
+    isRead: false
+  }));
+});
