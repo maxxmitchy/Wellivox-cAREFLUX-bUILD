@@ -828,6 +828,19 @@ fun CustomerEngagementTab(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 CarefluxGhostButton(
+                                    text = "Contacted",
+                                    onClick = {
+                                        viewModel.recordEngagementOutcome(
+                                            engagement.id,
+                                            "CONTACTED",
+                                            "NONE",
+                                            notes = "Contact recorded manually in the engagement workspace."
+                                        )
+                                    },
+                                    enabled = isValidEngagementTransition(engagement.status, "CONTACTED") &&
+                                        isValidEngagementOutcome("CONTACTED", "NONE")
+                                )
+                                CarefluxGhostButton(
                                     text = "Responded",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "CUSTOMER_RESPONDED") },
                                     enabled = isValidEngagementTransition(engagement.status, "RESPONDED") && isValidEngagementOutcome("RESPONDED", "CUSTOMER_RESPONDED")
