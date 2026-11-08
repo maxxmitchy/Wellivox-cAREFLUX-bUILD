@@ -571,7 +571,7 @@ fun OperationsTaskQueueView(
             if (isManager) {
             val openTasks = tasks.filter { !it.isCompleted }
             val managerUnassignedCount = openTasks.count {
-                it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty()
+                com.example.util.OperationsTaskNotificationPolicy.isUnclaimed(it, it.branchId)
             }
             val managerOverdueCount = openTasks.count { it.isOverdue(now) }
             val managerApprovalCount = tasks.count { it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL }
