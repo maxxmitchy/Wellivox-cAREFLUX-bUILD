@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.OperationTask
 import com.example.data.isUnclaimed
+import com.example.domain.inventory.InventoryCycleCountPolicy
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.OperationTaskState
 import com.example.ui.components.operations.resolveEffectiveState
@@ -60,6 +61,7 @@ fun OperationsWorkspace(
     val customerOrderInboxError by viewModel.customerOrderInboxError.collectAsStateWithLifecycle()
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
+    val inventoryBatches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
@@ -107,17 +109,45 @@ fun OperationsWorkspace(
         )
     }
 
-    // Rolling 14-Day Cycle Count Calculation
-    val fourteenDaysAgo = remember { System.currentTimeMillis() - (14L * 24L * 60L * 60L * 1000L) }
-    val reconciledRatio = remember(totalInventory, fourteenDaysAgo) {
-        if (totalInventory.isEmpty()) 0.0f
+    // Rolling cycle-count compliance excludes zero-stock catalogue memberships and
+    // uses the first supplier receipt as the baseline until the first physical count.
+    val cycleNow = remember { System.currentTimeMillis() }
+    val cycleCutoffs = remember(cycleNow) {
+        (cycleNow - 7L * 24L * 60L * 60L * 1000L) to (cycleNow - 14L * 24L * 60L * 60L * 1000L)
+    }
+    val firstBatchReceivedAt = remember(inventoryBatches) {
+        inventoryBatches.filter { it.branchId.isNotBlank() }
+            .groupBy { it.branchId to it.inventoryItemId }
+            .mapValues { (_, itemBatches) ->
+                itemBatches.mapNotNull { it.receivedAt.takeIf { timestamp -> timestamp > 0L } }.minOrNull() ?: 0L
+            }
+    }
+    val cycleEligibleInventory = remember(totalInventory) { totalInventory.filter { it.stockQuantity > 0 } }
+    val reconciledRatio = remember(cycleEligibleInventory, firstBatchReceivedAt, cycleCutoffs) {
+        if (cycleEligibleInventory.isEmpty()) 1.0f
         else {
-            val countReconciled = totalInventory.count { it.lastReconciledAt >= fourteenDaysAgo }
-            countReconciled.toFloat() / totalInventory.size.toFloat()
+            val countInCurrentCycle = cycleEligibleInventory.count { item ->
+                val baseline = InventoryCycleCountPolicy.baselineAt(
+                    lastReconciledAt = item.lastReconciledAt,
+                    firstBatchReceivedAt = firstBatchReceivedAt[item.branchId to item.id] ?: 0L,
+                    lastUpdated = item.lastUpdated
+                )
+                val cutoff = if (item.isFastMoving) cycleCutoffs.first else cycleCutoffs.second
+                baseline >= cutoff
+            }
+            countInCurrentCycle.toFloat() / cycleEligibleInventory.size.toFloat()
         }
     }
-    val unreconciledCount = remember(totalInventory, fourteenDaysAgo) {
-        totalInventory.count { it.lastReconciledAt < fourteenDaysAgo }
+    val unreconciledCount = remember(cycleEligibleInventory, firstBatchReceivedAt, cycleCutoffs) {
+        cycleEligibleInventory.count { item ->
+            val baseline = InventoryCycleCountPolicy.baselineAt(
+                lastReconciledAt = item.lastReconciledAt,
+                firstBatchReceivedAt = firstBatchReceivedAt[item.branchId to item.id] ?: 0L,
+                lastUpdated = item.lastUpdated
+            )
+            val cutoff = if (item.isFastMoving) cycleCutoffs.first else cycleCutoffs.second
+            baseline < cutoff
+        }
     }
 
     // Active sub-tab
