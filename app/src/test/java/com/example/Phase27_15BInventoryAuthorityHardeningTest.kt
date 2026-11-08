@@ -49,6 +49,10 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         )
 
         database = PharmacyDatabase.getDatabase(context as Application)
+        // The BroadcastReceiver resolves its database through getDatabase().
+        // Pin the same Room instance used by this fixture so receiver mutations
+        // and assertions observe the same local state.
+        PharmacyDatabase.setTestInstance(database)
         runBlocking {
             val dao = database.pharmacyDao()
             dao.clearAllData()
@@ -85,6 +89,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             dao.clearSyncOutbox()
         }
         AuthRepository.clearTestOverrides()
+        PharmacyDatabase.setTestInstance(null)
     }
 
     private suspend fun waitUntil(timeoutMs: Long = 2000, condition: suspend () -> Boolean): Boolean {
