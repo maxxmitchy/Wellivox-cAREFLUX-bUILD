@@ -9,8 +9,13 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.IOException
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class AuthErrorMapperTest {
 
     @Test
@@ -52,6 +57,22 @@ class AuthErrorMapperTest {
     fun testNetworkException_mapsToNetworkUnavailable() {
         val networkEx = IOException("Failed to connect to /142.250.180.170:443")
         val result = AuthErrorMapper.mapError(networkEx)
+        assertTrue(result.contains("Network connection unavailable"))
+    }
+
+    @Test
+    fun testWrappedNetworkException_mapsToNetworkUnavailable() {
+        val wrapped = IllegalStateException(
+            "Authentication request failed",
+            IOException("Failed to connect to /142.250.180.170:443")
+        )
+        val result = AuthErrorMapper.mapError(wrapped)
+        assertTrue(result.contains("Network connection unavailable"))
+    }
+
+    @Test
+    fun testConnectionRefusedMessage_mapsToNetworkUnavailable() {
+        val result = AuthErrorMapper.mapErrorMessage("Connection refused")
         assertTrue(result.contains("Network connection unavailable"))
     }
 
