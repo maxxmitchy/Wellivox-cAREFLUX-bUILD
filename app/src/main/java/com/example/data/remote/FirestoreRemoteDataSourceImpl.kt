@@ -2658,6 +2658,96 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun reassignOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String,
+        assigneeUid: String,
+        assigneeName: String
+    ): Result<Boolean> {
+        if (branchId.isBlank() || taskGlobalId.isBlank() || actorUid.isBlank() ||
+            assigneeUid.isBlank() || assigneeName.isBlank()
+        ) return Result.failure(IllegalArgumentException("Complete task reassignment identity is required."))
+        if (auth.currentUser?.uid != actorUid) {
+            return Result.failure(SecurityException("Task reassignment actor must be the authenticated user."))
+        }
+        return try {
+            if (getPharmacistActiveBranchId(actorUid) != branchId ||
+                getPharmacistActiveBranchId(assigneeUid) != branchId
+            ) throw SecurityException("Reassignment actor and target must both belong to the active branch.")
+
+            val role = getPharmacistRole(actorUid).orEmpty()
+            val isSystemAdmin = getPharmacistIsSystemAdmin(actorUid)
+            val branch = firestore.collection("branches").document(branchId).get().await()
+            val isBranchAuthority = branch.getString("managerId") == actorUid ||
+                branch.getString("createdBy") == actorUid
+            if (!isSystemAdmin && !role.equals("Branch Manager", ignoreCase = true) && !isBranchAuthority) {
+                throw SecurityException("Branch manager authority is required to reassign operational tasks.")
+            }
+
+            val taskRef = firestore.collection("branch_operation_tasks")
+                .document("${branchId}_${taskGlobalId}")
+            val reassigned = firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(taskRef)
+                if (!snapshot.exists()) return@runTransaction false
+                if (snapshot.getString("branchId") != branchId ||
+                    snapshot.getString("taskGlobalId") != taskGlobalId
+                ) throw SecurityException("Task stable identity or branch lineage mismatch.")
+                if (snapshot.getBoolean("isCompleted") == true ||
+                    snapshot.getString("taskType") == "LEGACY_UNRESOLVED"
+                ) return@runTransaction false
+                if (snapshot.getString("assignedToUid").orEmpty() == assigneeUid) return@runTransaction true
+                transaction.update(taskRef, mapOf(
+                    "assignedToUid" to assigneeUid,
+                    "assignedToName" to assigneeName
+                ))
+                true
+            }.await()
+            Result.success(reassigned)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun releaseOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String
+    ): Result<Boolean> {
+        if (branchId.isBlank() || taskGlobalId.isBlank() || actorUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch, task and actor identity are required."))
+        }
+        if (auth.currentUser?.uid != actorUid) {
+            return Result.failure(SecurityException("Task release actor must be the authenticated user."))
+        }
+        return try {
+            if (getPharmacistActiveBranchId(actorUid) != branchId) {
+                throw SecurityException("Task release is not authorised for the active branch.")
+            }
+            val taskRef = firestore.collection("branch_operation_tasks")
+                .document("${branchId}_${taskGlobalId}")
+            val released = firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(taskRef)
+                if (!snapshot.exists()) return@runTransaction false
+                if (snapshot.getString("branchId") != branchId ||
+                    snapshot.getString("taskGlobalId") != taskGlobalId
+                ) throw SecurityException("Task stable identity or branch lineage mismatch.")
+                if (snapshot.getBoolean("isCompleted") == true ||
+                    snapshot.getString("taskType") == "LEGACY_UNRESOLVED" ||
+                    snapshot.getString("assignedToUid") != actorUid
+                ) return@runTransaction false
+                transaction.update(taskRef, mapOf(
+                    "assignedToUid" to "",
+                    "assignedToName" to ""
+                ))
+                true
+            }.await()
+            Result.success(released)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun upsertOperationTaskWithConflictCheck(
         branchId: String,
         taskGlobalId: String,
@@ -2671,15 +2761,6 @@ class FirestoreRemoteDataSourceImpl(
         val callerUid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Authenticated task sync actor is unavailable."))
         return try {
-            val role = getPharmacistRole(callerUid).orEmpty()
-            val isSystemAdmin = getPharmacistIsSystemAdmin(callerUid)
-            val branchSnapshot = firestore.collection("branches").document(branchId).get().await()
-            val isBranchAuthority = branchSnapshot.getString("managerId") == callerUid ||
-                branchSnapshot.getString("createdBy") == callerUid
-            val mayReassign = isSystemAdmin ||
-                role.equals("Branch Manager", ignoreCase = true) ||
-                isBranchAuthority
-
             val taskRef = firestore.collection("branch_operation_tasks")
                 .document("${branchId}_${taskGlobalId}")
             firestore.runTransaction { transaction ->
@@ -2697,12 +2778,13 @@ class FirestoreRemoteDataSourceImpl(
                     val incomingAssigneeUid = data["assignedToUid"] as? String ?: ""
                     val remoteAssigneeName = snapshot.getString("assignedToName").orEmpty()
                     val incomingAssigneeName = data["assignedToName"] as? String ?: ""
-                    val assignmentDiffers = remoteAssigneeUid != incomingAssigneeUid ||
-                        remoteAssigneeName != incomingAssigneeName
-                    val isSelfRelease = remoteAssigneeUid == callerUid && incomingAssigneeUid.isBlank()
-
-                    if (assignmentDiffers && !mayReassign && !isSelfRelease) {
+                    // Assignment transitions are performed only by the explicit
+                    // Firestore claim/reassign/release transactions. A generic metadata
+                    // upsert must never overwrite a newer remote owner from a stale device.
+                    if (remoteAssigneeUid != incomingAssigneeUid) {
                         merged["assignedToUid"] = remoteAssigneeUid
+                        merged["assignedToName"] = remoteAssigneeName
+                    } else if (incomingAssigneeName.isBlank() && remoteAssigneeName.isNotBlank()) {
                         merged["assignedToName"] = remoteAssigneeName
                     }
                     if (snapshot.getBoolean("isCompleted") == true && data["isCompleted"] != true) {
