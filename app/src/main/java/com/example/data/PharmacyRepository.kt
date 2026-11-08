@@ -344,6 +344,20 @@ class PharmacyRepository(
     suspend fun updateOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.updateOperationTaskAndOutbox(task, outbox)
 
+    suspend fun claimOperationTaskIfUnassignedAndOutbox(
+        taskId: Int,
+        branchId: String,
+        assigneeName: String,
+        assigneeUid: String,
+        updatedDescription: String? = null
+    ): Boolean = pharmacyDao.claimOperationTaskIfUnassignedAndOutbox(
+        taskId = taskId,
+        branchId = branchId,
+        assigneeName = assigneeName,
+        assigneeUid = assigneeUid,
+        updatedDescription = updatedDescription
+    )
+
     suspend fun deleteOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteOperationTaskAndOutbox(task, outbox)
 
