@@ -12,7 +12,7 @@ class StockIntakeValidationTest {
 
     @Test
     fun rejectsBlankOrGeneratedBatchIdentifiers() {
-        listOf("", "   ", "LOT-12345", "MIGRATED-LEGACY-1", "N/A", "None").forEach { batch ->
+        listOf("", "   ", "LOT-12345", "BAT-12345", "MIGRATED-LEGACY-1", "N/A", "None").forEach { batch ->
             assertEquals(
                 "Enter the actual manufacturer batch number before receiving stock.",
                 StockIntakeValidation.validate(batch, futureExpiry, null, now)
