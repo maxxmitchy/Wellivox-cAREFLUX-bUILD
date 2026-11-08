@@ -2781,11 +2781,15 @@ class FirestoreRemoteDataSourceImpl(
                     ) {
                         throw SecurityException("Remote task identity or branch lineage mismatch.")
                     }
-                    val merged = data.toMutableMap()
+                    // Merge partial metadata payloads into the remote task instead of
+                    // replacing fields that older callers do not include.
+                    val merged = mutableMapOf<String, Any?>()
+                    snapshot.data?.let { merged.putAll(it) }
+                    merged.putAll(data)
                     val remoteAssigneeUid = snapshot.getString("assignedToUid").orEmpty()
-                    val incomingAssigneeUid = data["assignedToUid"] as? String ?: ""
+                    val incomingAssigneeUid = data["assignedToUid"] as? String ?: remoteAssigneeUid
                     val remoteAssigneeName = snapshot.getString("assignedToName").orEmpty()
-                    val incomingAssigneeName = data["assignedToName"] as? String ?: ""
+                    val incomingAssigneeName = data["assignedToName"] as? String ?: remoteAssigneeName
                     // Assignment transitions are performed only by the explicit
                     // Firestore claim/reassign/release transactions. A generic metadata
                     // upsert must never overwrite a newer remote owner from a stale device.
