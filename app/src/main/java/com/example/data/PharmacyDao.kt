@@ -5553,7 +5553,9 @@ interface PharmacyDao {
         if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
         if (returnQuantity <= 0) throw IllegalArgumentException("returnQuantity must be > 0: $returnQuantity")
 
-        // Delegate physical stock deduction to authoritative inventory layer
+        // Delegate physical stock deduction to authoritative inventory layer.
+        // The helper updates both Room batch and parent records; both must be
+        // represented in the durable outbox for the marketplace projection.
         executeAuthoritativeInventorySupplierReturn(
             batchId = batchId,
             branchId = branchId,
@@ -5564,14 +5566,49 @@ interface PharmacyDao {
             userUid = userUid
         )
 
-        // Validate and write Outbox record
-        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid != userUid) {
             throw IllegalArgumentException("Outbox lineage mismatch")
         }
         if (outboxRecord.payloadJson.isBlank()) {
             throw IllegalArgumentException("Outbox payloadJson cannot be blank")
         }
         org.json.JSONObject(outboxRecord.payloadJson)
+
+        val updatedBatch = getBatchByIdAndBranchDirect(batchId.toInt(), branchId)
+            ?: throw IllegalStateException("Supplier-returned batch $batchId could not be reloaded")
+        val batchGlobalId = updatedBatch.globalId.ifBlank {
+            throw IllegalStateException("Supplier-returned batch has no stable globalId")
+        }
+        val batchPayload = mapOf(
+            "id" to updatedBatch.id,
+            "inventoryItemId" to updatedBatch.inventoryItemId,
+            "inventoryItemGlobalId" to updatedBatch.inventoryItemGlobalId,
+            "batchNumber" to updatedBatch.batchNumber,
+            "stockQuantity" to updatedBatch.stockQuantity,
+            "expiryDate" to updatedBatch.expiryDate,
+            "price" to updatedBatch.price,
+            "costPrice" to updatedBatch.costPrice,
+            "supplier" to updatedBatch.supplier,
+            "receivedAt" to updatedBatch.receivedAt,
+            "dateReceived" to updatedBatch.dateReceived,
+            "branchId" to branchId,
+            "originatingUserUid" to userUid,
+            "globalId" to batchGlobalId,
+            "status" to updatedBatch.status,
+            "version" to updatedBatch.version,
+            "updatedAt" to updatedBatch.updatedAt
+        )
+        insertOutboxRecord(
+            com.example.data.sync.SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "INVENTORY_BATCH",
+                entityId = batchGlobalId,
+                operationType = "UPSERT",
+                payloadJson = org.json.JSONObject(batchPayload).toString(),
+                clientTransactionId = clientTransactionId,
+                originatingUserUid = userUid
+            )
+        )
         insertOutboxRecord(outboxRecord)
     }
 
