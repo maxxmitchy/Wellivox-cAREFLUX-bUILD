@@ -77,12 +77,23 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 return@launch
                             }
                             val claimantUid = authUser.uid
-                            val claimed = repository.claimOperationTaskIfUnassignedAndOutbox(
-                                taskId = task.id,
-                                branchId = branchId,
-                                assigneeName = staffName,
-                                assigneeUid = claimantUid
-                            )
+                            val claimed = try {
+                                repository.claimOperationTaskIfUnassignedAndOutbox(
+                                    taskId = task.id,
+                                    branchId = branchId,
+                                    assigneeName = staffName,
+                                    assigneeUid = claimantUid
+                                )
+                            } catch (error: Exception) {
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    Toast.makeText(
+                                        context,
+                                        "Connect to the internet to claim this task safely. ${error.localizedMessage.orEmpty()}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                                return@launch
+                            }
                             if (claimed) {
                                 repository.insertAdminAuditLog(
                                     com.example.data.AdminAuditLog(
