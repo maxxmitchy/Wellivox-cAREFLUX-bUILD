@@ -4071,6 +4071,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                     return@launch
                 }
+                val cleanBatchNum = batchNumber.trim()
+                val now = System.currentTimeMillis()
+                if (cleanBatchNum.isBlank() ||
+                    cleanBatchNum.startsWith("MIGRATED-LEGACY-", ignoreCase = true) ||
+                    cleanBatchNum.startsWith("LOT-", ignoreCase = true) ||
+                    cleanBatchNum.equals("N/A", ignoreCase = true) ||
+                    cleanBatchNum.equals("None", ignoreCase = true) ||
+                    expiryDate <= now
+                ) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(
+                            false,
+                            "Enter the supplier's actual batch number and a future expiry date before receiving stock."
+                        )
+                    }
+                    return@launch
+                }
                 val activeBranch = getActiveBranchId()
                 val itemBranchId = item.branchId.ifBlank { activeBranch }
                 val currentUserUid = getCurrentUserUid()
@@ -4086,17 +4103,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val userName = _currentPharmacistName.value?.takeIf { it.isNotBlank() }
                     ?: authRepository.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() }
                     ?: effectiveUserUid
-                val now = System.currentTimeMillis()
-
                 val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-                val cleanBatchNum = batchNumber.trim().ifBlank { "LOT-${now % 100000}" }
                 val existingBatch = activeBatches.find { 
                     it.batchNumber.equals(cleanBatchNum, ignoreCase = true) 
                 }
 
                 val batchToPersist: com.example.data.InventoryBatch
                 if (existingBatch != null) {
+                    if (existingBatch.expiryDate > 0L && existingBatch.expiryDate != expiryDate) {
+                        withContext(Dispatchers.Main) {
+                            onComplete?.invoke(
+                                false,
+                                "This batch number already exists with a different expiry date. Verify the supplier batch details before proceeding."
+                            )
+                        }
+                        return@launch
+                    }
                     batchToPersist = existingBatch.copy(
                         stockQuantity = existingBatch.stockQuantity + quantity,
                         expiryDate = if (expiryDate > 0) expiryDate else existingBatch.expiryDate,
@@ -4925,13 +4948,36 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             
-            if (!assignedToName.isNullOrBlank() && assignedToName != "All Staff") {
+            val isUnclaimedTask = assignedToUid.isNullOrBlank() &&
+                (assignedToName.isNullOrBlank() ||
+                    assignedToName.equals("All Staff", ignoreCase = true) ||
+                    assignedToName.equals("Unassigned", ignoreCase = true))
+            val isAssignedToCurrentUser =
+                (!assignedToUid.isNullOrBlank() && assignedToUid == userUid) ||
+                    (!assignedToName.isNullOrBlank() &&
+                        assignedToName.equals(_currentPharmacistName.value, ignoreCase = true))
+            if (isUnclaimedTask || isAssignedToCurrentUser) {
+                val notificationUrgency = when (urgency.uppercase()) {
+                    "CRITICAL" -> com.example.util.NotificationUrgency.CRITICAL
+                    "HIGH" -> com.example.util.NotificationUrgency.CRITICAL
+                    else -> com.example.util.NotificationUrgency.STANDARD
+                }
                 showLocalNotification(
-                    title = com.example.util.RefillNotificationSchedule.formatTaskAssignedTitle(title),
-                    content = com.example.util.RefillNotificationSchedule.formatTaskAssignedMessage(_currentPharmacistName.value ?: "Manager", title),
+                    title = if (isUnclaimedTask) "New task waiting to be claimed: $title"
+                        else com.example.util.RefillNotificationSchedule.formatTaskAssignedTitle(title),
+                    content = if (isUnclaimedTask) {
+                        "A new task is waiting in your branch Operations queue. Claim responsibility to stop unclaimed-task reminders."
+                    } else {
+                        com.example.util.RefillNotificationSchedule.formatTaskAssignedMessage(
+                            _currentPharmacistName.value ?: "Manager", title
+                        )
+                    },
                     targetTab = "operations",
                     targetSubTab = "task_queue",
-                    targetTaskId = task.id.toLong()
+                    targetTaskId = task.id.toLong(),
+                    urgency = notificationUrgency,
+                    targetBranchId = branchId,
+                    dedupKey = "operation_task_created_${branchId}_${stableTaskGlobalId}"
                 )
             }
             
@@ -5558,50 +5604,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
             var dispatchedCount = 0
 
-            // 1. Low stock automatic verification tasks (with 7-day grace window check).
-            // Zero-stock catalogue membership without physical batch stock is valid and
-            // must not generate a shelf-count task before the first goods receipt.
-            for (item in items.filter { it.stockQuantity <= it.minRequiredStock }) {
-                val itemBatches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
-                val hasPhysicalBatchStock = itemBatches.any {
-                    it.status == com.example.data.BatchStatus.ACTIVE && it.stockQuantity > 0
-                }
-                if (!shouldCreatePhysicalLowStockVerification(item.stockQuantity, hasPhysicalBatchStock)) continue
+            // Low stock is a replenishment signal, not proof of a physical-count discrepancy.
+            // The AIOperationsWorker owns the branch-scoped restock digest. Physical
+            // reconciliation tasks are generated only by the cycle-count policy below.
 
-                val variantDetails = listOfNotNull(
-                    item.dosage.ifBlank { null },
-                    item.unitForm.ifBlank { null }
-                ).joinToString(" • ")
-                val variantSuffix = if (variantDetails.isNotBlank()) " ($variantDetails)" else ""
-                val itemTag = "[Item #${item.id}]"
-
-                val hasActiveTask = activeTasks.any { task ->
-                    task.inventoryItemId == item.id && task.taskType == "LOW_STOCK_VERIFICATION"
-                }
-                val recentTaskCompleted = currentTasks.any { task ->
-                    task.isCompleted &&
-                    task.inventoryItemId == item.id &&
-                    task.taskType == "LOW_STOCK_VERIFICATION" &&
-                    ((task.verifiedAt ?: task.createdAt) >= cutoff7Days)
-                }
-                val recentlyReconciled = item.lastReconciledAt >= cutoff7Days
-
-                if (!hasActiveTask && !recentTaskCompleted && !recentlyReconciled) {
-                    addOperationTask(
-                        title = "Inventory Verification: ${item.name}$variantSuffix $itemTag",
-                        description = "Stock low (${item.stockQuantity} remaining, min ${item.minRequiredStock}). Verify shelf count & reconcile discrepancies for ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " [${item.unitForm}]" else ""} [Item ID: ${item.id}].",
-                        urgency = "High",
-                        category = "Clinical Intelligence",
-                        assignedToName = null,
-                        inventoryItemId = item.id,
-                        taskType = "LOW_STOCK_VERIFICATION",
-                        dueTimestamp = now + (3L * 24 * 60 * 60 * 1000L)
-                    )
-                    dispatchedCount++
-                }
-            }
-
-            // 2. Comprehensive sweep & refresh for active EXPIRY_AUDIT tasks in DB
+            // 1. Comprehensive sweep & refresh for active EXPIRY_AUDIT tasks in DB
             activeTasks.filter { it.taskType == "EXPIRY_AUDIT" && it.inventoryItemId != null }.forEach { task ->
                 val matchedItem = items.find { it.id == task.inventoryItemId }
                 if (matchedItem != null) {
