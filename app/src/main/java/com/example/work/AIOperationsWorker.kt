@@ -46,8 +46,8 @@ class AIOperationsWorker(
         }
 
         // Refresh the role used for manager-only notification routing from Firestore.
-        // If the lookup fails, invalidate the verification marker so stale cached manager
-        // privileges cannot cause this worker to persist or display manager escalations.
+        // If the lookup fails, retain only the last verified role; the dispatcher enforces
+        // a bounded freshness window so offline operation remains possible.
         val authoritativeRole = try {
             com.example.data.remote.FirestoreRemoteDataSourceImpl().getPharmacistRole(authUser.uid)
         } catch (_: Exception) {
