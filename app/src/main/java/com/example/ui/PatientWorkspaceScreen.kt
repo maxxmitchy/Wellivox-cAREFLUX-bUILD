@@ -307,25 +307,66 @@ private data class PatientRefillItem(
     val medication: CustomerMedication
 )
 
+private enum class RefillStatusFilter { ALL, OVERDUE, DUE_TODAY, DUE_SOON }
+
+private fun refillStatus(dueAt: Long, now: Long): RefillStatusFilter {
+    val dayFormat = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
+    val dueDay = dayFormat.format(Date(dueAt))
+    val today = dayFormat.format(Date(now))
+    return when {
+        dueDay < today -> RefillStatusFilter.OVERDUE
+        dueDay == today -> RefillStatusFilter.DUE_TODAY
+        else -> RefillStatusFilter.DUE_SOON
+    }
+}
+
+@Composable
+private fun RefillStatusChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, maxLines = 1) },
+        modifier = Modifier.height(40.dp),
+        shape = RoundedCornerShape(50),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = TealPrimary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+        )
+    )
+}
+
 @Composable
 private fun PatientRefillMedicationCard(
     item: PatientRefillItem,
+    inventoryItem: InventoryItem?,
     onViewPatient: () -> Unit
 ) {
     val date = Date(item.medication.nextRefillDate)
-    val today = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
-    val dueDay = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(date)
-    val dueLabel = SimpleDateFormat("d MMM", Locale.getDefault()).format(date)
-    val status = when {
-        dueDay < today -> "OVERDUE"
-        dueDay == today -> "DUE TODAY"
+    val dueLabel = SimpleDateFormat("d MMMM", Locale.getDefault()).format(date)
+    val status = refillStatus(item.medication.nextRefillDate, System.currentTimeMillis())
+    val statusLabel = when (status) {
+        RefillStatusFilter.OVERDUE -> "OVERDUE"
+        RefillStatusFilter.DUE_TODAY -> "DUE TODAY"
         else -> "DUE SOON"
     }
     val statusColor = when (status) {
-        "OVERDUE" -> MaterialTheme.colorScheme.error
-        "DUE TODAY" -> MaterialTheme.colorScheme.tertiary
+        RefillStatusFilter.OVERDUE -> MaterialTheme.colorScheme.error
+        RefillStatusFilter.DUE_TODAY -> MaterialTheme.colorScheme.tertiary
         else -> TealPrimary
     }
+    val stockLabel = when {
+        inventoryItem == null -> "Stock not linked"
+        inventoryItem.stockQuantity > 0 -> "In stock"
+        else -> "Out of stock"
+    }
+    val stockColor = when {
+        inventoryItem == null -> SlateTextMedium
+        inventoryItem.stockQuantity > 0 -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.error
+    }
+    val medicationTitle = item.medication.medicationName +
+        inventoryItem?.dosage?.takeIf { it.isNotBlank() && !item.medication.medicationName.contains(it, ignoreCase = true) }
+            ?.let { " · $it" }.orEmpty()
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag("patient_refill_" + item.medication.id),
@@ -342,7 +383,7 @@ private fun PatientRefillMedicationCard(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        item.medication.medicationName,
+                        medicationTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -358,7 +399,7 @@ private fun PatientRefillMedicationCard(
                 }
                 Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = 0.12f)) {
                     Text(
-                        status,
+                        statusLabel,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
@@ -366,6 +407,12 @@ private fun PatientRefillMedicationCard(
                         maxLines = 1
                     )
                 }
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("•", color = stockColor, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(5.dp))
+                Text(stockLabel, style = MaterialTheme.typography.bodySmall, color = stockColor)
             }
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.7f))
@@ -383,7 +430,7 @@ private fun PatientRefillMedicationCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text("Due " + dueLabel, style = MaterialTheme.typography.labelSmall, color = statusColor)
+                    Text("Due $dueLabel", style = MaterialTheme.typography.labelSmall, color = statusColor)
                 }
                 OutlinedButton(
                     onClick = onViewPatient,
@@ -392,7 +439,7 @@ private fun PatientRefillMedicationCard(
                     border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.65f)),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                 ) {
-                    Text("View patient", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("View patient", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Spacer(Modifier.width(3.dp))
                     Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp))
                 }
