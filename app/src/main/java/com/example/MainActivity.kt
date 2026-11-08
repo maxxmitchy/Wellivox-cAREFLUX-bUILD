@@ -3485,6 +3485,7 @@ fun AddEditMedDialog(
 
     var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
+    var showMoreDetails by remember { mutableStateOf(false) }
 
     val isFormDirty = name.isNotBlank() ||
                       brand.isNotBlank() ||
@@ -3532,28 +3533,6 @@ fun AddEditMedDialog(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    if (imageUri != null) {
-                        coil.compose.AsyncImage(
-                            model = imageUri,
-                            contentDescription = "Selected Image",
-                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color.LightGray),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.Image, contentDescription = "Placeholder", tint = Color.Gray)
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Button(onClick = { launcher.launch("image/*") }) {
-                        Text(if (imageUri == null) "Add Image" else "Change Image")
-                    }
-                }
-
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; validationError = null },
@@ -3573,7 +3552,6 @@ fun AddEditMedDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-
                     OutlinedTextField(
                         value = unitForm,
                         onValueChange = { unitForm = it },
@@ -3582,36 +3560,15 @@ fun AddEditMedDialog(
                         modifier = Modifier.weight(1.5f)
                     )
                 }
-                
+
                 OutlinedTextField(
-                    value = brand,
-                    onValueChange = { brand = it },
-                    label = { Text("Brand (Optional)") },
+                    value = price,
+                    onValueChange = { price = it; validationError = null },
+                    label = { Text("Selling Price (₦)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = costPrice,
-                        onValueChange = { costPrice = it; validationError = null },
-                        label = { Text("Cost Price (₦)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = price,
-                        onValueChange = { price = it; validationError = null },
-                        label = { Text("Selling Price (₦)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3628,7 +3585,6 @@ fun AddEditMedDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-
                     OutlinedTextField(
                         value = minStock,
                         onValueChange = { minStock = it; validationError = null },
@@ -3646,28 +3602,24 @@ fun AddEditMedDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text(
+                    text = "Suggestions:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+                CategoryFlowSelection(
+                    categories = categoriesList,
+                    selected = category,
+                    onSelected = { category = it }
+                )
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                OutlinedTextField(
+                    value = batchNumber,
+                    onValueChange = { batchNumber = it; validationError = null },
+                    label = { Text("Batch # (required when stock > 0)") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = batchNumber,
-                        onValueChange = { batchNumber = it; validationError = null },
-                        label = { Text("Batch # (required when stock > 0)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    OutlinedTextField(
-                        value = supplier,
-                        onValueChange = { supplier = it },
-                        label = { Text("Supplier (Optional)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
+                )
                 OutlinedTextField(
                     value = expiryDateStr,
                     onValueChange = { expiryDateStr = it; validationError = null },
@@ -3682,57 +3634,91 @@ fun AddEditMedDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // High Velocity Fast Moving Switch Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (isFastMoving) Color(0xFFFEF3C7)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                            RoundedCornerShape(8.dp)
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            "⚡ High-Velocity Product",
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "Triggers 7-day rolling cycle count audits instead of standard 14-day cycle",
-                            fontSize = 10.sp,
-                            color = Color.Gray,
-                            maxLines = 2,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                    Switch(
-                        checked = isFastMoving,
-                        onCheckedChange = { isFastMoving = it },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    )
+                TextButton(onClick = { showMoreDetails = !showMoreDetails }) {
+                    Text(if (showMoreDetails) "Hide additional details" else "More details (optional)")
                 }
-
-                // Simple spinner replacement category chips row
-                Text(
-                    text = "Suggestions:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-
-                CategoryFlowSelection(
-                    categories = categoriesList,
-                    selected = category,
-                    onSelected = { category = it }
-                )
+                if (showMoreDetails) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            if (imageUri != null) {
+                                coil.compose.AsyncImage(
+                                    model = imageUri,
+                                    contentDescription = "Selected Image",
+                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color.LightGray),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Image, contentDescription = "Placeholder", tint = Color.Gray)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Button(onClick = { launcher.launch("image/*") }) {
+                                Text(if (imageUri == null) "Add Image" else "Change Image")
+                            }
+                        }
+                        OutlinedTextField(
+                            value = brand,
+                            onValueChange = { brand = it },
+                            label = { Text("Brand (Optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = costPrice,
+                            onValueChange = { costPrice = it; validationError = null },
+                            label = { Text("Cost Price (₦)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = supplier,
+                            onValueChange = { supplier = it },
+                            label = { Text("Supplier (Optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isFastMoving) Color(0xFFFEF3C7)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    "⚡ High-Velocity Product",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Triggers 7-day rolling cycle count audits instead of standard 14-day cycle",
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
+                            Switch(
+                                checked = isFastMoving,
+                                onCheckedChange = { isFastMoving = it },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
