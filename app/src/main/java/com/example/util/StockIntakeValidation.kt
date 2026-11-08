@@ -16,6 +16,7 @@ object StockIntakeValidation {
             normalizedBatch.isBlank() ||
             normalizedBatch.startsWith("MIGRATED-LEGACY-", ignoreCase = true) ||
             normalizedBatch.startsWith("LOT-", ignoreCase = true) ||
+            normalizedBatch.startsWith("BAT-", ignoreCase = true) ||
             normalizedBatch.equals("N/A", ignoreCase = true) ||
             normalizedBatch.equals("None", ignoreCase = true)
         ) {
