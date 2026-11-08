@@ -1,5 +1,7 @@
 package com.example.ui.components.operations
 
+import com.example.data.isUnclaimed
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -99,13 +101,13 @@ fun CarefluxTaskCard(
     modifier: Modifier = Modifier,
     currentUserId: String? = null,
     isHighlighted: Boolean = false,
-    isUnassigned: Boolean = task.assignedToUid.isNullOrBlank(),
+    isUnassigned: Boolean = task.isUnclaimed(),
     isTaskBeingClaimed: Boolean = false,
     isUserSupervisor: Boolean = false,
     isBranchAssigned: Boolean = true,
     currentBranchId: String? = null,
     isSyncPending: Boolean = false,
-    displayAssignee: String = if (task.assignedToUid.isNullOrBlank()) "Unclaimed" else task.assignedToName ?: "Assigned",
+    displayAssignee: String = if (task.isUnclaimed()) "Unclaimed" else task.assignedToName ?: "Assigned",
     categoryColor: Color? = null,
     onClaimClick: ((OperationTask) -> Unit)? = null,
     onCompleteClick: ((OperationTask) -> Unit)? = null,
