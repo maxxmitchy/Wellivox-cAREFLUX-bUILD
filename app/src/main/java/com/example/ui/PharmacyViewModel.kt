@@ -4938,13 +4938,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             
-            if (!assignedToName.isNullOrBlank() && assignedToName != "All Staff") {
+            if (!assignedToName.isNullOrBlank() &&
+                !assignedToName.equals("All Staff", ignoreCase = true) &&
+                !assignedToName.equals("Unassigned", ignoreCase = true)
+            ) {
                 showLocalNotification(
                     title = com.example.util.RefillNotificationSchedule.formatTaskAssignedTitle(title),
                     content = com.example.util.RefillNotificationSchedule.formatTaskAssignedMessage(_currentPharmacistName.value ?: "Manager", title),
                     targetTab = "operations",
                     targetSubTab = "task_queue",
                     targetTaskId = task.id.toLong()
+                )
+            } else {
+                // Unassigned work must be visible immediately on the creating device.
+                // Other branch devices receive the same task through the sync outbox and
+                // the branch-scoped AIOperationsWorker alert lifecycle.
+                com.example.util.SmartNotificationDispatcher.dispatchNotification(
+                    context = getApplication(),
+                    title = "New task requires attention",
+                    content = "$title. Open Operations to claim responsibility.",
+                    urgency = if (urgency.equals("Critical", true) || urgency.equals("High", true)) {
+                        com.example.util.NotificationUrgency.CRITICAL
+                    } else {
+                        com.example.util.NotificationUrgency.STANDARD
+                    },
+                    targetBranchId = branchId,
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
+                    targetTaskId = localId.toLong(),
+                    dedupKey = "task_created_${task.taskGlobalId}"
                 )
             }
             
