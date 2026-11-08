@@ -83,6 +83,17 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 assigneeName = staffName,
                                 assigneeUid = claimantUid
                             )
+                            if (claimed) {
+                                repository.insertAdminAuditLog(
+                                    com.example.data.AdminAuditLog(
+                                        adminName = "$staffName ($userRole)",
+                                        actionPerformed = "CLAIM_TASK",
+                                        timestamp = System.currentTimeMillis(),
+                                        affectedNodeId = task.id.toString(),
+                                        reason = "Task '${task.title}' claimed from the system notification for branch '$branchId'."
+                                    )
+                                )
+                            }
                             CoroutineScope(Dispatchers.Main).launch {
                                 Toast.makeText(
                                     context,
