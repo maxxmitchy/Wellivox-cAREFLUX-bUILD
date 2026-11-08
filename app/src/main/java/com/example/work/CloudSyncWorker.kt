@@ -11,6 +11,43 @@ import com.example.data.SupplierMapper
 import kotlinx.coroutines.flow.firstOrNull
 import java.util.UUID
 
+/**
+ * Inventory outbox rows can be partial projections. A newer timestamped parent
+ * write replaces the Firestore document, so rebuild every authoritative field
+ * from the current Room row before publishing it.
+ */
+internal fun enrichInventoryPayloadFromRoom(
+    item: com.example.data.InventoryItem,
+    payload: Map<String, Any?>
+): MutableMap<String, Any?> = payload.toMutableMap().apply {
+    put("id", item.id)
+    put("inventoryItemId", item.id)
+    put("globalId", item.globalId)
+    put("remoteDocumentId", "${item.branchId}_${item.id}")
+    put("branchId", item.branchId)
+    put("name", item.name)
+    put("dosage", item.dosage)
+    put("stockQuantity", item.stockQuantity)
+    put("minRequiredStock", item.minRequiredStock)
+    put("category", item.category)
+    put("price", item.price)
+    put("expiryDate", item.expiryDate)
+    put("batchNumber", item.batchNumber)
+    put("supplier", item.supplier)
+    put("unitForm", item.unitForm)
+    put("lastSoldDate", item.lastSoldDate)
+    put("totalSoldQuantity", item.totalSoldQuantity)
+    put("imageUri", item.imageUri ?: "")
+    put("brand", item.brand)
+    put("salesStrategy", item.salesStrategy)
+    put("isFastMoving", item.isFastMoving)
+    put("lastUpdated", item.lastUpdated)
+    put("lastReconciledAt", item.lastReconciledAt)
+    put("originatingUserUid", item.originatingUserUid)
+    // Empty is authoritative too: do not preserve a stale catalogue association.
+    put("canonicalProductId", item.canonicalProductId.trim())
+}
+
 class CloudSyncWorker(
     appContext: Context, 
     workerParams: WorkerParameters
@@ -1184,17 +1221,12 @@ class CloudSyncWorker(
                                             val localItem = dao.getInventoryItemById(legacyId)
                                             if (localItem != null && localItem.branchId == inProgressRecord.branchId) {
                                                 localInventoryItem = localItem
-                                                inventoryPayload["id"] = localItem.id
-                                                inventoryPayload["inventoryItemId"] = localItem.id
-                                                inventoryPayload["globalId"] = localItem.globalId
-                                                inventoryPayload["remoteDocumentId"] = "${localItem.branchId}_${localItem.id}"
-                                                inventoryPayload["branchId"] = localItem.branchId
-                                                inventoryPayload["originatingUserUid"] = localItem.originatingUserUid
-                                                // Legacy/partial outbox payloads may omit canonical catalogue
-                                                // membership. The persisted Room parent is authoritative.
-                                                localItem.canonicalProductId.trim().takeIf { it.isNotBlank() }?.let {
-                                                    inventoryPayload["canonicalProductId"] = it
-                                                }
+                                                // Outbox payloads are event hints; the current Room row is
+                                                // the authoritative parent snapshot for a full Firestore write.
+                                                inventoryPayload.clear()
+                                                inventoryPayload.putAll(
+                                                    enrichInventoryPayloadFromRoom(localItem, resolvedPayloadMap)
+                                                )
                                             }
                                         }
 
