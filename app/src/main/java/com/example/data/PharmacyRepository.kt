@@ -1150,11 +1150,18 @@ class PharmacyRepository(
 
     suspend fun isUserAuthorizedForBranch(userGlobalId: String, branchId: String): Boolean {
         if (userGlobalId.isBlank() || branchId.isBlank()) return false
-        if (getPharmacistIsSystemAdmin(userGlobalId)) return true
+
+        // A failed remote admin lookup must not prevent an independently
+        // verifiable local branch assignment from authorizing offline work.
+        // Remote uncertainty never grants admin privileges.
+        val isSystemAdmin = runCatching {
+            getPharmacistIsSystemAdmin(userGlobalId)
+        }.getOrDefault(false)
+        if (isSystemAdmin) return true
+
         val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
         if (!user.isActive) return false
-        val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId)
-        return access != null
+        return pharmacyDao.getUserBranchAccessForBranch(user.id, branchId) != null
     }
 
     suspend fun isUserAuthorizedForBranchAdmin(userGlobalId: String, branchId: String): Boolean {
