@@ -34,6 +34,12 @@ private fun normalizeInventoryOutboxRecord(
     payload.put("remoteDocumentId", "${item.branchId}_${item.id}")
     payload.put("branchId", item.branchId)
     payload.put("originatingUserUid", item.originatingUserUid)
+    // Canonical product membership is required by the customer marketplace read
+    // projection. Some legacy mutation callers construct partial payload maps, so
+    // restore this authoritative value from the Room parent before enqueueing.
+    item.canonicalProductId.trim().takeIf { it.isNotBlank() }?.let {
+        payload.put("canonicalProductId", it)
+    }
 
     return record.copy(
         entityId = item.globalId.ifBlank { item.id.toString() },
@@ -1513,7 +1519,7 @@ interface PharmacyDao {
         insertMedicationSale(sale)
         val finalLedger = if (ledgerEntry.branchId.isBlank()) ledgerEntry.copy(branchId = updatedItem.branchId) else ledgerEntry
         insertInventoryLedgerEntry(finalLedger)
-        insertOutboxRecord(outboxRecord)
+        insertOutboxRecord(normalizeInventoryOutboxRecord(outboxRecord, finalItem))
     }
 
     @Transaction
@@ -2098,7 +2104,7 @@ interface PharmacyDao {
             originatingUserUid = task.originatingUserUid,
             clientTransactionId = quarantineRefId
         )
-        insertOutboxRecord(invOutbox)
+        insertOutboxRecord(normalizeInventoryOutboxRecord(invOutbox, finalItem))
 
         // 10. Complete/update OperationTask and insert Task Outbox
         val finalNotes = verificationNotes ?: "Quarantined physical batch '${targetBatch.batchNumber}' via 1-tap notification action shade."
@@ -5479,10 +5485,11 @@ interface PharmacyDao {
             originatingUserUid = userUid
         )
 
-        val authoritativeOutbox = listOf(receiptOutbox, lineOutbox, poOutbox, batchOutbox, inventoryOutbox)
+        val authoritativeOutbox = listOf(receiptOutbox, lineOutbox, poOutbox, batchOutbox)
         for (record in authoritativeOutbox) {
             insertOutboxRecord(record)
         }
+        insertOutboxRecord(normalizeInventoryOutboxRecord(inventoryOutbox, updatedInventoryItem))
         for (custom in outboxRecords) {
             if (custom.entityType !in setOf("PURCHASE_RECEIPT", "PURCHASE_ORDER_LINE", "PURCHASE_ORDER", "INVENTORY_BATCH", "INVENTORY")) {
                 insertOutboxRecord(custom)
