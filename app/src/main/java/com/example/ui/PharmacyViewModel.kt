@@ -80,7 +80,7 @@ data class CsvProductDiscrepancy(
 internal fun shouldCreatePhysicalLowStockVerification(
     stockQuantity: Int,
     hasActiveBatchStock: Boolean
-): Boolean = stockQuantity >= 0 && hasActiveBatchStock
+): Boolean = stockQuantity > 0 || hasActiveBatchStock
 
 enum class CsvDiscrepancyAction {
     REPLACE,
