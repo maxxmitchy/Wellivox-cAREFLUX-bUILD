@@ -46,6 +46,7 @@ class OperationTaskClaimTransactionTest {
             category = "Clinical Intelligence",
             branchId = branchId,
             originatingUserUid = "CREATOR_UID",
+            assignedToName = "Legacy display-name-only assignee",
             taskGlobalId = "TASK-GLOBAL-CLAIM-001"
         )
         val taskId = dao.insertOperationTask(task).toInt()
