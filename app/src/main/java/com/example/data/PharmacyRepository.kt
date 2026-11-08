@@ -45,7 +45,10 @@ class PharmacyRepository(
         // record is the offline-first cache and is only a fallback when the
         // remote lookup cannot provide a role; branch access is still checked
         // separately before any destructive notification action is executed.
-        val remoteRole = remoteDataSource.getPharmacistRole(uid)?.trim()?.takeIf { it.isNotBlank() }
+        val remoteRole = runCatching { remoteDataSource.getPharmacistRole(uid) }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
         if (remoteRole != null) return remoteRole
         return pharmacyDao.getUserByGlobalId(uid)
             ?.takeIf { it.isActive }
