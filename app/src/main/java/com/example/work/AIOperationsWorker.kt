@@ -205,7 +205,6 @@ class AIOperationsWorker(
         val isMorningExpiry = RefillNotificationSchedule.isMorningExpiryWindow(now)
         val isPriorityRefill = RefillNotificationSchedule.isPriorityRefillWindow(now)
         val isPeakRush = RefillNotificationSchedule.isPeakRushWindow(now)
-        val isAfternoonRestock = RefillNotificationSchedule.isAfternoonRestockWindow(now)
         val isPriorityExpiry = RefillNotificationSchedule.isPriorityExpiryWindow(now)
         val isEveningTaskDelegation = RefillNotificationSchedule.isEveningTaskDelegationWindow(now)
         val isEveningAudit = RefillNotificationSchedule.isEveningAuditWindow(now)
