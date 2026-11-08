@@ -129,7 +129,6 @@ fun ReceiveStockDialog(
             }
         }
     }
-    val isExpiryValid = parsedExpiry.first
     val parsedExpiryMs = parsedExpiry.second
 
     val isQtyValid = qty > 0
@@ -137,7 +136,10 @@ fun ReceiveStockDialog(
     val matchingBatch = batches.firstOrNull {
         it.batchNumber.trim().equals(normalizedBatchNumber, ignoreCase = true)
     }
-    val isInactiveExistingBatch = matchingBatch != null && matchingBatch.status != BatchStatus.ACTIVE
+    val isInactiveExistingBatch = matchingBatch != null &&
+        matchingBatch.status !in listOf(BatchStatus.ACTIVE, BatchStatus.DEPLETED)
+    val effectiveExpiry = if (parsedExpiryMs > 0L) parsedExpiryMs else matchingBatch?.expiryDate ?: 0L
+    val isExpiryValid = parsedExpiry.first && effectiveExpiry > System.currentTimeMillis()
     val isExpiryCompatibleWithExistingBatch = matchingBatch == null ||
         parsedExpiryMs == 0L || parsedExpiryMs == matchingBatch.expiryDate
     val isBatchValid = normalizedBatchNumber.isNotBlank() &&
@@ -264,6 +266,9 @@ fun ReceiveStockDialog(
                         batchNumber.isBlank() -> ({ Text("Enter the manufacturer's batch / lot number.") })
                         isInactiveExistingBatch -> ({ Text("This lot is not active. Resolve its quarantine, damage or expiry status before receiving.") })
                         matchingBatch != null && !isExpiryCompatibleWithExistingBatch -> ({ Text("The expiry date must match the date already recorded for this batch.") })
+                        matchingBatch != null && matchingBatch.status == BatchStatus.DEPLETED -> ({
+                            Text("Depleted lot found. It will be reopened with this receipt; expiry: ${sdf.format(Date(matchingBatch.expiryDate))}.")
+                        })
                         matchingBatch != null && matchingBatch.expiryDate > 0L -> ({
                             Text("Existing batch found. New quantity will be added to this lot; expiry: ${sdf.format(Date(matchingBatch.expiryDate))}.")
                         })
