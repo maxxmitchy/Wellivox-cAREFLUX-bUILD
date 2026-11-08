@@ -159,8 +159,7 @@ fun OperationsWorkspace(
     val now = remember { System.currentTimeMillis() }
     val myTasksCount = remember(operationTasks, activeStaffName, currentUserId) {
         operationTasks.count {
-            !it.isCompleted && (it.assignedToName?.equals(activeStaffName, ignoreCase = true) == true ||
-                (!it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId))
+            !it.isCompleted && !currentUserId.isNullOrBlank() && it.assignedToUid == currentUserId
         }
     }
     val queueTasksCount = remember(operationTasks) {
@@ -177,7 +176,7 @@ fun OperationsWorkspace(
             .forEach { exceptionKeys += "OVERDUE_TASK:" + it.title }
         openTasks.filter {
             (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
-                (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
+                it.assignedToUid.isNullOrBlank()
         }.forEach { exceptionKeys += "UNASSIGNED_TASK:" + it.title }
         operationTasks.filter { it.resolveEffectiveState() == OperationTaskState.COMPLETED_PENDING_APPROVAL }
             .forEach { exceptionKeys += "APPROVAL_REQUIRED:" + it.title }
