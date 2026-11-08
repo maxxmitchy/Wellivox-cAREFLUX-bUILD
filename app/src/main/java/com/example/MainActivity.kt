@@ -3515,7 +3515,7 @@ fun AddEditMedDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
             Text(
-                text = "New Medication Record",
+                text = "Add Product / Receive Stock",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium
             )
@@ -3759,7 +3759,7 @@ fun AddEditMedDialog(
                     }
                 }
             ) {
-                Text("Save Product")
+                Text(if ((stock.toIntOrNull() ?: 0) > 0) "Save Product & Stock" else "Save Product")
             }
         },
         dismissButton = {
