@@ -4957,14 +4957,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 // Unassigned work must be visible immediately on the creating device.
                 // Other branch devices receive the same task through the sync outbox and
                 // the branch-scoped AIOperationsWorker alert lifecycle.
-                val taskAlertTitle = "New task requires attention"
-                val taskAlertContent = "$title. Open Operations to claim responsibility."
                 val taskAlertUrgency = if (urgency.equals("Critical", true) || urgency.equals("High", true)) {
                     com.example.util.NotificationUrgency.CRITICAL
                 } else {
                     com.example.util.NotificationUrgency.STANDARD
                 }
-                val taskAlertDedupKey = "task_created_${task.taskGlobalId}"
+                // Group task creation bursts so an automated sweep creating many tasks
+                // does not produce one notification per row.
+                val taskAlertTitle = if (taskAlertUrgency == com.example.util.NotificationUrgency.CRITICAL) {
+                    "New high-priority operational work"
+                } else {
+                    "New operational work requires attention"
+                }
+                val taskAlertContent = "New unclaimed work is waiting in Operations. Open the task queue to review and claim responsibility."
+                val alertBucket = System.currentTimeMillis() / (5L * 60 * 1000)
+                val taskAlertDedupKey = "task_created_${branchId}_${taskAlertUrgency.name}_$alertBucket"
                 com.example.util.SmartNotificationDispatcher.dispatchNotification(
                     context = getApplication(),
                     title = taskAlertTitle,
@@ -4986,8 +4993,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         clientTransactionId = notificationGlobalId,
                         branchId = branchId,
                         originatingUserUid = userUid,
-                        recipientScope = "USER",
-                        recipientUid = userUid,
+                        recipientScope = "BRANCH",
+                        recipientUid = null,
                         title = taskAlertTitle,
                         content = taskAlertContent,
                         urgency = taskAlertUrgency.name,
@@ -5006,9 +5013,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             "clientTransactionId" to notificationGlobalId,
                             "branchId" to branchId,
                             "originatingUserUid" to userUid,
-                            "recipientScope" to "USER",
+                            "recipientScope" to "BRANCH",
                             "recipientRole" to "",
-                            "recipientUid" to userUid,
+                            "recipientUid" to "",
                             "title" to taskAlertTitle,
                             "content" to taskAlertContent,
                             "urgency" to taskAlertUrgency.name,
