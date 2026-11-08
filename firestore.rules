@@ -1027,6 +1027,31 @@ service cloud.firestore {
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 
+    // App notifications are branch-scoped operational records. The Android
+    // outbox writes to this collection using <branchId>_<globalId> document IDs.
+    // Creation is limited to approved staff acting as the recorded originator;
+    // updates preserve the original identity and cannot move a record to another
+    // branch or change its stable ID.
+    match /branch_app_notifications/{docId} {
+      allow read: if isAuth() && isApprovedStaff() &&
+        (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.globalId is string &&
+        request.resource.data.globalId != "" &&
+        docId == request.resource.data.branchId + "_" + request.resource.data.globalId &&
+        request.resource.data.originatingUserUid == request.auth.uid;
+      allow update: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        resource.data.branchId == getBranchId() &&
+        request.resource.data.branchId == resource.data.branchId &&
+        request.resource.data.globalId == resource.data.globalId &&
+        docId == resource.data.branchId + "_" + resource.data.globalId;
+      allow delete: if isAuth() && isApprovedStaff() &&
+        (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+    }
+
     match /branch_customer_alerts/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
