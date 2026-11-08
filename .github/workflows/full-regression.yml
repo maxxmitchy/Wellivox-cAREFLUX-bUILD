@@ -62,16 +62,40 @@ jobs:
           echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.p12" >> "$GITHUB_ENV"
           echo "STORE_PASSWORD=changeit" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=changeit" >> "$GITHUB_ENV"
+      - name: Cache Robolectric Android runtimes
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
           validate-wrappers: false
-      - name: Run Complete Debug Unit Test Suite
+      - name: Run Complete Debug Unit Test Suite (retry Maven Central rate limits only)
         shell: bash
         run: |
-          set -o pipefail
-          gradle --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee full-test-output.log
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            set +e
+            gradle --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee full-test-output.log
+            status=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 3 ] && grep -Eiq 'HTTP response code: 429|status code: 429|Too Many Requests' full-test-output.log; then
+              echo "Maven Central rate limit detected; retrying after backoff (attempt $attempt/3)."
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
+          exit 1
       - name: Print Full Test Failure Details
         if: ${{ always() }}
         shell: python
