@@ -57,6 +57,7 @@ class MultiBatchInventoryOutboxRegressionTest {
             stockQuantity = 100,
             minRequiredStock = 10,
             category = "Analgesic",
+            canonicalProductId = "canonical-paracetamol-500",
             branchId = "branch-alpha",
             originatingUserUid = "user-uid-001"
         )
@@ -111,6 +112,14 @@ class MultiBatchInventoryOutboxRegressionTest {
             updatedBatches = listOf(batch.copy(stockQuantity = 90)),
             ledgerEntry = ledger,
             outboxRecord = outbox
+        )
+
+        val parentOutbox = database.pharmacyDao().getPendingOutboxRecords()
+            .firstOrNull { it.entityType == "INVENTORY" }
+        assertNotNull("Parent inventory mutation must retain canonical catalogue identity", parentOutbox)
+        assertEquals(
+            "canonical-paracetamol-500",
+            JSONObject(parentOutbox!!.payloadJson).getString("canonicalProductId")
         )
 
         val batchOutbox = database.pharmacyDao().getPendingOutboxRecords()
