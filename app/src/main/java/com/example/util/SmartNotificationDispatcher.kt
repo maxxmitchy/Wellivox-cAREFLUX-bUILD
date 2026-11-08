@@ -46,9 +46,27 @@ object SmartNotificationDispatcher {
         isCompletedTask: Boolean = false
     ): Boolean {
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        val auditBranchId = targetBranchId?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("cached_branch_id", null).orEmpty()
+        fun recordAudit(status: String, reason: String) {
+            NotificationDeliveryAudit.record(
+                context = context,
+                branchId = auditBranchId,
+                targetTab = targetTab,
+                urgency = urgency,
+                dedupKey = dedupKey,
+                status = status,
+                reason = reason,
+                timestamp = currentTimeMillisProvider()
+            )
+        }
+        fun suppress(reason: String): Boolean {
+            recordAudit("SUPPRESSED", reason)
+            return false
+        }
 
         // 1. Check Global Notification Toggle
-        if (!prefs.getBoolean("notifications_enabled", true)) return false
+        if (!prefs.getBoolean("notifications_enabled", true)) return suppress("GLOBAL_NOTIFICATIONS_DISABLED")
 
         // 1b. Check Granular Category Notification Preferences
         val lowerTitle = title.lowercase()
@@ -64,24 +82,24 @@ object SmartNotificationDispatcher {
         val isTaskAssignment = lowerTitle.contains("task") || lowerContent.contains("assigned to you")
         val isStockTransfer = lowerTitle.contains("transfer") || lowerContent.contains("stock transfer")
 
-        if (isExpiry && (!prefs.getBoolean("notif_pref_expiry", true))) return false
-        if (isLowStock && (!prefs.getBoolean("notif_pref_low_stock", true))) return false
-        if (isRestockCutoff && (!prefs.getBoolean("notif_pref_restock_cutoff", true))) return false
-        if (isCycleCount && (!prefs.getBoolean("notif_pref_cycle_count", true) || !prefs.getBoolean("notif_pref_cycle_counts", true))) return false
-        if (isRefill && (!prefs.getBoolean("notif_pref_refill", true) || !prefs.getBoolean("notif_pref_refill_outbound", true))) return false
-        if (isFollowup && (!prefs.getBoolean("notif_pref_followup", true))) return false
-        if (isTaskAssignment && (!prefs.getBoolean("notif_pref_task_assignment", true))) return false
-        if (isStockTransfer && (!prefs.getBoolean("notif_pref_stock_transfer", true))) return false
-        if (isEscalation && !prefs.getBoolean("notif_pref_escalations", true)) return false
-        if (isBriefing && !prefs.getBoolean("notif_pref_shift_briefings", true)) return false
+        if (isExpiry && (!prefs.getBoolean("notif_pref_expiry", true))) return suppress("EXPIRY_PREFERENCE_DISABLED")
+        if (isLowStock && (!prefs.getBoolean("notif_pref_low_stock", true))) return suppress("LOW_STOCK_PREFERENCE_DISABLED")
+        if (isRestockCutoff && (!prefs.getBoolean("notif_pref_restock_cutoff", true))) return suppress("RESTOCK_CUTOFF_PREFERENCE_DISABLED")
+        if (isCycleCount && (!prefs.getBoolean("notif_pref_cycle_count", true) || !prefs.getBoolean("notif_pref_cycle_counts", true))) return suppress("CYCLE_COUNT_PREFERENCE_DISABLED")
+        if (isRefill && (!prefs.getBoolean("notif_pref_refill", true) || !prefs.getBoolean("notif_pref_refill_outbound", true))) return suppress("REFILL_PREFERENCE_DISABLED")
+        if (isFollowup && (!prefs.getBoolean("notif_pref_followup", true))) return suppress("FOLLOWUP_PREFERENCE_DISABLED")
+        if (isTaskAssignment && (!prefs.getBoolean("notif_pref_task_assignment", true))) return suppress("TASK_ASSIGNMENT_PREFERENCE_DISABLED")
+        if (isStockTransfer && (!prefs.getBoolean("notif_pref_stock_transfer", true))) return suppress("STOCK_TRANSFER_PREFERENCE_DISABLED")
+        if (isEscalation && !prefs.getBoolean("notif_pref_escalations", true)) return suppress("ESCALATION_PREFERENCE_DISABLED")
+        if (isBriefing && !prefs.getBoolean("notif_pref_shift_briefings", true)) return suppress("SHIFT_BRIEFING_PREFERENCE_DISABLED")
 
         // 2. Active Completed Task Suppressor: If target task is already completed, suppress notification
-        if (isCompletedTask) return false
+        if (isCompletedTask) return suppress("TASK_ALREADY_COMPLETED")
 
         // 3. Branch Context Filtering: If target branch is specified and does not match staff's current branch, suppress
         val cachedBranchId = prefs.getString("cached_branch_id", null)
         if (!targetBranchId.isNullOrBlank() && !cachedBranchId.isNullOrBlank() && targetBranchId != cachedBranchId) {
-            return false
+            return suppress("BRANCH_CONTEXT_MISMATCH")
         }
 
         // 4. Role Context Filtering:
@@ -92,10 +110,10 @@ object SmartNotificationDispatcher {
         
         if (!targetRole.isNullOrBlank()) {
             if (targetRole.equals("Manager", ignoreCase = true) && !isManager) {
-                return false // Staff members do not receive Manager-only notifications
+                return suppress("ROLE_REQUIRES_MANAGER") // Staff members do not receive Manager-only notifications
             }
             if (targetRole.equals("Pharmacist", ignoreCase = true) && !isManager && !cachedRole.contains("Pharmacist", ignoreCase = true)) {
-                return false // Non-pharmacists do not receive clinical/quarantine alerts
+                return suppress("ROLE_REQUIRES_PHARMACIST") // Non-pharmacists do not receive clinical/quarantine alerts
             }
         }
 
@@ -106,14 +124,14 @@ object SmartNotificationDispatcher {
         val dedupWindow = if (urgency == NotificationUrgency.CRITICAL) 5 * 60 * 1000L else DEDUPLICATION_WINDOW_MS
         if (now - lastDispatched < dedupWindow) {
             // Suppress duplicate notification within window to prevent notification fatigue
-            return false
+            return suppress("DUPLICATE_WITHIN_DEDUP_WINDOW")
         }
 
-        // 6. Time Window Suppressors (Peak Rush & Overnight) for non-critical alerts
+        // 6. Time Window Suppressors: (Peak Rush & Overnight) for non-critical alerts
         if (urgency != NotificationUrgency.CRITICAL) {
             if (RefillNotificationSchedule.isPeakRushWindow(now)) {
                 // Peak dispensing rush suppressor (12 PM - 2 PM) - suppress non-critical notifications to prevent distraction
-                return false
+                return suppress("PEAK_DISPENSING_WINDOW")
             }
         }
 
@@ -209,9 +227,11 @@ object SmartNotificationDispatcher {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build())
             // Record dispatch timestamp for deduplication
             recentDispatches[effectiveDedupKey] = now
+            recordAudit("DISPATCHED", "ANDROID_NOTIFICATION_POSTED")
             return true
         } catch (e: Exception) {
             e.printStackTrace()
+            recordAudit("FAILED", e.javaClass.simpleName)
             return false
         }
     }
