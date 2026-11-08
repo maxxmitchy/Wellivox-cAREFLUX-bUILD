@@ -4095,9 +4095,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                 val cleanBatchNum = batchNumber.trim()
-                val matchingBatch = existingBatches.find {
+                val matchingBatches = existingBatches.filter {
                     it.batchNumber.equals(cleanBatchNum, ignoreCase = true)
                 }
+                if (matchingBatches.size > 1) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(
+                            false,
+                            "Multiple records use this batch number. Resolve the duplicate batch records before receiving stock."
+                        )
+                    }
+                    return@launch
+                }
+                val matchingBatch = matchingBatches.singleOrNull()
                 if (matchingBatch != null &&
                     matchingBatch.status !in listOf(
                         com.example.data.BatchStatus.ACTIVE,
