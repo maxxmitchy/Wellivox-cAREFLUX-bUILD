@@ -63,21 +63,23 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val isSystemAdmin = if (userUid.isNotBlank()) {
-                    runCatching { repository.getPharmacistIsSystemAdmin(userUid) }.getOrDefault(false)
-                } else false
                 when (action) {
                     ACTION_CLAIM_TASK -> {
                         val task = repository.getOperationTaskById(taskId.toInt())
                         // Only claim if task exists and is not already completed
                         if (task != null && !task.isCompleted) {
-                            if (task.branchId != branchId && !isSystemAdmin) {
+                            // Same-branch actions use the active local staff + branch
+                            // assignment cache. Remote System Admin authority is queried
+                            // only for a cross-branch override.
+                            val isCrossBranch = task.branchId != branchId
+                            val isSystemAdmin = isCrossBranch && userUid.isNotBlank() &&
+                                runCatching { repository.getPharmacistIsSystemAdmin(userUid) }.getOrDefault(false)
+                            if (isCrossBranch && !isSystemAdmin) {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried claiming task belonging to branch ${task.branchId}. Failing closed.")
                                 return@launch
                             }
                             val hasTaskBranchAccess = isSystemAdmin ||
-                                repository.isUserAuthorizedForBranch(userUid, task.branchId) ||
-                                repository.getPharmacistActiveBranchId(userUid) == task.branchId
+                                repository.isUserLocallyAuthorizedForBranch(userUid, task.branchId)
                             if (!hasTaskBranchAccess) {
                                 android.util.Log.e(
                                     "NotificationActionReceiver",
@@ -169,36 +171,24 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         }
                     }
                     ACTION_QUARANTINE_TASK -> {
-                        // Quarantine is destructive. Do not rely only on cached role
-                        // metadata, which may be stale after a branch-role change.
-                        val authoritativeRole = repository.getPharmacistRole(userUid).orEmpty()
-                        val isAuthorized = isSystemAdmin ||
-                                authoritativeRole.equals("Pharmacist", ignoreCase = true) ||
-                                authoritativeRole.equals("Branch Manager", ignoreCase = true) ||
-                                authoritativeRole.equals("BRANCH_MANAGER", ignoreCase = true) ||
-                                authoritativeRole.equals("Manager", ignoreCase = true)
-
-                        if (!isAuthorized) {
-                            CoroutineScope(Dispatchers.Main).launch {
-                                Toast.makeText(
-                                    context,
-                                    "Unauthorized: Quarantine action requires Pharmacist or Manager role",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            return@launch
-                        }
-
                         val task = repository.getOperationTaskById(taskId.toInt())
                         // Do not overwrite verification metadata if already completed
                         if (task != null && !task.isCompleted) {
-                            if (task.branchId.isBlank() || (task.branchId != branchId && !isSystemAdmin)) {
+                            if (task.branchId.isBlank()) {
+                                android.util.Log.e("NotificationActionReceiver", "Task has no branch. Failing closed.")
+                                return@launch
+                            }
+                            // System Admin is a remote-only override and is checked
+                            // solely when the task is outside the selected branch.
+                            val isCrossBranch = task.branchId != branchId
+                            val isSystemAdmin = isCrossBranch && userUid.isNotBlank() &&
+                                runCatching { repository.getPharmacistIsSystemAdmin(userUid) }.getOrDefault(false)
+                            if (isCrossBranch && !isSystemAdmin) {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried quarantining task belonging to branch ${task.branchId}. Failing closed.")
                                 return@launch
                             }
                             val hasTaskBranchAccess = isSystemAdmin ||
-                                repository.isUserAuthorizedForBranch(userUid, task.branchId) ||
-                                repository.getPharmacistActiveBranchId(userUid) == task.branchId
+                                repository.isUserLocallyAuthorizedForBranch(userUid, task.branchId)
                             if (!hasTaskBranchAccess) {
                                 android.util.Log.e(
                                     "NotificationActionReceiver",
@@ -206,6 +196,22 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 )
                                 return@launch
                             }
+                            val authoritativeRole = repository.getCachedPharmacistRole(userUid).orEmpty()
+                            val hasQuarantineRole = authoritativeRole.equals("Pharmacist", ignoreCase = true) ||
+                                authoritativeRole.equals("Branch Manager", ignoreCase = true) ||
+                                authoritativeRole.equals("BRANCH_MANAGER", ignoreCase = true) ||
+                                authoritativeRole.equals("Manager", ignoreCase = true)
+                            if (!isSystemAdmin && !hasQuarantineRole) {
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    Toast.makeText(
+                                        context,
+                                        "Unauthorized: Quarantine action requires Pharmacist or Manager role",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                return@launch
+                            }
+
                             if (task.originatingUserUid.isBlank()) {
                                 android.util.Log.e("NotificationActionReceiver", "Task lineage missing. Failing closed.")
                                 return@launch
