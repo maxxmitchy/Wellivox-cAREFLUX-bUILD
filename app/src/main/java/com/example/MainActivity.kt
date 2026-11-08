@@ -3622,6 +3622,9 @@ fun AddEditMedDialog(
                         onValueChange = { stock = it; validationError = null },
                         label = { Text("Initial / Received Quantity") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        supportingText = {
+                            Text("For an existing product, this quantity is added to its stock.")
+                        },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -3770,7 +3773,7 @@ fun AddEditMedDialog(
                     }
                 }
             ) {
-                Text("Catalog Medicine")
+                Text("Save Product")
             }
         },
         dismissButton = {
