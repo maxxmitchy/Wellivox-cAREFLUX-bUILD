@@ -182,8 +182,29 @@ class Phase27_10BOperationsTaskIdentityTest {
             minRequiredStock = 10,
             branchId = "MAIN_BRANCH"
         )
+        val zeroAggregateWithPhysicalBatch = createTestItem(
+            id = 106,
+            name = "Batch Stock Missing From Aggregate",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            branchId = "MAIN_BRANCH"
+        )
         database.pharmacyDao().insertInventoryItem(zeroStockCatalogueItem)
         database.pharmacyDao().insertInventoryItem(positiveAggregateWithoutBatch)
+        database.pharmacyDao().insertInventoryItem(zeroAggregateWithPhysicalBatch)
+        database.pharmacyDao().insertInventoryBatch(
+            InventoryBatch(
+                inventoryItemId = zeroAggregateWithPhysicalBatch.id,
+                inventoryItemGlobalId = zeroAggregateWithPhysicalBatch.globalId,
+                batchNumber = "BATCH-AGGREGATE-MISMATCH-106",
+                stockQuantity = 3,
+                expiryDate = zeroAggregateWithPhysicalBatch.expiryDate,
+                status = BatchStatus.ACTIVE,
+                branchId = zeroAggregateWithPhysicalBatch.branchId,
+                originatingUserUid = "TEST_USER_UID",
+                globalId = "stable-batch-aggregate-mismatch-106"
+            )
+        )
 
         val dispatchFinished = kotlinx.coroutines.CompletableDeferred<Int>()
         viewModel.dispatchAutomatedVerificationTasks { count ->
@@ -199,6 +220,10 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertFalse(
             "A stale aggregate without active batch stock must not create a physical verification task",
             tasks.any { it.taskType == "LOW_STOCK_VERIFICATION" && it.inventoryItemId == positiveAggregateWithoutBatch.id }
+        )
+        assertTrue(
+            "An aggregate showing zero while an active batch has stock must create a verification task",
+            tasks.any { it.taskType == "LOW_STOCK_VERIFICATION" && it.inventoryItemId == zeroAggregateWithPhysicalBatch.id }
         )
     }
 
