@@ -15,6 +15,7 @@ import com.example.data.CarefluxAIEngine
 import com.example.util.InventoryNotificationPolicy
 import com.example.util.InventoryExpiryNotificationPolicy
 import com.example.data.PharmacyDatabase
+import com.example.data.isUnclaimed
 import com.example.util.RefillNotificationSchedule
 import java.util.Calendar
 import kotlinx.coroutines.flow.first
@@ -91,7 +92,7 @@ class AIOperationsWorker(
             !task.isCompleted &&
                 task.taskType != "LEGACY_UNRESOLVED" &&
                 task.branchId == branchId &&
-                task.assignedToUid.isNullOrBlank()
+                task.isUnclaimed()
         }
         val unclaimedReminderKey = "ops_unclaimed_reminder_at_$branchId"
         val managerEscalationKey = "ops_unclaimed_manager_escalation_at_$branchId"
