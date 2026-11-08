@@ -55,7 +55,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
             ?: authUser?.displayName?.takeIf { it.isNotBlank() }
             ?: authUser?.email
             ?: "Staff Pharmacist"
-        val userRole = prefs.getString("cached_role", "Staff") ?: "Staff"
         val userUid = authUser?.uid ?: cachedUid.orEmpty()
 
         val db = PharmacyDatabase.getDatabase(context)
