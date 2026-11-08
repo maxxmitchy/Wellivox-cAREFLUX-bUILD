@@ -105,7 +105,7 @@ fun CarefluxTaskCard(
     isBranchAssigned: Boolean = true,
     currentBranchId: String? = null,
     isSyncPending: Boolean = false,
-    displayAssignee: String = task.assignedToName ?: "Unassigned",
+    displayAssignee: String = if (task.assignedToUid.isNullOrBlank()) "Unclaimed" else task.assignedToName ?: "Assigned",
     categoryColor: Color? = null,
     onClaimClick: ((OperationTask) -> Unit)? = null,
     onCompleteClick: ((OperationTask) -> Unit)? = null,
