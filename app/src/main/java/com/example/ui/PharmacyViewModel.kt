@@ -10138,14 +10138,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 require(targetBatch.branchId == itemBranchId) {
                     "The selected return batch belongs to a different branch."
                 }
-                require(targetBatch.status == com.example.data.BatchStatus.ACTIVE &&
-                    com.example.data.InventoryExpiryRules.isSaleable(targetBatch.expiryDate, now)
+                require(
+                    targetBatch.status == com.example.data.BatchStatus.ACTIVE ||
+                        targetBatch.status == com.example.data.BatchStatus.DEPLETED
                 ) {
-                    "The selected batch is not eligible for sale. Quarantined, expired, damaged or depleted stock cannot be restored through a customer return."
+                    "The selected batch is not eligible for a customer return. Quarantined, expired or damaged stock cannot be restored."
+                }
+                require(com.example.data.InventoryExpiryRules.isSaleable(targetBatch.expiryDate, now)) {
+                    "The selected batch is expired and cannot be restored to saleable stock."
                 }
 
                 val mutatedBatch = targetBatch.copy(
                     stockQuantity = targetBatch.stockQuantity + effectiveQty,
+                    status = com.example.data.BatchStatus.ACTIVE,
                     updatedAt = now,
                     originatingUserUid = itemUserUid
                 )
