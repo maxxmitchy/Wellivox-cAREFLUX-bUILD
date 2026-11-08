@@ -87,9 +87,11 @@ object SmartNotificationDispatcher {
 
         // 4. Role Context Filtering:
         val cachedRole = prefs.getString("cached_role", "Pharmacist") ?: "Pharmacist"
-        val isManager = cachedRole.equals("Branch Manager", ignoreCase = true) || 
-                        cachedRole.equals("Admin", ignoreCase = true) || 
-                        cachedRole.equals("Manager", ignoreCase = true)
+        val isManager = cachedRole.equals("Branch Manager", ignoreCase = true) ||
+                        cachedRole.equals("Admin", ignoreCase = true) ||
+                        cachedRole.equals("Manager", ignoreCase = true) ||
+                        cachedRole.equals("Owner", ignoreCase = true) ||
+                        cachedRole.equals("System Admin", ignoreCase = true)
         
         if (!targetRole.isNullOrBlank()) {
             if (targetRole.equals("Manager", ignoreCase = true) && !isManager) {
