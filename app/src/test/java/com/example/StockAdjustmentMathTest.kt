@@ -32,7 +32,7 @@ class StockAdjustmentMathTest {
     private fun batch(
         number: String,
         quantity: Int,
-        status: BatchStatus = BatchStatus.ACTIVE,
+        status: String = BatchStatus.ACTIVE,
         expiry: Long = futureExpiry
     ) = InventoryBatch(
         inventoryItemId = 1,
