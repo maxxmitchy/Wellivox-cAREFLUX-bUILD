@@ -84,7 +84,7 @@ fun OperationsTaskQueueView(
                     (!it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId)
             },
             unassignedCount = open.count {
-                it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty()
+                com.example.util.OperationsTaskNotificationPolicy.isUnclaimed(it, it.branchId)
             },
             verificationCount = open.count { it.requiresVerification },
             overdueCount = open.count { it.dueTimestamp != null && it.dueTimestamp < now },
@@ -104,7 +104,7 @@ fun OperationsTaskQueueView(
                     (!it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId))
             }
             "unassigned" -> tasks.filter {
-                !it.isCompleted && (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
+                com.example.util.OperationsTaskNotificationPolicy.isUnclaimed(it, it.branchId)
             }
             "verification" -> tasks.filter { !it.isCompleted && it.requiresVerification }
             "overdue" -> tasks.filter { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
