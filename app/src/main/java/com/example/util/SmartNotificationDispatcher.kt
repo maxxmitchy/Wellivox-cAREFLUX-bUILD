@@ -43,7 +43,8 @@ object SmartNotificationDispatcher {
         targetTaskId: Long? = null,
         targetCustomerName: String? = null,
         dedupKey: String? = null,
-        isCompletedTask: Boolean = false
+        isCompletedTask: Boolean = false,
+        bypassPeakRush: Boolean = false
     ): Boolean {
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
@@ -110,7 +111,7 @@ object SmartNotificationDispatcher {
         }
 
         // 6. Time Window Suppressors (Peak Rush & Overnight) for non-critical alerts
-        if (urgency != NotificationUrgency.CRITICAL) {
+        if (urgency != NotificationUrgency.CRITICAL && !bypassPeakRush) {
             if (RefillNotificationSchedule.isPeakRushWindow(now)) {
                 // Peak dispensing rush suppressor (12 PM - 2 PM) - suppress non-critical notifications to prevent distraction
                 return false
