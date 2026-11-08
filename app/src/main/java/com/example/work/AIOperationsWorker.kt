@@ -45,6 +45,23 @@ class AIOperationsWorker(
             return Result.success()
         }
 
+        // Refresh the role used for manager-only notification routing from Firestore.
+        // If the lookup fails, invalidate the verification marker so stale cached manager
+        // privileges cannot cause this worker to persist or display manager escalations.
+        val authoritativeRole = try {
+            com.example.data.remote.FirestoreRemoteDataSourceImpl().getPharmacistRole(authUser.uid)
+        } catch (_: Exception) {
+            null
+        }
+        if (authoritativeRole.isNullOrBlank()) {
+            prefs.edit().remove("verified_notification_role_uid").apply()
+        } else {
+            prefs.edit()
+                .putString("cached_role", authoritativeRole)
+                .putString("verified_notification_role_uid", authUser.uid)
+                .apply()
+        }
+
         val pharmacyName = prefs.getString("pharmacy_name", "Community Pharmacy") ?: "Community Pharmacy"
         val branchName = prefs.getString("current_branch_name", null)
             ?: prefs.getString("pharmacy_branch", null)
@@ -241,7 +258,7 @@ class AIOperationsWorker(
                 val escalationTitle = "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)"
                 val escalationContent = "The oldest outstanding task is '${oldest.title}'. No staff member has claimed responsibility after 30 minutes."
                 val escalationDedupKey = "unclaimed_escalation_${branchId}_${now / (15L * 60 * 1000)}"
-                val currentRole = prefs.getString("cached_role", "Pharmacist") ?: "Pharmacist"
+                val currentRole = authoritativeRole.orEmpty()
                 val isManagerDevice = currentRole.equals("Branch Manager", true) ||
                     currentRole.equals("Manager", true) ||
                     currentRole.equals("Admin", true)
