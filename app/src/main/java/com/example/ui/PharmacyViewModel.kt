@@ -5561,6 +5561,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
             } catch (e: Exception) {
                 e.printStackTrace()
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    "Could not release task safely. Check your connection and branch access.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
