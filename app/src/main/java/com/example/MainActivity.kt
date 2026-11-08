@@ -1342,8 +1342,8 @@ fun PharmacyRootScreen(
     if (showAddMedDialog) {
         AddEditMedDialog(
             onDismiss = { showAddMedDialog = false },
-            onConfirm = { name, dosage, stock, minStock, category, price, expiryDate, batch, supplier, imageUri, unitForm, brand, isFastMoving ->
-                viewModel.addOrUpdateInventory(name = name, dosage = dosage, currentStock = stock, minStock = minStock, category = category, price = price, expiryDate = expiryDate, batchNumber = batch, supplier = supplier, imageUri = imageUri, unitForm = unitForm, brand = brand, isFastMoving = isFastMoving)
+            onConfirm = { name, dosage, stock, minStock, category, price, costPrice, expiryDate, batch, supplier, imageUri, unitForm, brand, isFastMoving ->
+                viewModel.addOrUpdateInventory(name = name, dosage = dosage, currentStock = stock, minStock = minStock, category = category, price = price, costPrice = costPrice, expiryDate = expiryDate, batchNumber = batch, supplier = supplier, imageUri = imageUri, unitForm = unitForm, brand = brand, isFastMoving = isFastMoving)
                 showAddMedDialog = false
             }
         )
@@ -3740,7 +3740,7 @@ fun AddEditMedDialog(
                     val parsedExpiry = if (stockVal > 0) {
                         InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
                     } else {
-                        expiryDateStr.takeIf { it.isNotBlank() }?.let(InventoryExpiryRules::parseRequiredExpiryDate)
+                        expiryDateStr.takeIf { it.isNotBlank() }?.let { InventoryExpiryRules.parseRequiredExpiryDate(it) }
                     }
                     val costPriceVal = costPrice.toDoubleOrNull()
                     val priceVal = price.toDoubleOrNull() ?: 0.0
