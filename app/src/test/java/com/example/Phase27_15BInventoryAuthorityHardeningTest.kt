@@ -882,7 +882,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             assertTrue(completed)
 
             val outboxRecords = database.pharmacyDao().getOutboxRecordsForBranch("branch-alpha").first()
-            val invOutbox = outboxRecords.lastOrNull { it.entityType == "INVENTORY" && it.entityId == "1011" }
+            val invOutbox = outboxRecords.lastOrNull { it.entityType == "INVENTORY" && JSONObject(it.payloadJson).optInt("id") == 1011 }
             assertNotNull("Outbox record for inventory item must exist", invOutbox)
 
             val payloadJson = JSONObject(invOutbox!!.payloadJson)
@@ -1615,7 +1615,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
 
             // 4. Outbox record for INVENTORY MUST contain payload with stockQuantity = 110
             val outboxRecords = database.pharmacyDao().getPendingOutboxRecords()
-            val invOutbox = outboxRecords.firstOrNull { it.entityType == "INVENTORY" && it.entityId == "950" }
+            val invOutbox = outboxRecords.firstOrNull { it.entityType == "INVENTORY" && JSONObject(it.payloadJson).optInt("id") == 950 }
             assertNotNull("Inventory outbox record must exist", invOutbox)
             val json = JSONObject(invOutbox!!.payloadJson)
             assertEquals("Outbox stockQuantity must equal 110", 110, json.getInt("stockQuantity"))
@@ -2048,7 +2048,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             assertEquals(20, updatedItem!!.stockQuantity)
 
             // Outbox record must also contain 20
-            val invOutbox = database.pharmacyDao().getPendingOutboxRecords().firstOrNull { it.entityType == "INVENTORY" && it.entityId == "991" }
+            val invOutbox = database.pharmacyDao().getPendingOutboxRecords().firstOrNull { it.entityType == "INVENTORY" && JSONObject(it.payloadJson).optInt("id") == 991 }
             assertNotNull(invOutbox)
             val json = JSONObject(invOutbox!!.payloadJson)
             assertEquals(20, json.getInt("stockQuantity"))
