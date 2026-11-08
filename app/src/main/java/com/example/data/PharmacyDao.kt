@@ -5566,7 +5566,7 @@ interface PharmacyDao {
             userUid = userUid
         )
 
-        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid != userUid) {
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
             throw IllegalArgumentException("Outbox lineage mismatch")
         }
         if (outboxRecord.payloadJson.isBlank()) {
