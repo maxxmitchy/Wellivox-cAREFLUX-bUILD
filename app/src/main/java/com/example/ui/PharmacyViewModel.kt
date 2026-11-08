@@ -4953,21 +4953,100 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 // Unassigned work must be visible immediately on the creating device.
                 // Other branch devices receive the same task through the sync outbox and
                 // the branch-scoped AIOperationsWorker alert lifecycle.
+                val taskAlertTitle = "New task requires attention"
+                val taskAlertContent = "$title. Open Operations to claim responsibility."
+                val taskAlertUrgency = if (urgency.equals("Critical", true) || urgency.equals("High", true)) {
+                    com.example.util.NotificationUrgency.CRITICAL
+                } else {
+                    com.example.util.NotificationUrgency.STANDARD
+                }
+                val taskAlertDedupKey = "task_created_${task.taskGlobalId}"
                 com.example.util.SmartNotificationDispatcher.dispatchNotification(
                     context = getApplication(),
-                    title = "New task requires attention",
-                    content = "$title. Open Operations to claim responsibility.",
-                    urgency = if (urgency.equals("Critical", true) || urgency.equals("High", true)) {
-                        com.example.util.NotificationUrgency.CRITICAL
-                    } else {
-                        com.example.util.NotificationUrgency.STANDARD
-                    },
+                    title = taskAlertTitle,
+                    content = taskAlertContent,
+                    urgency = taskAlertUrgency,
                     targetBranchId = branchId,
                     targetTab = "operations",
                     targetSubTab = "task_queue",
                     targetTaskId = localId.toLong(),
-                    dedupKey = "task_created_${task.taskGlobalId}"
+                    dedupKey = taskAlertDedupKey
                 )
+                try {
+                    val notificationGlobalId = UUID.nameUUIDFromBytes(
+                        "$branchId|$userUid|$taskAlertDedupKey".toByteArray(Charsets.UTF_8)
+                    ).toString()
+                    val notificationCreatedAt = System.currentTimeMillis()
+                    val durableNotification = com.example.data.AppNotification(
+                        globalId = notificationGlobalId,
+                        clientTransactionId = notificationGlobalId,
+                        branchId = branchId,
+                        originatingUserUid = userUid,
+                        recipientScope = "USER",
+                        recipientUid = userUid,
+                        title = taskAlertTitle,
+                        content = taskAlertContent,
+                        urgency = taskAlertUrgency.name,
+                        targetTab = "operations",
+                        targetSubTab = "task_queue",
+                        // Room task IDs are device-local. The durable inbox opens the queue;
+                        // the immediate OS notification above uses this device's local task ID.
+                        targetTaskId = null,
+                        createdAt = notificationCreatedAt,
+                        expiresAt = notificationCreatedAt + 7L * 24 * 60 * 60 * 1000
+                    )
+                    val notificationPayload = org.json.JSONObject(
+                        mapOf(
+                            "id" to 0,
+                            "globalId" to notificationGlobalId,
+                            "clientTransactionId" to notificationGlobalId,
+                            "branchId" to branchId,
+                            "originatingUserUid" to userUid,
+                            "recipientScope" to "USER",
+                            "recipientRole" to "",
+                            "recipientUid" to userUid,
+                            "title" to taskAlertTitle,
+                            "content" to taskAlertContent,
+                            "urgency" to taskAlertUrgency.name,
+                            "targetTab" to "operations",
+                            "targetSubTab" to "task_queue",
+                            "targetTaskId" to 0L,
+                            "isRead" to false,
+                            "isAcknowledged" to false,
+                            "createdAt" to notificationCreatedAt,
+                            "expiresAt" to durableNotification.expiresAt,
+                            "version" to 1L
+                        )
+                    )
+                    val notificationOutbox = com.example.data.sync.SyncOutboxRecord(
+                        entityId = notificationGlobalId,
+                        entityType = "APP_NOTIFICATION",
+                        operationType = "UPSERT",
+                        payloadJson = notificationPayload.toString(),
+                        branchId = branchId,
+                        originatingUserUid = userUid,
+                        clientTransactionId = notificationGlobalId
+                    )
+                    repository.executeAppNotificationUpsertTransaction(
+                        notification = durableNotification,
+                        branchId = branchId,
+                        userUid = userUid,
+                        clientTransactionId = notificationGlobalId,
+                        outboxRecord = notificationOutbox
+                    )
+                    val taskPrefs = getApplication<Application>()
+                        .getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
+                    val knownUnclaimed = taskPrefs.getStringSet("ops_unclaimed_ids_$branchId", emptySet())
+                        ?.toMutableSet() ?: mutableSetOf()
+                    knownUnclaimed.add(task.taskGlobalId)
+                    taskPrefs.edit().putStringSet("ops_unclaimed_ids_$branchId", knownUnclaimed).apply()
+                } catch (notificationError: Exception) {
+                    android.util.Log.e(
+                        "PharmacyViewModel",
+                        "Could not persist the task alert to the durable notification inbox: ${notificationError.message}",
+                        notificationError
+                    )
+                }
             }
             
             syncEntityToFirestore("branch_operation_tasks", localId.toString(), map)
