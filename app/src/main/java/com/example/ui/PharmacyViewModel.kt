@@ -11,6 +11,7 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.BuildConfig
 import com.example.data.*
+import com.example.domain.inventory.InventoryCycleCountPolicy
 import com.example.domain.rescue.RescueHandoffCoordinator
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.components.operations.requiresVerification
@@ -5823,11 +5824,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 emptyMap<Pair<String, Int>, Long>()
             }
             fun cycleCountBaselineAt(item: InventoryItem): Long =
-                if (item.lastReconciledAt > 0L) {
-                    item.lastReconciledAt
-                } else {
-                    firstBatchReceivedAt[item.branchId to item.id]?.takeIf { it > 0L } ?: item.lastUpdated
-                }
+                InventoryCycleCountPolicy.baselineAt(
+                    lastReconciledAt = item.lastReconciledAt,
+                    firstBatchReceivedAt = firstBatchReceivedAt[item.branchId to item.id] ?: 0L,
+                    lastUpdated = item.lastUpdated
+                )
 
             val reconciledCount = items.count { item ->
                 val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
