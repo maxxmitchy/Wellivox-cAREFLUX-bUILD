@@ -5036,7 +5036,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                     val taskPrefs = getApplication<Application>()
                         .getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
-                    val knownUnclaimed = taskPrefs.getStringSet("ops_unclaimed_ids_$branchId", emptySet())
+                    val knownUnclaimed = taskPrefs.getStringSet("ops_unclaimed_ids_$branchId", mutableSetOf<String>())
                         ?.toMutableSet() ?: mutableSetOf()
                     knownUnclaimed.add(task.taskGlobalId)
                     taskPrefs.edit().putStringSet("ops_unclaimed_ids_$branchId", knownUnclaimed).apply()
