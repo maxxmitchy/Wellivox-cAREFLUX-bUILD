@@ -21,12 +21,15 @@ class Phase27_10BOperationsTaskIdentityTest {
 
     private lateinit var database: PharmacyDatabase
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: androidx.lifecycle.ViewModelStore
     private lateinit var application: Application
+    private var previousAppSettings: Map<String, *> = emptyMap()
 
     @Before
     fun setup() {
         application = ApplicationProvider.getApplicationContext()
         val prefs = application.getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
+        previousAppSettings = prefs.all.toMap()
         prefs.edit()
             .putString("cached_branch_id", "MAIN_BRANCH")
             .putString("cached_uid", "TEST_USER_UID")
@@ -53,7 +56,11 @@ class Phase27_10BOperationsTaskIdentityTest {
                 isPrimary = true
             )
         }
-        viewModel = PharmacyViewModel(application)
+        viewModelStore = androidx.lifecycle.ViewModelStore()
+        viewModel = androidx.lifecycle.ViewModelProvider(
+            viewModelStore,
+            PharmacyViewModel.Factory(application)
+        )[PharmacyViewModel::class.java]
         viewModel.setActiveBranchIdForTesting("MAIN_BRANCH")
         viewModel.setCurrentUserUidForTesting("TEST_USER_UID")
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -61,9 +68,28 @@ class Phase27_10BOperationsTaskIdentityTest {
 
     @After
     fun tearDown() {
+        viewModelStore.clear()
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        com.example.data.auth.AuthRepository.clearTestOverrides()
         PharmacyDatabase.setTestInstance(null)
         database.close()
+        restoreAppSettings()
+    }
+
+    private fun restoreAppSettings() {
+        val prefs = application.getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
+        val editor = prefs.edit().clear()
+        previousAppSettings.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            }
+        }
+        editor.commit()
     }
 
     private fun createTestItem(
@@ -206,11 +232,17 @@ class Phase27_10BOperationsTaskIdentityTest {
             )
         )
 
-        val dispatchFinished = kotlinx.coroutines.CompletableDeferred<Int>()
-        viewModel.dispatchAutomatedVerificationTasks { count ->
-            dispatchFinished.complete(count)
+        var dispatchFinished = false
+        viewModel.dispatchAutomatedVerificationTasks {
+            dispatchFinished = true
         }
-        kotlinx.coroutines.withTimeout(5_000L) { dispatchFinished.await() }
+        for (i in 0 until 100) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            if (dispatchFinished) break
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("Automated verification dispatch must finish", dispatchFinished)
 
         val tasks = database.pharmacyDao().getAllOperationTasks().first()
         assertFalse(
