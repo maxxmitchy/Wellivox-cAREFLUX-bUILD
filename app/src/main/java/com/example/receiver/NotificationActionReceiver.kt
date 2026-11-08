@@ -74,6 +74,30 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried claiming task belonging to branch ${task.branchId}. Failing closed.")
                                 return@launch
                             }
+                            val isActuallyUnassigned = task.assignedToUid.isNullOrBlank() &&
+                                (task.assignedToName.isNullOrBlank() ||
+                                    task.assignedToName.equals("All Staff", ignoreCase = true) ||
+                                    task.assignedToName.equals("Unassigned", ignoreCase = true))
+                            if (!isActuallyUnassigned) {
+                                android.util.Log.w(
+                                    "NotificationActionReceiver",
+                                    "Ignored stale Claim Task action for already-assigned task ${task.taskGlobalId}."
+                                )
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    Toast.makeText(context, "This task has already been claimed.", Toast.LENGTH_SHORT).show()
+                                }
+                                return@launch
+                            }
+                            if (task.taskGlobalId.isBlank()) {
+                                android.util.Log.e(
+                                    "NotificationActionReceiver",
+                                    "Cannot claim task without stable taskGlobalId; refusing a local-only assignment."
+                                )
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    Toast.makeText(context, "Refresh this task in Operations before claiming it.", Toast.LENGTH_SHORT).show()
+                                }
+                                return@launch
+                            }
                             val updated = task.copy(
                                 assignedToName = staffName,
                                 assignedToUid = authUser?.uid ?: cachedUid.orEmpty()
@@ -82,8 +106,12 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 android.util.Log.e("NotificationActionReceiver", "Task lineage missing. Failing closed.")
                                 return@launch
                             }
+                            // TASK outbox uploads require taskGlobalId. Send the complete
+                            // task snapshot so this assignment cannot overwrite remote
+                            // verification, approval, or stable inventory/batch identity.
                             val map: Map<String, Any> = mapOf(
                                 "id" to updated.id,
+                                "taskGlobalId" to updated.taskGlobalId,
                                 "title" to updated.title,
                                 "description" to updated.description,
                                 "urgency" to updated.urgency,
@@ -94,9 +122,21 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 "originatingUserUid" to updated.originatingUserUid,
                                 "assignedToName" to (updated.assignedToName ?: ""),
                                 "assignedToUid" to (updated.assignedToUid ?: ""),
+                                "verifiedBy" to (updated.verifiedBy ?: ""),
+                                "verificationNotes" to (updated.verificationNotes ?: ""),
+                                "verificationChannel" to (updated.verificationChannel ?: ""),
+                                "verificationCustomerName" to (updated.verificationCustomerName ?: ""),
+                                "verifiedAt" to (updated.verifiedAt ?: 0L),
+                                "isApproved" to updated.isApproved,
+                                "approvedBy" to (updated.approvedBy ?: ""),
+                                "approvedAt" to (updated.approvedAt ?: 0L),
+                                "approvalNotes" to (updated.approvalNotes ?: ""),
                                 "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                                "inventoryItemGlobalId" to (updated.inventoryItemGlobalId ?: ""),
                                 "taskType" to (updated.taskType ?: ""),
-                                "dueTimestamp" to (updated.dueTimestamp ?: 0L)
+                                "dueTimestamp" to (updated.dueTimestamp ?: 0L),
+                                "inventoryBatchId" to (updated.inventoryBatchId ?: 0),
+                                "inventoryBatchGlobalId" to (updated.inventoryBatchGlobalId ?: "")
                             )
                             val outbox = com.example.data.sync.SyncOutboxRecord(
                                 branchId = updated.branchId,
