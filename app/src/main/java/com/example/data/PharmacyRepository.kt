@@ -39,7 +39,20 @@ class PharmacyRepository(
 
     suspend fun getPharmacistBranchId(uid: String): String? = remoteDataSource.getPharmacistBranchId(uid)
     suspend fun getPharmacistActiveBranchId(uid: String): String? = remoteDataSource.getPharmacistActiveBranchId(uid)
-    suspend fun getPharmacistRole(uid: String): String? = remoteDataSource.getPharmacistRole(uid)
+    suspend fun getPharmacistRole(uid: String): String? {
+        if (uid.isBlank()) return null
+        // Prefer the live authority record when online. The active local staff
+        // record is the offline-first cache and is only a fallback when the
+        // remote lookup cannot provide a role; branch access is still checked
+        // separately before any destructive notification action is executed.
+        val remoteRole = remoteDataSource.getPharmacistRole(uid)?.trim()?.takeIf { it.isNotBlank() }
+        if (remoteRole != null) return remoteRole
+        return pharmacyDao.getUserByGlobalId(uid)
+            ?.takeIf { it.isActive }
+            ?.role
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
     suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = remoteDataSource.getPharmacistIsSystemAdmin(uid)
     suspend fun setSystemAdminAuthority(targetUid: String, enabled: Boolean): Result<Unit> =
         remoteDataSource.setSystemAdminAuthority(targetUid, enabled)
