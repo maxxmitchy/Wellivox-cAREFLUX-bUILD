@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
+import com.example.data.isUnclaimed
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.CarefluxTaskCard
 import com.example.ui.components.operations.OperationTaskState
@@ -82,7 +83,7 @@ fun OperationsTaskQueueView(
             myTasksCount = open.count {
                 !currentUserId.isNullOrBlank() && it.assignedToUid == currentUserId
             },
-            unassignedCount = open.count { it.assignedToUid.isNullOrBlank() },
+            unassignedCount = open.count { it.isUnclaimed() },
             verificationCount = open.count { it.requiresVerification },
             overdueCount = open.count { it.dueTimestamp != null && it.dueTimestamp < now },
             needsAttentionCount = open.count {
@@ -100,7 +101,7 @@ fun OperationsTaskQueueView(
                 !it.isCompleted && !currentUserId.isNullOrBlank() && it.assignedToUid == currentUserId
             }
             "unassigned" -> tasks.filter {
-                !it.isCompleted && it.assignedToUid.isNullOrBlank()
+                !it.isCompleted && it.isUnclaimed()
             }
             "verification" -> tasks.filter { !it.isCompleted && it.requiresVerification }
             "overdue" -> tasks.filter { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
@@ -132,7 +133,7 @@ fun OperationsTaskQueueView(
     val sortedTasks = remember(filteredTasks, sortMode) {
         when (sortMode) {
             1 -> filteredTasks.sortedWith(
-                compareBy<OperationTask> { if (it.assignedToUid.isNullOrBlank()) 0 else 1 }
+                compareBy<OperationTask> { if (it.isUnclaimed()) 0 else 1 }
                     .thenByDescending {
                         when (it.urgency.uppercase()) {
                             "CRITICAL" -> 4
@@ -569,7 +570,7 @@ fun OperationsTaskQueueView(
         item {
             if (isManager) {
             val openTasks = tasks.filter { !it.isCompleted }
-            val managerUnassignedCount = openTasks.count { it.assignedToUid.isNullOrBlank() }
+            val managerUnassignedCount = openTasks.count { it.isUnclaimed() }
             val managerOverdueCount = openTasks.count { it.isOverdue(now) }
             val managerApprovalCount = tasks.count { it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL }
             val managerAttentionCount = openTasks.count {
