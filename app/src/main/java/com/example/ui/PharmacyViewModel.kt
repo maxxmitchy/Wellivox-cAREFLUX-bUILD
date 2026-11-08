@@ -3268,7 +3268,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 previousExisting = repository.getInventoryItemById(actualId)
             }
 
-            val oldQty = previousExisting?.stockQuantity ?: 0
+            // Reconcile requested product quantity against physical, saleable batches.
+            // InventoryItem.stockQuantity is a cached aggregate and may be stale after
+            // interrupted/offline sync; never use it as the adjustment baseline when
+            // authoritative batch records exist.
+            val now = System.currentTimeMillis()
+            val existingBatches = if (previousExisting != null) {
+                repository.getBatchesForItemAndBranchDirect(actualId, previousExisting.branchId)
+            } else {
+                emptyList()
+            }
+            val oldQty = if (previousExisting == null) {
+                0
+            } else if (existingBatches.isEmpty()) {
+                // Preserve legacy metadata-only behavior for catalogue rows without
+                // physical batch history. A physical quantity change still fails closed below.
+                previousExisting.stockQuantity
+            } else {
+                com.example.util.StockAdjustmentMath.saleableBatchQuantity(existingBatches, now)
+            }
             val delta = currentStock - oldQty
 
             val itemExpiry = expiryDate ?: previousExisting?.expiryDate ?: 0L
@@ -3305,7 +3323,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
-            val now = System.currentTimeMillis()
 
             val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
             val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
@@ -3439,8 +3456,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     finalSavedId = saveAndSyncInventoryItemDirectly(updatedItem)
                 } else {
                     // Physical stock quantity changed on existing item
-                    val existingBatches = repository.getBatchesForItemAndBranchDirect(actualId, itemBranchId)
-                    val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
+                    val saleableBatches = existingBatches.filter {
+                        it.status == com.example.data.BatchStatus.ACTIVE &&
+                            com.example.data.InventoryExpiryRules.isSaleable(it.expiryDate, now)
+                    }
                     
                     val targetBatch: com.example.data.InventoryBatch
                     if (itemBatch.isNotBlank()) {
@@ -3450,8 +3469,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             if (matched.status !in listOf(
                                     com.example.data.BatchStatus.ACTIVE,
                                     com.example.data.BatchStatus.DEPLETED
-                                )
-                            ) {
+                                ) || !com.example.data.InventoryExpiryRules.isSaleable(matched.expiryDate, now)) {
                                 android.widget.Toast.makeText(
                                     getApplication(),
                                     "This batch is quarantined, damaged or expired and cannot be adjusted.",
@@ -3524,7 +3542,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         return@launch
                     }
 
-                    val otherBatches = activeBatches.filter { it.id != targetBatch.id }
+                    val otherBatches = saleableBatches.filter { it.id != targetBatch.id }
                     val newTotalStock = targetBatch.stockQuantity + otherBatches.sumOf { it.stockQuantity }
                     val updatedItem = previousExisting!!.copy(
                         name = name.trim(),
