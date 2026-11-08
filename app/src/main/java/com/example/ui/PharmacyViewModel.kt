@@ -5455,7 +5455,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
 
-                val currentUid = authRepository.getCurrentUser()?.uid ?: ""
+                val currentUid = getCurrentUserUid()
                 if (currentUid.isBlank()) {
                     android.widget.Toast.makeText(
                         getApplication(),
