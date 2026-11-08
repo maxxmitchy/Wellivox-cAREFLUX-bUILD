@@ -158,14 +158,9 @@ class AIOperationsWorker(
 
         // Branch-scoped outstanding-task alert lifecycle. Room is the source of truth;
         // SharedPreferences only records this device's last dispatch times.
-        val unclaimedTasks = tasks.filter { task ->
-            !task.isCompleted &&
-                task.assignedToUid.isNullOrBlank() &&
-                (task.assignedToName.isNullOrBlank() ||
-                    task.assignedToName.equals("All Staff", ignoreCase = true) ||
-                    task.assignedToName.equals("Unassigned", ignoreCase = true)) &&
-                task.branchId == branchId
-        }.sortedBy { it.createdAt }
+        val unclaimedTasks = tasks
+            .filter { com.example.util.OperationsTaskNotificationPolicy.isUnclaimed(it, branchId) }
+            .sortedBy { it.createdAt }
         val taskIdentity: (com.example.data.OperationTask) -> String = { task ->
             task.taskGlobalId.takeIf { it.isNotBlank() } ?: "legacy-${task.id}"
         }
@@ -207,8 +202,12 @@ class AIOperationsWorker(
             val oldest = unclaimedTasks.first()
             val reminderKey = "ops_unclaimed_last_reminder_$branchId"
             val lastReminderAt = prefs.getLong(reminderKey, oldest.createdAt)
-            val reminderDueAt = maxOf(oldest.createdAt + 15L * 60 * 1000, lastReminderAt + 15L * 60 * 1000)
-            if (now >= reminderDueAt) {
+            if (com.example.util.OperationsTaskNotificationPolicy.shouldSendReminder(
+                    oldestCreatedAt = oldest.createdAt,
+                    lastReminderAt = lastReminderAt,
+                    now = now
+                )
+            ) {
                 val firstTask = unclaimedTasks.first()
                 val content = "${unclaimedTasks.size} task(s) remain unclaimed. Oldest: ${oldest.title}. Open Operations to take responsibility."
                 val reminderTitle = "Outstanding tasks need attention (${unclaimedTasks.size})"
@@ -232,8 +231,11 @@ class AIOperationsWorker(
             val oldest = unclaimedTasks.first()
             val escalationKey = "ops_unclaimed_last_escalation_$branchId"
             val lastEscalationAt = prefs.getLong(escalationKey, 0L)
-            val escalationDue = now >= oldest.createdAt + 30L * 60 * 1000 &&
-                (lastEscalationAt == 0L || now - lastEscalationAt >= 15L * 60 * 1000)
+            val escalationDue = com.example.util.OperationsTaskNotificationPolicy.shouldEscalate(
+                oldestCreatedAt = oldest.createdAt,
+                lastEscalationAt = lastEscalationAt,
+                now = now
+            )
             if (escalationDue) {
                 val firstTask = unclaimedTasks.first()
                 val escalationTitle = "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)"
