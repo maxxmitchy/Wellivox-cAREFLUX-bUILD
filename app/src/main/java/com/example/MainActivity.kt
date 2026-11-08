@@ -3669,7 +3669,7 @@ fun AddEditMedDialog(
                 OutlinedTextField(
                     value = expiryDateStr,
                     onValueChange = { expiryDateStr = it; validationError = null },
-                    label = { Text("Expiry Date (YYYY-MM-DD) *") },
+                    label = { Text(if ((stock.toIntOrNull() ?: 0) > 0) "Expiry Date (YYYY-MM-DD) *" else "Expiry Date (YYYY-MM-DD, optional)") },
                     singleLine = true,
                     isError = validationError == "A valid expiry date is required.",
                     supportingText = {
@@ -3953,7 +3953,7 @@ fun EditStockQuantityDialog(
                     OutlinedTextField(
                         value = batchNumber,
                         onValueChange = { batchNumber = it },
-                        label = { Text("Batch # (Optional)") },
+                        label = { Text(if ((stock.toIntOrNull() ?: 0) > 0) "Manufacturer Batch # *" else "Manufacturer Batch # (optional)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
