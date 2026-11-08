@@ -5014,8 +5014,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             
             // UID is authoritative. A name-only legacy assignment is not claim ownership.
-            val isUnclaimedTask = assignedToUid.isNullOrBlank()
-            val isAssignedToCurrentUser = !assignedToUid.isNullOrBlank() && assignedToUid == userUid
+            val isUnclaimedTask = task.isUnclaimed()
+            val isAssignedToCurrentUser = task.isAssignedTo(userUid)
             if (isUnclaimedTask || isAssignedToCurrentUser) {
                 val notificationUrgency = when (urgency.uppercase()) {
                     "CRITICAL" -> com.example.util.NotificationUrgency.CRITICAL
@@ -5413,7 +5413,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val existing = repository.getOperationTaskById(task.id) ?: task
                 val effectiveState = existing.resolveEffectiveState()
-                val isActuallyUnassigned = existing.assignedToUid.isNullOrBlank()
+                val isActuallyUnassigned = existing.isUnclaimed()
                 if (!isActuallyUnassigned || existing.isCompleted ||
                     effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
                     effectiveState == OperationTaskState.RESOLVED ||
