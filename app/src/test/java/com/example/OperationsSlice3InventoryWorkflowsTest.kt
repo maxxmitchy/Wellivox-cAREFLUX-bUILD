@@ -30,7 +30,9 @@ class OperationsSlice3InventoryWorkflowsTest {
 
     private lateinit var database: PharmacyDatabase
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: androidx.lifecycle.ViewModelStore
     private lateinit var application: Application
+    private var previousAppSettings: Map<String, *> = emptyMap()
     private lateinit var dao: com.example.data.PharmacyDao
 
     private val branchA = "BRANCH_LAGOS_01"
@@ -41,6 +43,7 @@ class OperationsSlice3InventoryWorkflowsTest {
     fun setup() {
         application = ApplicationProvider.getApplicationContext()
         val prefs = application.getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
+        previousAppSettings = prefs.all.toMap()
         prefs.edit()
             .putString("cached_branch_id", branchA)
             .putString("cached_uid", testUserUid)
@@ -71,15 +74,38 @@ class OperationsSlice3InventoryWorkflowsTest {
                 )
             )
         }
-        viewModel = PharmacyViewModel(application)
+        viewModelStore = androidx.lifecycle.ViewModelStore()
+        viewModel = androidx.lifecycle.ViewModelProvider(
+            viewModelStore,
+            PharmacyViewModel.Factory(application)
+        )[PharmacyViewModel::class.java]
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
     @After
     fun tearDown() {
+        viewModelStore.clear()
         ShadowLooper.idleMainLooper()
+        com.example.data.auth.AuthRepository.clearTestOverrides()
         PharmacyDatabase.setTestInstance(null)
         database.close()
+        restoreAppSettings()
+    }
+
+    private fun restoreAppSettings() {
+        val prefs = application.getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
+        val editor = prefs.edit().clear()
+        previousAppSettings.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            }
+        }
+        editor.commit()
     }
 
     @Test
