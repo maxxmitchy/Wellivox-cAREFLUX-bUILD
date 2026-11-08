@@ -3477,6 +3477,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val matching = activeBatches.filter { it.batchNumber == itemBatch }
                         if (matching.size == 1) {
                             val matched = matching[0]
+                            if (delta > 0 && matched.expiryDate > 0L && matched.expiryDate != itemExpiry) {
+                                android.widget.Toast.makeText(
+                                    getApplication(),
+                                    "This batch number already exists with a different expiry date. Verify the supplier batch details before proceeding.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                                return@launch
+                            }
                             val newQty = matched.stockQuantity + delta
                             if (newQty < 0) {
                                 android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
