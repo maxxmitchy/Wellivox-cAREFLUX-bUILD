@@ -4152,7 +4152,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         originatingUserUid = effectiveUserUid
                     )
                 } else {
-                    val initialBatchQty = if (activeBatches.isEmpty() && item.stockQuantity > 0) {
+                    // Preserve an unbatched legacy aggregate only when no batch history exists.
+                    // If historical batches exist, aggregate stock must come from active batches;
+                    // carrying a stale item total into a new lot could duplicate inventory.
+                    val initialBatchQty = if (existingBatches.isEmpty() && item.stockQuantity > 0) {
                         item.stockQuantity + quantity
                     } else {
                         quantity
