@@ -11315,7 +11315,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 if (enabled && !com.example.data.canBranchOptIntoMarketplace(branch)) {
                     withContext(Dispatchers.Main) {
-                        onFinished(false, "Complete the active branch name, LGA/city, and state before publishing.")
+                        onFinished(false, "Complete the pharmacy identity, active branch name, city, and state before publishing.")
                     }
                     return@launch
                 }
