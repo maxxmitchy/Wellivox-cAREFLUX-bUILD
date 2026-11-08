@@ -3238,6 +3238,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         costPrice: Double = 0.0
     ) {
         viewModelScope.launch {
+            if (!price.isFinite() || price < 0.0 || !costPrice.isFinite() || costPrice < 0.0) {
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    "Cost price and selling price must be valid non-negative amounts.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
             var actualId = id
             var previousExisting: com.example.data.InventoryItem? = null
             
