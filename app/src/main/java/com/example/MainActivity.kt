@@ -3619,7 +3619,7 @@ fun AddEditMedDialog(
                 ) {
                     OutlinedTextField(
                         value = stock,
-                        onValueChange = { stock = it },
+                        onValueChange = { stock = it; validationError = null },
                         label = { Text("Initial / Received Quantity") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -3628,7 +3628,7 @@ fun AddEditMedDialog(
 
                     OutlinedTextField(
                         value = minStock,
-                        onValueChange = { minStock = it },
+                        onValueChange = { minStock = it; validationError = null },
                         label = { Text("Min Stock Alert") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -3650,7 +3650,7 @@ fun AddEditMedDialog(
                 ) {
                     OutlinedTextField(
                         value = batchNumber,
-                        onValueChange = { batchNumber = it },
+                        onValueChange = { batchNumber = it; validationError = null },
                         label = { Text("Batch # (required when stock > 0)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -3670,10 +3670,10 @@ fun AddEditMedDialog(
                     onValueChange = { expiryDateStr = it; validationError = null },
                     label = { Text("Expiry Date (YYYY-MM-DD; required when stock > 0)") },
                     singleLine = true,
-                    isError = validationError == "A valid expiry date is required.",
+                    isError = validationError?.contains("expiry", ignoreCase = true) == true,
                     supportingText = {
-                        if (validationError == "A valid expiry date is required.") {
-                            Text("Required. Enter a valid date in YYYY-MM-DD format.")
+                        if (validationError?.contains("expiry", ignoreCase = true) == true) {
+                            Text("When stock is entered, use a valid future date in YYYY-MM-DD format.")
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
