@@ -391,6 +391,30 @@ class PharmacyRepository(
         return pharmacyDao.getOperationTaskById(taskId)?.assignedToUid == assigneeUid
     }
 
+    suspend fun reassignOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String,
+        assigneeUid: String,
+        assigneeName: String
+    ): Result<Boolean> = remoteDataSource.reassignOperationTask(
+        branchId = branchId,
+        taskGlobalId = taskGlobalId,
+        actorUid = actorUid,
+        assigneeUid = assigneeUid,
+        assigneeName = assigneeName
+    )
+
+    suspend fun releaseOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        actorUid: String
+    ): Result<Boolean> = remoteDataSource.releaseOperationTask(
+        branchId = branchId,
+        taskGlobalId = taskGlobalId,
+        actorUid = actorUid
+    )
+
     suspend fun deleteOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteOperationTaskAndOutbox(task, outbox)
 
