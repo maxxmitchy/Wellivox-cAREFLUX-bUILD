@@ -56,6 +56,31 @@ class PharmacyRepository(
             ?.trim()
             ?.takeIf { it.isNotBlank() }
     }
+    /**
+     * Reads the last locally synchronized staff role for an offline-capable,
+     * branch-scoped action. Callers must independently verify active status
+     * and explicit branch membership; this cache never grants System Admin.
+     */
+    suspend fun getCachedPharmacistRole(uid: String): String? {
+        if (uid.isBlank()) return null
+        return pharmacyDao.getUserByGlobalId(uid)
+            ?.takeIf { it.isActive }
+            ?.role
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Local branch membership check for operations that must remain usable
+     * offline. System Admin override is deliberately excluded.
+     */
+    suspend fun isUserLocallyAuthorizedForBranch(userGlobalId: String, branchId: String): Boolean {
+        if (userGlobalId.isBlank() || branchId.isBlank()) return false
+        val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
+        if (!user.isActive) return false
+        return pharmacyDao.getUserBranchAccessForBranch(user.id, branchId) != null
+    }
+
     suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = remoteDataSource.getPharmacistIsSystemAdmin(uid)
     suspend fun setSystemAdminAuthority(targetUid: String, enabled: Boolean): Result<Unit> =
         remoteDataSource.setSystemAdminAuthority(targetUid, enabled)
