@@ -5807,12 +5807,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             // New stock must receive a grace period: an item that has never been counted
             // uses its last inventory activity as the initial cycle baseline. This avoids
             // creating a reconciliation task immediately after a valid first stock intake.
-            val firstBatchReceivedAt = repository.allInventoryBatches.first()
-                .filter { it.branchId.isNotBlank() }
-                .groupBy { it.branchId to it.inventoryItemId }
-                .mapValues { (_, itemBatches) ->
-                    itemBatches.mapNotNull { batch -> batch.receivedAt.takeIf { it > 0L } }.minOrNull() ?: 0L
-                }
+            val firstBatchReceivedAt = try {
+                repository.allInventoryBatches.first()
+                    .filter { it.branchId.isNotBlank() }
+                    .groupBy { it.branchId to it.inventoryItemId }
+                    .mapValues { (_, itemBatches) ->
+                        itemBatches.mapNotNull { batch -> batch.receivedAt.takeIf { it > 0L } }.minOrNull() ?: 0L
+                    }
+            } catch (error: Exception) {
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Could not load batch receipt baselines; falling back to inventory lastUpdated.",
+                    error
+                )
+                emptyMap<Pair<String, Int>, Long>()
+            }
             fun cycleCountBaselineAt(item: InventoryItem): Long =
                 if (item.lastReconciledAt > 0L) {
                     item.lastReconciledAt
