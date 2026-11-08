@@ -32,7 +32,7 @@ class OperationsSlice4SyncTruthTest {
     private lateinit var viewModel: PharmacyViewModel
     private lateinit var viewModelStore: androidx.lifecycle.ViewModelStore
     private lateinit var application: Application
-    private var previousAppSettings: Map<String, *> = emptyMap()
+    private var previousAppSettings: Map<String, *> = emptyMap<String, Any?>()
 
     private val branchA = "BRANCH_LAGOS_01"
     private val branchB = "BRANCH_ABUJA_02"

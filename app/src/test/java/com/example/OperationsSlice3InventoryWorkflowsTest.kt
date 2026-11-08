@@ -32,7 +32,7 @@ class OperationsSlice3InventoryWorkflowsTest {
     private lateinit var viewModel: PharmacyViewModel
     private lateinit var viewModelStore: androidx.lifecycle.ViewModelStore
     private lateinit var application: Application
-    private var previousAppSettings: Map<String, *> = emptyMap()
+    private var previousAppSettings: Map<String, *> = emptyMap<String, Any?>()
     private lateinit var dao: com.example.data.PharmacyDao
 
     private val branchA = "BRANCH_LAGOS_01"
