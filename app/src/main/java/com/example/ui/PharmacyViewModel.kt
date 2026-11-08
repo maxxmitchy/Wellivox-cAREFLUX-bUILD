@@ -4110,7 +4110,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         batchNumber: String,
         expiryDate: Long = 0L,
         supplier: String = "",
-        costPrice: Double = 0.0,
+        costPrice: Double? = null,
         price: Double = item.price,
         notes: String = "Stock Intake",
         onComplete: ((Boolean, String) -> Unit)? = null
@@ -4123,7 +4123,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                     return@launch
                 }
-                if (!costPrice.isFinite() || costPrice < 0.0 || !price.isFinite() || price < 0.0) {
+                if ((costPrice != null && (!costPrice.isFinite() || costPrice < 0.0)) || !price.isFinite() || price < 0.0) {
                     withContext(Dispatchers.Main) {
                         onComplete?.invoke(false, "Cost price and selling price must be valid non-negative amounts.")
                     }
@@ -4195,11 +4195,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 // into the same manufacturer lot. Preserve the historical stock valuation
                 // by maintaining a weighted-average batch cost, while valuing this receipt
                 // in the ledger at its own incoming unit cost.
-                val receiptUnitCost = if (costPrice > 0.0) costPrice else existingBatch?.costPrice ?: 0.0
+                val receiptUnitCost = costPrice ?: existingBatch?.costPrice ?: 0.0
                 val batchToPersist: com.example.data.InventoryBatch
                 if (existingBatch != null) {
                     val combinedQuantity = existingBatch.stockQuantity + quantity
-                    val weightedBatchCost = if (costPrice > 0.0 && combinedQuantity > 0) {
+                    val weightedBatchCost = if (costPrice != null && combinedQuantity > 0) {
                         (
                             existingBatch.costPrice * existingBatch.stockQuantity +
                                 costPrice * quantity
@@ -4234,7 +4234,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         stockQuantity = initialBatchQty,
                         expiryDate = effectiveExpiryDate,
                         supplier = supplier.ifBlank { item.supplier },
-                        costPrice = costPrice,
+                        costPrice = costPrice ?: 0.0,
                         price = price,
                         status = com.example.data.BatchStatus.ACTIVE,
                         receivedAt = now,
