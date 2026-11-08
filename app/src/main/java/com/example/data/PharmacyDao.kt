@@ -2057,7 +2057,45 @@ interface PharmacyDao {
             version = nextVersion,
             updatedAt = now
         )
-        updateInventoryBatch(quarantinedBatch)
+        val batchGlobalId = quarantinedBatch.globalId.ifBlank { java.util.UUID.randomUUID().toString() }
+        val batchToSync = quarantinedBatch.copy(
+            globalId = batchGlobalId,
+            inventoryItemGlobalId = quarantinedBatch.inventoryItemGlobalId.ifBlank { parentItem.globalId },
+            originatingUserUid = actorUid
+        )
+        if (batchToSync != quarantinedBatch) {
+            updateInventoryBatch(batchToSync)
+        }
+        val batchMap: Map<String, Any> = mapOf(
+            "id" to batchToSync.id,
+            "inventoryItemId" to batchToSync.inventoryItemId,
+            "inventoryItemGlobalId" to batchToSync.inventoryItemGlobalId,
+            "batchNumber" to batchToSync.batchNumber,
+            "stockQuantity" to batchToSync.stockQuantity,
+            "expiryDate" to batchToSync.expiryDate,
+            "price" to batchToSync.price,
+            "costPrice" to batchToSync.costPrice,
+            "supplier" to batchToSync.supplier,
+            "receivedAt" to batchToSync.receivedAt,
+            "dateReceived" to batchToSync.dateReceived,
+            "branchId" to branchId,
+            "originatingUserUid" to actorUid,
+            "globalId" to batchToSync.globalId,
+            "status" to batchToSync.status,
+            "version" to batchToSync.version,
+            "updatedAt" to batchToSync.updatedAt
+        )
+        insertOutboxRecord(
+            com.example.data.sync.SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "INVENTORY_BATCH",
+                entityId = batchToSync.globalId,
+                operationType = "UPSERT",
+                payloadJson = org.json.JSONObject(batchMap).toString(),
+                clientTransactionId = quarantineRefId,
+                originatingUserUid = actorUid
+            )
+        )
 
         // 7. Query database for authoritative post-mutation batch set
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(targetItemId, branchId)
