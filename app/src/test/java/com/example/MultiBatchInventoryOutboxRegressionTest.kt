@@ -383,4 +383,83 @@ class MultiBatchInventoryOutboxRegressionTest {
         assertNull(database.pharmacyDao().getSaleTransactionByClientTransactionId(txId))
     }
 
+    @Test
+    fun quarantineMutationPublishesBatchAndRecalculatesSaleableParentStock() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 9401,
+            globalId = "inventory-global-9401",
+            name = "Cetirizine",
+            dosage = "10mg",
+            stockQuantity = 50,
+            minRequiredStock = 5,
+            category = "Antihistamine",
+            price = 25.0,
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001"
+        )
+        val quarantinedBatch = InventoryBatch(
+            id = 94011,
+            inventoryItemId = item.id,
+            inventoryItemGlobalId = item.globalId,
+            batchNumber = "CET-LOT-A",
+            stockQuantity = 40,
+            expiryDate = now + 60L * 24 * 60 * 60 * 1000,
+            price = 25.0,
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-alpha",
+            globalId = "batch-global-94011",
+            originatingUserUid = "user-uid-001"
+        )
+        val saleableBatch = quarantinedBatch.copy(
+            id = 94012,
+            batchNumber = "CET-LOT-B",
+            stockQuantity = 10,
+            globalId = "batch-global-94012"
+        )
+        repository.insertInventoryItem(item)
+        repository.insertInventoryBatch(quarantinedBatch)
+        repository.insertInventoryBatch(saleableBatch)
+        val taskId = database.pharmacyDao().insertOperationTask(
+            OperationTask(
+                title = "Quarantine Cetirizine batch",
+                description = "Quarantine batch after verification",
+                urgency = "High",
+                category = "Manual",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = item.id,
+                inventoryItemGlobalId = item.globalId,
+                taskType = "QUARANTINE",
+                inventoryBatchId = quarantinedBatch.id,
+                inventoryBatchGlobalId = quarantinedBatch.globalId,
+                taskGlobalId = "task-global-9401"
+            )
+        ).toInt()
+
+        assertTrue(
+            database.pharmacyDao().executeQuarantineTaskAuthoritativeTransaction(
+                taskId = taskId,
+                targetItemId = item.id,
+                branchId = "branch-alpha",
+                actorName = "Tester",
+                actorUid = "user-uid-001",
+                targetBatchId = quarantinedBatch.id,
+                targetBatchGlobalId = quarantinedBatch.globalId,
+                verificationNotes = "Verified quarantine",
+                verificationChannel = "TEST"
+            )
+        )
+
+        val persistedBatch = database.pharmacyDao().getBatchById(quarantinedBatch.id)!!
+        assertEquals(BatchStatus.QUARANTINED, persistedBatch.status)
+        assertEquals(10, repository.getInventoryItemById(item.id)!!.stockQuantity)
+
+        val batchOutbox = database.pharmacyDao().getPendingOutboxRecords()
+            .firstOrNull { it.entityType == "INVENTORY_BATCH" && it.entityId == quarantinedBatch.globalId }
+        assertNotNull("Quarantine must enqueue the changed batch for remote sync", batchOutbox)
+        assertEquals(BatchStatus.QUARANTINED, JSONObject(batchOutbox!!.payloadJson).getString("status"))
+        assertEquals(40, JSONObject(batchOutbox.payloadJson).getInt("stockQuantity"))
+    }
+
 }
