@@ -87,6 +87,9 @@ fun PatientWorkspaceScreen(
             }
         )
     }
+    var refillStatusFilter by remember { mutableStateOf(RefillStatusFilter.ALL) }
+    var refillPriorityFirst by remember { mutableStateOf(true) }
+    var showRefillSortMenu by remember { mutableStateOf(false) }
     val mutationState by viewModel.patientMutationState.collectAsStateWithLifecycle()
     val externalLookupState by viewModel.externalLookupState.collectAsStateWithLifecycle()
     val now = System.currentTimeMillis()
@@ -114,7 +117,7 @@ fun PatientWorkspaceScreen(
         }
     }
 
-    val refillItems = customerMeds.mapNotNull { medication ->
+    val allRefillItems = customerMeds.mapNotNull { medication ->
         val patient = customers.firstOrNull { it.id == medication.customerId } ?: return@mapNotNull null
         val dueAt = medication.nextRefillDate
         if (dueAt <= 0L || dueAt > now + horizon) return@mapNotNull null
@@ -124,7 +127,23 @@ fun PatientWorkspaceScreen(
             patient.phoneNumber.contains(searchTerm, ignoreCase = true) ||
             medication.medicationName.contains(searchTerm, ignoreCase = true)
         if (searchMatch) PatientRefillItem(patient, medication) else null
-    }.sortedBy { it.medication.nextRefillDate }
+    }
+    val overdueRefillCount = allRefillItems.count { refillStatus(it.medication.nextRefillDate, now) == RefillStatusFilter.OVERDUE }
+    val dueTodayRefillCount = allRefillItems.count { refillStatus(it.medication.nextRefillDate, now) == RefillStatusFilter.DUE_TODAY }
+    val dueSoonRefillCount = allRefillItems.count { refillStatus(it.medication.nextRefillDate, now) == RefillStatusFilter.DUE_SOON }
+    val refillItems = allRefillItems
+        .filter { refillStatusFilter == RefillStatusFilter.ALL || refillStatus(it.medication.nextRefillDate, now) == refillStatusFilter }
+        .sortedWith(
+            if (refillPriorityFirst) compareBy<PatientRefillItem> {
+                when (refillStatus(it.medication.nextRefillDate, now)) {
+                    RefillStatusFilter.OVERDUE -> 0
+                    RefillStatusFilter.DUE_TODAY -> 1
+                    RefillStatusFilter.DUE_SOON -> 2
+                    else -> 3
+                }
+            }.thenBy { it.medication.nextRefillDate }
+            else compareBy { it.medication.nextRefillDate }
+        )
     val refillCount = customerMeds.count { it.nextRefillDate > 0L && it.nextRefillDate <= now + horizon }
     val followUpCount = customers.count(::hasPendingFollowUp)
     val attentionCount = customers.count { needsRefillAttention(it) || hasPendingFollowUp(it) }
@@ -223,6 +242,32 @@ fun PatientWorkspaceScreen(
                 onAddPatient = onAddNewCustomerClick
             )
             filter == PatientFilter.REFILLS -> {
+                Column(Modifier.fillMaxWidth().weight(1f)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Medication refills", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("$refillCount medications need attention", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                        }
+                        Box {
+                            TextButton(onClick = { showRefillSortMenu = true }, modifier = Modifier.height(42.dp)) {
+                                Text(if (refillPriorityFirst) "Priority first" else "Due date")
+                                Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            DropdownMenu(expanded = showRefillSortMenu, onDismissRequest = { showRefillSortMenu = false }) {
+                                DropdownMenuItem(text = { Text("Priority first") }, onClick = { refillPriorityFirst = true; showRefillSortMenu = false })
+                                DropdownMenuItem(text = { Text("Due date") }, onClick = { refillPriorityFirst = false; showRefillSortMenu = false })
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RefillStatusChip("All ${allRefillItems.size}", refillStatusFilter == RefillStatusFilter.ALL) { refillStatusFilter = RefillStatusFilter.ALL }
+                        RefillStatusChip("Overdue $overdueRefillCount", refillStatusFilter == RefillStatusFilter.OVERDUE) { refillStatusFilter = RefillStatusFilter.OVERDUE }
+                        RefillStatusChip("Due today $dueTodayRefillCount", refillStatusFilter == RefillStatusFilter.DUE_TODAY) { refillStatusFilter = RefillStatusFilter.DUE_TODAY }
+                        RefillStatusChip("Due soon $dueSoonRefillCount", refillStatusFilter == RefillStatusFilter.DUE_SOON) { refillStatusFilter = RefillStatusFilter.DUE_SOON }
+                    }
                 if (refillItems.isEmpty()) {
                     PatientWorkspaceNoResults(
                         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -239,6 +284,7 @@ fun PatientWorkspaceScreen(
                         items(refillItems, key = { it.medication.globalId }) { item ->
                             PatientRefillMedicationCard(
                                 item = item,
+                                inventoryItem = inventoryMeds.firstOrNull { it.id == item.medication.inventoryItemId },
                                 onViewPatient = {
                                     query = ""
                                     filter = PatientFilter.ALL
