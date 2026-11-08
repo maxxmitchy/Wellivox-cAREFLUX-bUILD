@@ -4095,9 +4095,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                 val cleanBatchNum = batchNumber.trim()
-                val existingBatch = activeBatches.find {
+                val matchingBatch = existingBatches.find {
                     it.batchNumber.equals(cleanBatchNum, ignoreCase = true)
                 }
+                if (matchingBatch != null &&
+                    matchingBatch.status !in listOf(
+                        com.example.data.BatchStatus.ACTIVE,
+                        com.example.data.BatchStatus.DEPLETED
+                    )
+                ) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(
+                            false,
+                            "This batch is quarantined, damaged or expired and cannot receive additional stock."
+                        )
+                    }
+                    return@launch
+                }
+                val existingBatch = matchingBatch
                 val intakeValidationError = com.example.util.StockIntakeValidation.validate(
                     batchNumber = cleanBatchNum,
                     suppliedExpiryDate = expiryDate,
@@ -4116,6 +4131,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 if (existingBatch != null) {
                     batchToPersist = existingBatch.copy(
                         stockQuantity = existingBatch.stockQuantity + quantity,
+                        status = com.example.data.BatchStatus.ACTIVE,
                         expiryDate = effectiveExpiryDate,
                         supplier = supplier.ifBlank { existingBatch.supplier },
                         costPrice = if (costPrice > 0) costPrice else existingBatch.costPrice,
