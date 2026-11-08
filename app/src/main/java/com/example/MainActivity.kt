@@ -3774,7 +3774,7 @@ fun AddEditMedDialog(
                     }
                 }
             ) {
-                Text("Catalog Medicine")
+                Text(if ((stock.toIntOrNull() ?: 0) > 0) "Save Product & Stock" else "Save Product")
             }
         },
         dismissButton = {
