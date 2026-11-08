@@ -88,7 +88,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 CoroutineScope(Dispatchers.Main).launch {
                                     Toast.makeText(
                                         context,
-                                        "Connect to the internet to claim this task safely. ${error.localizedMessage.orEmpty()}",
+                                        "Could not claim this task safely. Check your connection and branch access. ${error.localizedMessage.orEmpty()}",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
