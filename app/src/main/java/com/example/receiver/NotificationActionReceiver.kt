@@ -68,54 +68,31 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 when (action) {
                     ACTION_CLAIM_TASK -> {
                         val task = repository.getOperationTaskById(taskId.toInt())
-                        // Only claim if task exists and is not already completed
-                        if (task != null && !task.isCompleted) {
-                            if (task.branchId != branchId && !isSystemAdmin) {
-                                android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried claiming task belonging to branch ${task.branchId}. Failing closed.")
+                        if (task != null) {
+                            if (task.branchId.isBlank() || task.branchId != branchId) {
+                                android.util.Log.e(
+                                    "NotificationActionReceiver",
+                                    "Cross-branch or missing-lineage claim attempt for task $taskId. Failing closed."
+                                )
                                 return@launch
                             }
-                            val updated = task.copy(
-                                assignedToName = staffName,
-                                assignedToUid = authUser?.uid ?: cachedUid.orEmpty()
+                            val claimantUid = authUser.uid
+                            val claimed = repository.claimOperationTaskIfUnassignedAndOutbox(
+                                taskId = task.id,
+                                branchId = branchId,
+                                assigneeName = staffName,
+                                assigneeUid = claimantUid
                             )
-                            if (updated.branchId.isBlank() || updated.originatingUserUid.isBlank()) {
-                                android.util.Log.e("NotificationActionReceiver", "Task lineage missing. Failing closed.")
-                                return@launch
-                            }
-                            val map: Map<String, Any> = mapOf(
-                                "id" to updated.id,
-                                "title" to updated.title,
-                                "description" to updated.description,
-                                "urgency" to updated.urgency,
-                                "category" to updated.category,
-                                "isCompleted" to updated.isCompleted,
-                                "createdAt" to updated.createdAt,
-                                "branchId" to updated.branchId,
-                                "originatingUserUid" to updated.originatingUserUid,
-                                "assignedToName" to (updated.assignedToName ?: ""),
-                                "assignedToUid" to (updated.assignedToUid ?: ""),
-                                "inventoryItemId" to (updated.inventoryItemId ?: 0),
-                                "taskType" to (updated.taskType ?: ""),
-                                "dueTimestamp" to (updated.dueTimestamp ?: 0L)
-                            )
-                            val outbox = com.example.data.sync.SyncOutboxRecord(
-                                branchId = updated.branchId,
-                                entityType = "TASK",
-                                entityId = updated.id.toString(),
-                                operationType = "UPSERT",
-                                payloadJson = org.json.JSONObject(map).toString(),
-                                originatingUserUid = updated.originatingUserUid
-                            )
-                            repository.updateOperationTaskAndOutbox(updated, outbox)
-
                             CoroutineScope(Dispatchers.Main).launch {
                                 Toast.makeText(
                                     context,
-                                    "Task '$taskId' claimed by $staffName",
+                                    if (claimed) "Task '$taskId' claimed by $staffName"
+                                    else "Task is already claimed or no longer available.",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
                         }
+                    }
                     }
                     ACTION_QUARANTINE_TASK -> {
                         val isAuthorized = isSystemAdmin ||
