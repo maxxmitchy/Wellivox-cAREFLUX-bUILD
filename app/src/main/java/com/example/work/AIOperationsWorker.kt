@@ -88,7 +88,6 @@ class AIOperationsWorker(
             title: String,
             content: String,
             urgency: com.example.util.NotificationUrgency,
-            targetTaskId: Long?,
             dedupKey: String
         ) {
             val userUid = authUser.uid
@@ -194,7 +193,7 @@ class AIOperationsWorker(
                 append(". Open Operations to claim responsibility.")
             }
             val dedupKey = "unclaimed_new_${branchId}_${newlyUnclaimedTasks.map(taskIdentity).sorted().joinToString("_").hashCode()}"
-            persistTaskNotification(title, content, pendingTaskUrgency, firstTask.id.toLong(), dedupKey)
+            persistTaskNotification(title, content, pendingTaskUrgency, dedupKey)
             showNotification(
                 context, title, content,
                 targetTab = "operations",
@@ -214,8 +213,8 @@ class AIOperationsWorker(
                 val content = "${unclaimedTasks.size} task(s) remain unclaimed. Oldest: ${oldest.title}. Open Operations to take responsibility."
                 val reminderTitle = "Outstanding tasks need attention (${unclaimedTasks.size})"
                 val reminderDedupKey = "unclaimed_reminder_${branchId}_${now / (15L * 60 * 1000)}"
-                persistTaskNotification(reminderTitle, content, pendingTaskUrgency, firstTask.id.toLong(), reminderDedupKey)
-                val dispatched = showNotification(
+                persistTaskNotification(reminderTitle, content, pendingTaskUrgency, reminderDedupKey)
+                showNotification(
                     context,
                     reminderTitle,
                     content,
@@ -226,7 +225,7 @@ class AIOperationsWorker(
                     targetTaskId = firstTask.id.toLong(),
                     dedupKey = reminderDedupKey
                 )
-                if (dispatched) prefs.edit().putLong(reminderKey, now).apply()
+                prefs.edit().putLong(reminderKey, now).apply()
             }
         }
         if (unclaimedTasks.isNotEmpty()) {
@@ -247,11 +246,11 @@ class AIOperationsWorker(
                 if (isManagerDevice) {
                     persistTaskNotification(
                         escalationTitle, escalationContent,
-                        com.example.util.NotificationUrgency.CRITICAL, firstTask.id.toLong(),
+                        com.example.util.NotificationUrgency.CRITICAL,
                         escalationDedupKey
                     )
                 }
-                val dispatched = showNotification(
+                showNotification(
                     context,
                     escalationTitle,
                     escalationContent,
@@ -263,7 +262,7 @@ class AIOperationsWorker(
                     targetTaskId = firstTask.id.toLong(),
                     dedupKey = escalationDedupKey
                 )
-                if (dispatched) prefs.edit().putLong(escalationKey, now).apply()
+                if (isManagerDevice) prefs.edit().putLong(escalationKey, now).apply()
             }
         }
         prefs.edit().putStringSet("ops_unclaimed_ids_$branchId", currentUnclaimedIds).apply()
