@@ -388,7 +388,7 @@ fun CarefluxTaskCard(
                     )
                     Text(
                         text = when {
-                            isUnassigned -> "Unassigned"
+                            isUnassigned -> "Unclaimed"
                             isAssignedToMe -> "Assigned to you"
                             else -> "Assigned to ${displayAssignee}"
                         },
