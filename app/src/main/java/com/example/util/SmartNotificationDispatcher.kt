@@ -111,11 +111,16 @@ object SmartNotificationDispatcher {
             cachedRole.equals("Manager", ignoreCase = true)
         val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
         val verifiedRoleUid = prefs.getString("verified_notification_role_uid", null)
+        val verifiedRoleAt = prefs.getLong("verified_notification_role_at", 0L)
+        val roleCheckNow = currentTimeMillisProvider()
+        val hasFreshAuthoritativeRole = currentUid.isNotBlank() &&
+            verifiedRoleUid == currentUid &&
+            verifiedRoleAt > 0L &&
+            roleCheckNow >= verifiedRoleAt &&
+            roleCheckNow - verifiedRoleAt <= 24L * 60L * 60L * 1000L
 
         if (!targetRole.isNullOrBlank()) {
-            if (targetRole.equals("Manager", ignoreCase = true) &&
-                (currentUid.isBlank() || verifiedRoleUid != currentUid)
-            ) {
+            if (targetRole.equals("Manager", ignoreCase = true) && !hasFreshAuthoritativeRole) {
                 return suppress("MANAGER_ROLE_NOT_AUTHORITATIVELY_VERIFIED")
             }
             if (targetRole.equals("Manager", ignoreCase = true) && !isManager) {
