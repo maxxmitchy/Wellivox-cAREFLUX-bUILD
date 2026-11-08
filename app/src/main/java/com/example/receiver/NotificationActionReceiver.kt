@@ -74,6 +74,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried claiming task belonging to branch ${task.branchId}. Failing closed.")
                                 return@launch
                             }
+                            val hasTaskBranchAccess = isSystemAdmin ||
+                                repository.isUserAuthorizedForBranch(userUid, task.branchId) ||
+                                repository.getPharmacistActiveBranchId(userUid) == task.branchId
+                            if (!hasTaskBranchAccess) {
+                                android.util.Log.e(
+                                    "NotificationActionReceiver",
+                                    "Claim action denied: user $userUid is no longer authorized for branch ${task.branchId}."
+                                )
+                                return@launch
+                            }
                             val isActuallyUnassigned = task.assignedToUid.isNullOrBlank() &&
                                 (task.assignedToName.isNullOrBlank() ||
                                     task.assignedToName.equals("All Staff", ignoreCase = true) ||
@@ -179,6 +189,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         if (task != null && !task.isCompleted) {
                             if (task.branchId.isBlank() || (task.branchId != branchId && !isSystemAdmin)) {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried quarantining task belonging to branch ${task.branchId}. Failing closed.")
+                                return@launch
+                            }
+                            val hasTaskBranchAccess = isSystemAdmin ||
+                                repository.isUserAuthorizedForBranch(userUid, task.branchId) ||
+                                repository.getPharmacistActiveBranchId(userUid) == task.branchId
+                            if (!hasTaskBranchAccess) {
+                                android.util.Log.e(
+                                    "NotificationActionReceiver",
+                                    "Quarantine action denied: user $userUid is no longer authorized for branch ${task.branchId}."
+                                )
                                 return@launch
                             }
                             if (task.originatingUserUid.isBlank()) {
