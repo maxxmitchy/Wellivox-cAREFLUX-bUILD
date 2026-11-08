@@ -5013,14 +5013,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             
-            val isUnclaimedTask = assignedToUid.isNullOrBlank() &&
-                (assignedToName.isNullOrBlank() ||
-                    assignedToName.equals("All Staff", ignoreCase = true) ||
-                    assignedToName.equals("Unassigned", ignoreCase = true))
-            val isAssignedToCurrentUser =
-                (!assignedToUid.isNullOrBlank() && assignedToUid == userUid) ||
-                    (!assignedToName.isNullOrBlank() &&
-                        assignedToName.equals(_currentPharmacistName.value, ignoreCase = true))
+            // UID is authoritative. A name-only legacy assignment is not claim ownership.
+            val isUnclaimedTask = assignedToUid.isNullOrBlank()
+            val isAssignedToCurrentUser = !assignedToUid.isNullOrBlank() && assignedToUid == userUid
             if (isUnclaimedTask || isAssignedToCurrentUser) {
                 val notificationUrgency = when (urgency.uppercase()) {
                     "CRITICAL" -> com.example.util.NotificationUrgency.CRITICAL
@@ -5418,10 +5413,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val existing = repository.getOperationTaskById(task.id) ?: task
                 val effectiveState = existing.resolveEffectiveState()
-                val isActuallyUnassigned = existing.assignedToUid.isNullOrBlank() &&
-                    (existing.assignedToName.isNullOrBlank() ||
-                        existing.assignedToName.equals("All Staff", ignoreCase = true) ||
-                        existing.assignedToName.equals("Unassigned", ignoreCase = true))
+                val isActuallyUnassigned = existing.assignedToUid.isNullOrBlank()
                 if (!isActuallyUnassigned || existing.isCompleted ||
                     effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
                     effectiveState == OperationTaskState.RESOLVED ||
