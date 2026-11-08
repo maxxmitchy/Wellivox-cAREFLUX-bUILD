@@ -3,7 +3,6 @@ package com.example
 import com.example.data.CustomerMedication
 import com.example.data.InventoryItem
 import com.example.ui.resolveRefillInventoryItem
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
