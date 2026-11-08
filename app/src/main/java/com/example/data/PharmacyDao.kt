@@ -2035,19 +2035,15 @@ interface PharmacyDao {
         )
         val claimId = insertInventoryLedgerEntry(ledgerEntry)
         if (claimId == -1L) {
-            // Already claimed by a concurrent execution; ensure task is marked completed and return true
-            if (!task.isCompleted) {
-                val finalNotes = verificationNotes ?: "Quarantined physical batch '${targetBatch.batchNumber}' via 1-tap notification action shade."
-                val updatedTask = task.copy(
-                    isCompleted = true,
-                    verifiedBy = actorName,
-                    verificationNotes = finalNotes,
-                    verificationChannel = verificationChannel,
-                    verifiedAt = now
-                )
-                updateOperationTask(updatedTask)
-            }
-            return true
+            // A duplicate idempotency claim is only a successful replay when the
+            // original transaction's batch, aggregate and outboxes are already
+            // committed. This transaction has resolved an ACTIVE target batch,
+            // so treating the duplicate claim as success would mark the task
+            // complete while skipping the physical mutation and its outboxes.
+            // Fail closed and let Room roll back rather than create a false success.
+            throw IllegalStateException(
+                "Quarantine claim already exists while target batch ${targetBatch.id} is ACTIVE; refusing an incomplete replay"
+            )
         }
 
         // 6. Apply QUARANTINED state
