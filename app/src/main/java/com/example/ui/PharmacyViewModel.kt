@@ -71,14 +71,16 @@ data class CsvProductDiscrepancy(
 )
 
 /**
- * Low stock is a replenishment signal, not evidence of an inventory discrepancy.
- * Physical cycle counts are scheduled independently; only a confirmed count
- * variance should create a reconciliation workflow.
+ * Low stock is a replenishment signal, but a physical verification task is only
+ * meaningful when the item has actual active batch stock to count. Catalogue-only
+ * rows (including zero-stock items awaiting their first receipt) must not create
+ * shelf-count work. A zero aggregate with active batch stock remains eligible so
+ * the mismatch between the aggregate and physical batch records can be reviewed.
  */
 internal fun shouldCreatePhysicalLowStockVerification(
     stockQuantity: Int,
     hasActiveBatchStock: Boolean
-): Boolean = false
+): Boolean = stockQuantity >= 0 && hasActiveBatchStock
 
 enum class CsvDiscrepancyAction {
     REPLACE,
