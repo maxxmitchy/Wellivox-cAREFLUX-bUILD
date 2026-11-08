@@ -1190,6 +1190,11 @@ class CloudSyncWorker(
                                                 inventoryPayload["remoteDocumentId"] = "${localItem.branchId}_${localItem.id}"
                                                 inventoryPayload["branchId"] = localItem.branchId
                                                 inventoryPayload["originatingUserUid"] = localItem.originatingUserUid
+                                                // Legacy/partial outbox payloads may omit canonical catalogue
+                                                // membership. The persisted Room parent is authoritative.
+                                                localItem.canonicalProductId.trim().takeIf { it.isNotBlank() }?.let {
+                                                    inventoryPayload["canonicalProductId"] = it
+                                                }
                                             }
                                         }
 
