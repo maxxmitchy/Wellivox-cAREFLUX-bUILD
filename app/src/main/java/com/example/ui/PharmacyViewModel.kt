@@ -5456,12 +5456,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 val currentUid = authRepository.getCurrentUser()?.uid ?: ""
-                val updated = existing.copy(
-                    assignedToName = staffName,
-                    assignedToUid = if (!existing.assignedToUid.isNullOrBlank()) existing.assignedToUid else currentUid,
-                    description = updatedDesc
+                if (currentUid.isBlank()) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "Cannot claim task: authenticated user identity is unavailable.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+                val claimed = repository.claimOperationTaskIfUnassignedAndOutbox(
+                    taskId = existing.id,
+                    branchId = activeBranch,
+                    assigneeName = staffName,
+                    assigneeUid = currentUid,
+                    updatedDescription = updatedDesc
                 )
-                updateOperationTaskAndOutboxHelper(updated)
+                if (!claimed) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "This task has already been claimed or is no longer available.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+                val updated = repository.getOperationTaskById(existing.id)
+                    ?: existing.copy(
+                        assignedToName = staffName,
+                        assignedToUid = currentUid,
+                        description = updatedDesc
+                    )
                 if (_activeHighlightTaskId.value == task.id.toLong()) {
                     _activeHighlightTaskId.value = null
                 }
