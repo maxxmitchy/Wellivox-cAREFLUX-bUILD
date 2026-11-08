@@ -37,6 +37,16 @@ class EngagementLifecycleContractTest {
     }
 
     @Test
+    fun manualContactIsAValidAuditableLifecycleEventWithoutClaimingRefillCompletion() {
+        assertTrue(isValidEngagementTransition("STAGED", "CONTACTED"))
+        assertTrue(isValidEngagementTransition("APPROVED", "CONTACTED"))
+        assertTrue(isValidEngagementTransition("QUEUED", "CONTACTED"))
+        assertTrue(isValidEngagementOutcome("CONTACTED", "NONE"))
+        assertFalse(isValidEngagementOutcome("CONTACTED", "REFILL_COMPLETED"))
+        assertFalse(isValidEngagementTransition("RESOLVED", "CONTACTED"))
+    }
+
+    @Test
     fun outcome_contract_is_status_specific() {
         assertTrue(isValidEngagementOutcome("RESPONDED", "CUSTOMER_RESPONDED"))
         assertTrue(isValidEngagementOutcome("RESPONDED", "CUSTOMER_VISITED"))
