@@ -294,6 +294,7 @@ fun PatientWorkspaceScreen(
                         }
                     }
                 }
+                }
             }
             patients.isEmpty() -> PatientWorkspaceNoResults(
                 modifier = Modifier.fillMaxWidth().weight(1f),
