@@ -3492,42 +3492,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             android.widget.Toast.makeText(getApplication(), "Multiple lots match batch number. Exact batch selection required.", android.widget.Toast.LENGTH_LONG).show()
                             return@launch
                         } else if (delta > 0 && itemBatch.isNotBlank()) {
-                            // First receipt for a catalogue membership has no batch to
-                            // match yet. Create a real batch from receipt details; never
-                            // synthesize a lot number or expiry.
-                            val intakeValidationError = com.example.util.StockIntakeValidation.validate(
-                                batchNumber = itemBatch,
-                                suppliedExpiryDate = itemExpiry,
-                                existingBatchExpiryDate = null,
-                                now = now
-                            )
-                            if (intakeValidationError != null) {
-                                android.widget.Toast.makeText(
-                                    getApplication(),
-                                    intakeValidationError,
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                                return@launch
-                            }
-                            targetBatch = com.example.data.InventoryBatch(
-                                id = 0,
-                                inventoryItemId = actualId,
-                                inventoryItemGlobalId = previousExisting!!.globalId,
-                                batchNumber = itemBatch,
-                                expiryDate = itemExpiry,
-                                stockQuantity = delta,
-                                costPrice = costPrice.coerceAtLeast(0.0),
-                                price = price,
-                                supplier = itemSupplier,
-                                receivedAt = now,
-                                dateReceived = now,
-                                branchId = itemBranchId,
-                                originatingUserUid = itemUserUid,
-                                globalId = java.util.UUID.randomUUID().toString(),
-                                status = com.example.data.BatchStatus.ACTIVE,
-                                version = 1L,
-                                updatedAt = now
-                            )
+                            // Product editing is not a goods-receipt workflow. A new lot
+                            // must go through Receive Stock, which captures its acquisition
+                            // cost and supplier details in the receipt ledger.
+                            android.widget.Toast.makeText(
+                                getApplication(),
+                                "This is a new batch. Use Receive Stock to record the delivery and its acquisition cost.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            return@launch
                         } else {
                             android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: no matching active batch for $itemBatch.")
                             val message = if (delta > 0) {
@@ -3576,9 +3549,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         inventoryItemId = actualId,
                         itemName = updatedItem.name,
                         batchNumber = targetBatch.batchNumber,
-                        transactionType = if (delta > 0) "STOCK_INTAKE" else "STOCK_ADJUSTMENT",
+                        transactionType = "STOCK_ADJUSTMENT",
                         debitAccount = if (delta > 0) "BRANCH:$currentBranchName" else "ADJUSTMENT:$finalReason",
-                        creditAccount = if (delta > 0) (if (updatedItem.supplier.isNotBlank()) "SUPPLIER:${updatedItem.supplier}" else "SUPPLIER:Acquisitions") else "BRANCH:$currentBranchName",
+                        creditAccount = if (delta > 0) "ADJUSTMENT:$finalReason" else "BRANCH:$currentBranchName",
                         quantity = kotlin.math.abs(delta),
                         unitPrice = targetBatch.costPrice,
                         totalValue = kotlin.math.abs(delta) * targetBatch.costPrice,
