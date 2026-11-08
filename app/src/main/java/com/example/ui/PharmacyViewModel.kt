@@ -4134,12 +4134,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     cleanBatchNum.startsWith("LOT-", ignoreCase = true) ||
                     cleanBatchNum.equals("N/A", ignoreCase = true) ||
                     cleanBatchNum.equals("None", ignoreCase = true) ||
-                    expiryDate <= now
+                    (expiryDate > 0L && expiryDate <= now)
                 ) {
                     withContext(Dispatchers.Main) {
                         onComplete?.invoke(
                             false,
-                            "Enter the supplier's actual batch number and a future expiry date before receiving stock."
+                            "Enter the supplier's actual batch number. If the product expires, its expiry date must be in the future."
                         )
                     }
                     return@launch
@@ -4167,7 +4167,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 val batchToPersist: com.example.data.InventoryBatch
                 if (existingBatch != null) {
-                    if (existingBatch.expiryDate > 0L && existingBatch.expiryDate != expiryDate) {
+                    if (existingBatch.expiryDate > 0L && expiryDate > 0L && existingBatch.expiryDate != expiryDate) {
                         withContext(Dispatchers.Main) {
                             onComplete?.invoke(
                                 false,
