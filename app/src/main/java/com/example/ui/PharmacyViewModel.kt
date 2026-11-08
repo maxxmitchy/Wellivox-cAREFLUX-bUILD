@@ -3248,15 +3248,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 // duplicate product row.
                 val existingItems = repository.getInventoryItemsByName(name.trim())
                     .filter { it.branchId == currentBranchId }
-                previousExisting = existingItems.find { existing ->
+                val matchingProducts = existingItems.filter { existing ->
                     if (canonicalProductId.isNotBlank()) {
                         existing.canonicalProductId == canonicalProductId
                     } else {
                         existing.dosage.trim().equals(dosage.trim(), ignoreCase = true) &&
-                            existing.unitForm.trim().equals(unitForm.trim(), ignoreCase = true) &&
-                            existing.brand.trim().equals(brand.trim(), ignoreCase = true)
+                            (unitForm.isBlank() || existing.unitForm.trim().equals(unitForm.trim(), ignoreCase = true)) &&
+                            (brand.isBlank() || existing.brand.trim().equals(brand.trim(), ignoreCase = true))
                     }
                 }
+                if (matchingProducts.size > 1) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        "More than one product variant matches. Select the exact product from the catalogue before receiving stock.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+                previousExisting = matchingProducts.singleOrNull()
 
                 if (previousExisting != null) {
                     actualId = previousExisting.id
@@ -3450,7 +3459,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val updatedItem = previousExisting!!.copy(
                         name = name.trim(),
                         dosage = dosage.trim(),
-                        stockQuantity = currentStock,
+                        stockQuantity = if (isNewProductIntake) previousExisting.stockQuantity else currentStock,
                         minRequiredStock = minStock,
                         category = category.trim(),
                         price = price,
