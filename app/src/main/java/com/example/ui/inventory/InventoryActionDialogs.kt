@@ -87,7 +87,17 @@ fun ReceiveStockDialog(
 ) {
     val hasExistingBatches = batches.isNotEmpty()
     var quantityStr by remember { mutableStateOf("") }
-    var batchNumber by remember { mutableStateOf(if (hasExistingBatches) "" else item.batchNumber.ifBlank { "LOT-${System.currentTimeMillis() % 100000}" }) }
+    var batchNumber by remember {
+        mutableStateOf(
+            item.batchNumber.takeIf {
+                it.isNotBlank() &&
+                    !it.startsWith("LOT-", ignoreCase = true) &&
+                    !it.startsWith("MIGRATED-LEGACY-", ignoreCase = true) &&
+                    !it.equals("N/A", ignoreCase = true) &&
+                    !it.equals("None", ignoreCase = true)
+            } ?: ""
+        )
+    }
     var supplier by remember { mutableStateOf(if (hasExistingBatches) "" else item.supplier) }
     var costPriceStr by remember { mutableStateOf("") }
     var sellingPriceStr by remember { mutableStateOf(if (item.price > 0) item.price.toString() else "") }
@@ -124,8 +134,15 @@ fun ReceiveStockDialog(
 
     val isQtyValid = qty > 0
     val normalizedBatchNumber = batchNumber.trim()
-    val isDuplicateBatch = batches.any { it.batchNumber.trim().equals(normalizedBatchNumber, ignoreCase = true) }
-    val isBatchValid = normalizedBatchNumber.isNotBlank() && !isDuplicateBatch
+    val matchingBatch = batches.firstOrNull {
+        it.batchNumber.trim().equals(normalizedBatchNumber, ignoreCase = true)
+    }
+    val isInactiveExistingBatch = matchingBatch != null && matchingBatch.status != BatchStatus.ACTIVE
+    val isExpiryCompatibleWithExistingBatch = matchingBatch == null ||
+        parsedExpiryMs == 0L || parsedExpiryMs == matchingBatch.expiryDate
+    val isBatchValid = normalizedBatchNumber.isNotBlank() &&
+        !isInactiveExistingBatch &&
+        isExpiryCompatibleWithExistingBatch
     val isCostValid = costPriceStr.isBlank() || (costPriceStr.toDoubleOrNull() != null && costPrice >= 0.0)
     val isSellingValid = sellingPriceStr.isBlank() || (sellingPriceStr.toDoubleOrNull() != null && sellingPrice >= 0.0)
 
@@ -138,7 +155,11 @@ fun ReceiveStockDialog(
         title = {
             Column {
                 Text(
-                    text = if (hasExistingBatches) "Add New Batch" else "Receive Stock Intake",
+                    text = when {
+                        matchingBatch != null -> "Add to Existing Batch"
+                        hasExistingBatches -> "Add New Batch"
+                        else -> "Receive Initial Stock"
+                    },
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -238,11 +259,16 @@ fun ReceiveStockDialog(
                     },
                     label = { Text("Batch / Lot Number *") },
                     singleLine = true,
-                    isError = batchNumber.isBlank() || isDuplicateBatch,
+                    isError = !isBatchValid,
                     supportingText = when {
-                        batchNumber.isBlank() -> ({ Text("Enter the new batch / lot number.") })
-                        isDuplicateBatch -> ({ Text("This batch already exists for this product.") })
-                        else -> null
+                        batchNumber.isBlank() -> ({ Text("Enter the manufacturer's batch / lot number.") })
+                        isInactiveExistingBatch -> ({ Text("This lot is not active. Resolve its quarantine, damage or expiry status before receiving.") })
+                        matchingBatch != null && !isExpiryCompatibleWithExistingBatch -> ({ Text("The expiry date must match the date already recorded for this batch.") })
+                        matchingBatch != null && matchingBatch.expiryDate > 0L -> ({
+                            Text("Existing batch found. New quantity will be added to this lot; expiry: ${sdf.format(Date(matchingBatch.expiryDate))}.")
+                        })
+                        matchingBatch != null -> ({ Text("Existing batch found. Enter its valid expiry date to continue.") })
+                        else -> ({ Text("Use the actual batch number printed by the manufacturer.") })
                     },
                     modifier = Modifier.fillMaxWidth().testTag("receive_batch_input")
                 )
@@ -345,7 +371,11 @@ fun ReceiveStockDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Receiving...")
                 } else {
-                    Text(if (hasExistingBatches) "Add Batch" else "Confirm Intake")
+                    Text(when {
+                        matchingBatch != null -> "Add to Batch"
+                        hasExistingBatches -> "Add New Batch"
+                        else -> "Confirm Intake"
+                    })
                 }
             }
         },
