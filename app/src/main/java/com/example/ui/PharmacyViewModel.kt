@@ -3223,7 +3223,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         minStock: Int,
         category: String,
         price: Double = 0.0,
-        costPrice: Double = 0.0,
         id: Int = 0,
         updateStockStats: Boolean = false,
         addedQty: Int = 0,
@@ -3235,7 +3234,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         brand: String = "",
         reason: String = "Manual Adjustment",
         isFastMoving: Boolean? = null,
-        canonicalProductId: String = ""
+        canonicalProductId: String = "",
+        costPrice: Double = 0.0
     ) {
         viewModelScope.launch {
             var actualId = id
