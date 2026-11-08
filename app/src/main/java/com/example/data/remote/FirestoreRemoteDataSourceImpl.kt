@@ -2676,8 +2676,9 @@ class FirestoreRemoteDataSourceImpl(
                 throw SecurityException("Reassignment actor is not authorised for the active branch.")
             }
             val targetBranchAccess = getUserBranchAccessRemote(assigneeUid).getOrElse { throw it }
-            val targetHasBranchAccess = targetBranchAccess.any { it["branchId"] == branchId } ||
-                getPharmacistActiveBranchId(assigneeUid) == branchId
+            val targetHasBranchAccess = targetBranchAccess.any {
+                it["branchId"] == branchId && it["isApproved"] == true
+            } || getPharmacistActiveBranchId(assigneeUid) == branchId
             if (!targetHasBranchAccess) {
                 throw SecurityException("Selected assignee is not authorised for this branch.")
             }
