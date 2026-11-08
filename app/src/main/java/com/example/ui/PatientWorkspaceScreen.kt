@@ -285,7 +285,7 @@ fun PatientWorkspaceScreen(
                         items(refillItems, key = { it.medication.globalId }) { item ->
                             PatientRefillMedicationCard(
                                 item = item,
-                                inventoryItem = inventoryMeds.firstOrNull { it.id == item.medication.inventoryItemId },
+                                inventoryItem = resolveRefillInventoryItem(item.medication, inventoryMeds),
                                 onViewPatient = {
                                     query = ""
                                     filter = PatientFilter.ALL
@@ -354,6 +354,36 @@ private data class PatientRefillItem(
     val patient: Customer,
     val medication: CustomerMedication
 )
+
+/**
+ * Resolves a refill's inventory row without trusting a sender-device Room ID.
+ *
+ * A stable canonical product ID is authoritative when present. The local Room
+ * ID is only a legacy fallback for records that predate canonical linking.
+ * Ambiguous matches are deliberately treated as unlinked rather than guessing.
+ */
+internal fun resolveRefillInventoryItem(
+    medication: CustomerMedication,
+    inventoryItems: List<InventoryItem>
+): InventoryItem? {
+    val branchMatches: (InventoryItem) -> Boolean = { item ->
+        medication.branchId.isBlank() || item.branchId == medication.branchId
+    }
+
+    val canonicalProductId = medication.canonicalProductId.trim()
+    if (canonicalProductId.isNotBlank()) {
+        val matches = inventoryItems.filter {
+            branchMatches(it) && it.canonicalProductId.trim() == canonicalProductId
+        }
+        return matches.singleOrNull()
+    }
+
+    if (medication.inventoryItemId <= 0) return null
+    val legacyMatches = inventoryItems.filter {
+        branchMatches(it) && it.id == medication.inventoryItemId
+    }
+    return legacyMatches.singleOrNull()
+}
 
 private enum class RefillStatusFilter { ALL, OVERDUE, DUE_TODAY, DUE_SOON }
 
