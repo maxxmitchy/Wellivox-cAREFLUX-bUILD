@@ -5803,14 +5803,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
 
-            // 4. Rolling Cycle Count automatic tasks (7-day for fast-moving, 14-day for standard items)
+            // 4. Rolling Cycle Count automatic tasks (7-day for fast-moving, 14-day for standard items).
+            // New stock must receive a grace period: an item that has never been counted
+            // uses its last inventory activity as the initial cycle baseline. This avoids
+            // creating a reconciliation task immediately after a valid first stock intake.
+            fun cycleCountBaselineAt(item: InventoryItem): Long =
+                if (item.lastReconciledAt > 0L) item.lastReconciledAt else item.lastUpdated
+
             val reconciledCount = items.count { item ->
                 val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
-                item.lastReconciledAt >= cutoff
+                cycleCountBaselineAt(item) >= cutoff
             }
             val overdueItems = items.filter { item ->
                 val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
-                item.lastReconciledAt < cutoff && item.stockQuantity > 0
+                cycleCountBaselineAt(item) < cutoff && item.stockQuantity > 0
             }
             val cycleRatio = if (items.isNotEmpty()) reconciledCount.toFloat() / items.size.toFloat() else 1.0f
             val cycleRatioPctFormatted = String.format(java.util.Locale.US, "%.1f", cycleRatio * 100)
@@ -5861,14 +5867,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         task.taskType == "CYCLE_COUNT" &&
                         ((task.verifiedAt ?: task.createdAt) >= cutoffForTask)
                     }
-                    val recentlyReconciled = item.lastReconciledAt >= cutoffForTask
+                    val recentlyReconciled = cycleCountBaselineAt(item) >= cutoffForTask
 
                     if (!hasActiveTask && !recentTaskCompleted && !recentlyReconciled) {
-                        val lastRecStr = if (item.lastReconciledAt > 0) sdf.format(java.util.Date(item.lastReconciledAt)) else "Never"
+                        val baselineAt = cycleCountBaselineAt(item)
+                        val lastRecStr = if (item.lastReconciledAt > 0) {
+                            "Last physically counted: ${sdf.format(java.util.Date(item.lastReconciledAt))}"
+                        } else if (baselineAt > 0) {
+                            "Stock added/updated: ${sdf.format(java.util.Date(baselineAt))}"
+                        } else {
+                            "Never counted or updated"
+                        }
                         val cycleLabel = if (item.isFastMoving) "7-day high-velocity" else "14-day"
                         addOperationTask(
                             title = "$cyclePrefix ${item.name}$variantSuffix $itemTag",
-                            description = "Rolling $cycleLabel cycle count compliance ($reconciledCount/${items.size} reconciled, $cycleRatioPctFormatted%). Last counted: $lastRecStr. Verify physical shelf count of ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " • ${item.unitForm}" else ""} [Item ID: ${item.id}].",
+                            description = "Rolling $cycleLabel cycle count compliance ($reconciledCount/${items.size} in the current cycle, $cycleRatioPctFormatted%). $lastRecStr. Verify physical shelf count of ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " • ${item.unitForm}" else ""} [Item ID: ${item.id}].",
                             urgency = if (item.isFastMoving) "High" else "Medium",
                             category = "Clinical Intelligence",
                             assignedToName = null,
