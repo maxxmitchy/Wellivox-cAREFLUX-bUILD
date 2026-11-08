@@ -47,8 +47,7 @@ fun OperationsMyWorkView(
 
     val myAllTasks = remember(tasks, activeStaffName, currentUserId) {
         tasks.filter { task ->
-            task.assignedToName?.equals(activeStaffName, ignoreCase = true) == true ||
-                (!task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId)
+            !currentUserId.isNullOrBlank() && task.assignedToUid == currentUserId
         }
     }
 
