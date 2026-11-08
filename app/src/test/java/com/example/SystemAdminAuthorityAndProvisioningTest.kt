@@ -519,6 +519,7 @@ class SystemAdminAuthorityAndProvisioningTest {
     fun testNewlyProvisionedBranchReceivesIntendedFeatureFlagDefaults() {
         val branchMap = FirestoreRemoteDataSourceImpl.buildInitialBranchMap(
             finalBranchCode = "CF-100200",
+            pharmacyId = "pharmacy_test_100200",
             cleanName = "Careflux Test Pharmacy",
             cleanLga = "Ikeja",
             cleanState = "Lagos",
@@ -538,6 +539,7 @@ class SystemAdminAuthorityAndProvisioningTest {
 
         // Metadata and active status must be preserved
         assertEquals("CF-100200", branchMap["id"])
+        assertEquals("pharmacy_test_100200", branchMap["pharmacyId"])
         assertEquals("Careflux Test Pharmacy", branchMap["name"])
         assertEquals(true, branchMap["isActive"])
         assertEquals("new_manager_uid", branchMap["createdBy"])
