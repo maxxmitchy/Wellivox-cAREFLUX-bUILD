@@ -2672,9 +2672,15 @@ class FirestoreRemoteDataSourceImpl(
             return Result.failure(SecurityException("Task reassignment actor must be the authenticated user."))
         }
         return try {
-            if (getPharmacistActiveBranchId(actorUid) != branchId ||
-                getPharmacistActiveBranchId(assigneeUid) != branchId
-            ) throw SecurityException("Reassignment actor and target must both belong to the active branch.")
+            if (getPharmacistActiveBranchId(actorUid) != branchId) {
+                throw SecurityException("Reassignment actor is not authorised for the active branch.")
+            }
+            val targetBranchAccess = getUserBranchAccessRemote(assigneeUid).getOrElse { throw it }
+            val targetHasBranchAccess = targetBranchAccess.any { it["branchId"] == branchId } ||
+                getPharmacistActiveBranchId(assigneeUid) == branchId
+            if (!targetHasBranchAccess) {
+                throw SecurityException("Selected assignee is not authorised for this branch.")
+            }
 
             val role = getPharmacistRole(actorUid).orEmpty()
             val isSystemAdmin = getPharmacistIsSystemAdmin(actorUid)
