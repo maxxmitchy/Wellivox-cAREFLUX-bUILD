@@ -58,6 +58,37 @@ interface RemoteDataSource {
     suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any): Result<List<Map<String, Any>>>
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
+
+    /**
+     * Claims a branch task on the authoritative remote document. Implementations
+     * must use a server-side compare-and-set/transaction; a local Room update is
+     * not sufficient to arbitrate claims across devices.
+     */
+    suspend fun claimOperationTask(
+        branchId: String,
+        taskGlobalId: String,
+        claimantUid: String,
+        claimantName: String,
+        updatedDescription: String? = null
+    ): Result<Boolean> = Result.failure(
+        UnsupportedOperationException("Authoritative remote task claiming is not supported by this data source.")
+    )
+
+    /**
+     * Task upserts must preserve a remote claim when a stale local device submits
+     * unrelated task metadata. Firestore implementations provide transactional
+     * conflict handling; the default keeps simple test fakes source-compatible.
+     */
+    suspend fun upsertOperationTaskWithConflictCheck(
+        branchId: String,
+        taskGlobalId: String,
+        data: Map<String, Any?>
+    ): Result<Unit> = upsertDocument(
+        "branch_operation_tasks",
+        "${branchId}_${taskGlobalId}",
+        data
+    )
+
     suspend fun publishRescueListingAtomically(reservationId: String, listingId: String, batchGlobalId: String, ownerUid: String, branchId: String, listingData: Map<String, Any?>, now: Long): Result<Unit> = Result.failure(UnsupportedOperationException("Atomic rescue publication is not supported by this data source."))
 
     /**
