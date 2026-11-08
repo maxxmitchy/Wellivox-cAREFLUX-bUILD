@@ -5832,15 +5832,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     lastUpdated = item.lastUpdated
                 )
 
-            val reconciledCount = items.count { item ->
+            val cycleEligibleItems = items.filter { it.stockQuantity > 0 }
+            val reconciledCount = cycleEligibleItems.count { item ->
                 val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
                 cycleCountBaselineAt(item) >= cutoff
             }
-            val overdueItems = items.filter { item ->
+            val overdueItems = cycleEligibleItems.filter { item ->
                 val cutoff = if (item.isFastMoving) cutoff7Days else cutoff14Days
-                cycleCountBaselineAt(item) < cutoff && item.stockQuantity > 0
+                cycleCountBaselineAt(item) < cutoff
             }
-            val cycleRatio = if (items.isNotEmpty()) reconciledCount.toFloat() / items.size.toFloat() else 1.0f
+            val cycleRatio = if (cycleEligibleItems.isNotEmpty()) {
+                reconciledCount.toFloat() / cycleEligibleItems.size.toFloat()
+            } else 1.0f
             val cycleRatioPctFormatted = String.format(java.util.Locale.US, "%.1f", cycleRatio * 100)
 
             if (cycleRatio < 0.80f) {
@@ -5848,7 +5851,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 currentTasks.filter { !it.isCompleted && it.taskType == "CYCLE_COUNT" }.forEach { activeTask ->
                     val updatedDesc = activeTask.description.replace(
                         Regex("Rolling (?:14-day|7-day) cycle count compliance \\([^)]+\\)"),
-                        "Rolling cycle count compliance ($reconciledCount/${items.size} reconciled, $cycleRatioPctFormatted%)"
+                        "Rolling cycle count compliance ($reconciledCount/${cycleEligibleItems.size} reconciled, $cycleRatioPctFormatted%)"
                     )
                     if (updatedDesc != activeTask.description) {
                         val updatedTask = activeTask.copy(description = updatedDesc)
@@ -5903,7 +5906,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val cycleLabel = if (item.isFastMoving) "7-day high-velocity" else "14-day"
                         addOperationTask(
                             title = "$cyclePrefix ${item.name}$variantSuffix $itemTag",
-                            description = "Rolling $cycleLabel cycle count compliance ($reconciledCount/${items.size} in the current cycle, $cycleRatioPctFormatted%). $lastRecStr. Verify physical shelf count of ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " • ${item.unitForm}" else ""} [Item ID: ${item.id}].",
+                            description = "Rolling $cycleLabel cycle count compliance ($reconciledCount/${cycleEligibleItems.size} in the current cycle, $cycleRatioPctFormatted%). $lastRecStr. Verify physical shelf count of ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " • ${item.unitForm}" else ""} [Item ID: ${item.id}].",
                             urgency = if (item.isFastMoving) "High" else "Medium",
                             category = "Clinical Intelligence",
                             assignedToName = null,
