@@ -146,8 +146,6 @@ fun ReceiveStockDialog(
     val isExpiryCompatibleWithExistingBatch = matchingBatch == null ||
         parsedExpiryMs == 0L || parsedExpiryMs == matchingBatch.expiryDate
     val isBatchValid = normalizedBatchNumber.isNotBlank() &&
-        !normalizedBatchNumber.startsWith("LOT-", ignoreCase = true) &&
-        !normalizedBatchNumber.startsWith("BAT-", ignoreCase = true) &&
         !normalizedBatchNumber.startsWith("MIGRATED-LEGACY-", ignoreCase = true) &&
         !normalizedBatchNumber.equals("N/A", ignoreCase = true) &&
         !normalizedBatchNumber.equals("None", ignoreCase = true) &&
