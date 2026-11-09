@@ -513,8 +513,10 @@ service cloud.firestore {
           ) ||
           (
             (isAdmin() || isBranchManager(branchId) || isBranchCreator(branchId)) &&
-            ('pharmacyId' in resource.data) &&
-            request.resource.data.pharmacyId == resource.data.pharmacyId
+            (
+              (!('pharmacyId' in resource.data) && !('pharmacyId' in request.resource.data)) ||
+              (('pharmacyId' in resource.data) && request.resource.data.pharmacyId == resource.data.pharmacyId)
+            )
           )
         );
 
