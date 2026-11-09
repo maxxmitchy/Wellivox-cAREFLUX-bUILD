@@ -1468,6 +1468,87 @@ test('93. Branches_ManagementBoundariesEnforced: Non-managers cannot modify bran
   await assertFails(dbPharm.doc('branches/BRANCH_A').delete());
 });
 
+test('LegacyPharmacyIdentity_CreatorCanAtomicallyCreateAndLinkOwnedWorkspace', async () => {
+  const db = testEnv.authenticatedContext('creator_a').firestore();
+  const batch = db.batch();
+  batch.set(db.doc('pharmacies/legacy_creator_a'), {
+    id: 'legacy_creator_a', name: 'Branch Alpha', ownerUid: 'creator_a',
+    createdBy: 'creator_a', status: 'active', timezone: 'Africa/Lagos', schemaVersion: 1
+  });
+  batch.update(db.doc('branches/BRANCH_A'), { pharmacyId: 'legacy_creator_a' });
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(db.doc('pharmacies/legacy_creator_a').get());
+});
+
+test('LegacyPharmacyIdentity_ManagerCannotLinkEvenWhenTheyOwnWorkspace', async () => {
+  const db = getManagerAContext().firestore();
+  const batch = db.batch();
+  batch.set(db.doc('pharmacies/manager_owned'), {
+    id: 'manager_owned', name: 'Manager Workspace', ownerUid: 'manager_a',
+    createdBy: 'manager_a', status: 'active', timezone: 'Africa/Lagos', schemaVersion: 1
+  });
+  batch.update(db.doc('branches/BRANCH_A'), { pharmacyId: 'manager_owned' });
+  await assertFails(batch.commit());
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    assert.equal((await context.firestore().doc('pharmacies/manager_owned').get()).exists, false);
+  });
+});
+
+test('LegacyPharmacyIdentity_CannotLinkAnotherUsersWorkspace', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('pharmacies/owned_by_b').set({
+      id: 'owned_by_b', name: 'Other Workspace', ownerUid: 'pharm_b',
+      createdBy: 'pharm_b', status: 'active', timezone: 'Africa/Lagos', schemaVersion: 1
+    });
+  });
+  const db = testEnv.authenticatedContext('creator_a').firestore();
+  await assertFails(db.doc('branches/BRANCH_A').update({ pharmacyId: 'owned_by_b' }));
+});
+
+test('LegacyPharmacyIdentity_LinkCannotBeCombinedWithOtherBranchChanges', async () => {
+  const db = testEnv.authenticatedContext('creator_a').firestore();
+  const batch = db.batch();
+  batch.set(db.doc('pharmacies/combined_change'), {
+    id: 'combined_change', name: 'Branch Alpha', ownerUid: 'creator_a',
+    createdBy: 'creator_a', status: 'active', timezone: 'Africa/Lagos', schemaVersion: 1
+  });
+  batch.update(db.doc('branches/BRANCH_A'), {
+    pharmacyId: 'combined_change', name: 'Unexpected Rename'
+  });
+  await assertFails(batch.commit());
+});
+
+test('LegacyPharmacyIdentity_ExistingIdentityCannotBeReplaced', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('pharmacies/original_identity').set({
+      id: 'original_identity', name: 'Branch Alpha', ownerUid: 'creator_a',
+      createdBy: 'creator_a', status: 'active', timezone: 'Africa/Lagos', schemaVersion: 1
+    });
+    await db.doc('branches/BRANCH_A').update({ pharmacyId: 'original_identity' });
+  });
+  const db = testEnv.authenticatedContext('creator_a').firestore();
+  await assertFails(db.doc('branches/BRANCH_A').update({ pharmacyId: 'replacement_identity' }));
+});
+
+test('LegacyPharmacyIdentity_NullAndBlankLegacyValuesCanBeLinkedOnce', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('branches/LEGACY_NULL').set({ id: 'LEGACY_NULL', name: 'Null Legacy', createdBy: 'creator_a', pharmacyId: null });
+    await db.doc('branches/LEGACY_BLANK').set({ id: 'LEGACY_BLANK', name: 'Blank Legacy', createdBy: 'creator_a', pharmacyId: '' });
+  });
+  const db = testEnv.authenticatedContext('creator_a').firestore();
+  const batch = db.batch();
+  for (const [branchId, pharmacyId] of [['LEGACY_NULL', 'linked_null'], ['LEGACY_BLANK', 'linked_blank']]) {
+    batch.set(db.doc('pharmacies/' + pharmacyId), {
+      id: pharmacyId, name: branchId, ownerUid: 'creator_a',
+      createdBy: 'creator_a', status: 'active', timezone: 'Africa/Lagos', schemaVersion: 1
+    });
+    batch.update(db.doc('branches/' + branchId), { pharmacyId });
+  }
+  await assertSucceeds(batch.commit());
+});
+
 test('94. QueryIsolation_MultiBranchInQueryRejected: Queries combining multiple branch IDs fail closed', async () => {
   const dbA = getPharmAContext().firestore();
 
