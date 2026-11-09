@@ -667,6 +667,19 @@ class PharmacyRepository(
     suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit> =
         updateBranchFeatures("", branchId, features)
 
+    suspend fun linkLegacyBranchToOwnedPharmacy(callerUid: String, branchId: String, branchName: String): Result<String> {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank() || callerUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("An authenticated user and branch are required."))
+        }
+        val branch = remoteDataSource.getDocument("branches", cleanBranchId).getOrElse { return Result.failure(it) }
+            ?: return Result.failure(NoSuchElementException("Branch not found."))
+        if ((branch["createdBy"] as? String)?.trim() != callerUid) {
+            return Result.failure(SecurityException("Only the original branch creator can establish its pharmacy identity."))
+        }
+        return remoteDataSource.linkLegacyBranchToOwnedPharmacy(cleanBranchId, branchName.trim())
+    }
+
     suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit> {
         val remoteResult = remoteDataSource.deletePharmacist(pharmacistUid, branchId, role)
         if (remoteResult.isSuccess) {
