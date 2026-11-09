@@ -476,6 +476,7 @@ fun OperationsWorkspace(
                 OperationsSubTab.TASK_QUEUE -> {
                     OperationsTaskQueueView(
                         tasks = operationTasks,
+                        inventoryItems = totalInventory,
                         activeStaffName = activeStaffName,
                         currentUserId = currentUserId,
                         isManager = isManager,
