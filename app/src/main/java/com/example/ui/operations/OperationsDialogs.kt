@@ -221,6 +221,12 @@ fun OperationsComplianceDialog(
         }
     }
 
+    LaunchedEffect(task.id, presetVerificationNotes) {
+        if (complianceNotes.isBlank()) {
+            complianceNotes = presetVerificationNotes.firstOrNull().orEmpty()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!isSavingCompliance) onDismiss() },
         title = {
@@ -498,210 +504,64 @@ fun OperationsComplianceDialog(
                             }
                         }
 
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Verification Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
-                                TextButton(
-                                    onClick = { showCustomNoteInput = !showCustomNoteInput },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (showCustomNoteInput) "Hide" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                presetVerificationNotes.take(2).forEach { preset ->
-                                    val isSelected = complianceNotes == preset
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { complianceNotes = preset },
-                                        label = { Text(preset, fontSize = 10.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
-                                            selectedLabelColor = TealPrimary,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            labelColor = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isSelected,
-                                            borderColor = AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
-                                            selectedBorderColor = TealPrimary
-                                        )
-                                    )
-                                }
-                            }
-                            if (showCustomNoteInput || complianceNotes.isBlank()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(
-                                    value = complianceNotes,
-                                    onValueChange = { complianceNotes = it },
-                                    label = { Text("Low-Stock Verification Notes", fontSize = 12.sp) },
-                                    placeholder = { Text("Record shelf quantity, location, or replenishment observation") },
-                                    minLines = 2,
-                                    maxLines = 3,
-                                    modifier = Modifier.fillMaxWidth().testTag("low_stock_notes_input")
-                                )
-                            }
-                        }
-                    }
-                } else if (isCycleCount) {
-                    val systemQuantity = cycleCountTargetBatch?.stockQuantity ?: cycleCountItem?.stockQuantity
-                    val targetLabel = when {
-                        cycleCountTargetBatch != null -> "Batch ${cycleCountTargetBatch.batchNumber}"
-                        cycleCountItem != null -> "${cycleCountItem.name}${if (cycleCountItem.dosage.isNotBlank()) " • ${cycleCountItem.dosage}" else ""}"
-                        else -> "Linked inventory item"
-                    }
-                    val quantityLabel = if (cycleCountUsesBatchQuantity) "Counted Batch Quantity (Units) *" else "Counted Physical Quantity (Units) *"
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(top = 2.dp)
-                    ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
-                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("CYCLE COUNT", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                Text(targetLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    text = when {
-                                        systemQuantity == null -> "System quantity unavailable"
-                                        cycleCountUsesBatchQuantity -> "System batch quantity: $systemQuantity units"
-                                        else -> "System stock: $systemQuantity units"
-                                    },
+                                    "Verification note",
                                     fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = AppThemeManager.slateTextMedium
                                 )
-                                if (cycleCountActiveBatches.size > 1 && !cycleCountUsesBatchQuantity) {
-                                    Text(
-                                        text = "${cycleCountActiveBatches.size} active batches linked to this item",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = AppThemeManager.pendingOrange
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = if (cycleCountUsesBatchQuantity) {
-                                "Count the physical units in the assigned batch. The verified quantity will reconcile that batch and update the item total."
-                            } else {
-                                "Count the physical units on the shelf and enter the observed quantity. Careflux will reconcile the inventory only after verification."
-                            },
-                            fontSize = 11.sp,
-                            color = AppThemeManager.slateTextMedium
-                        )
-
-                        OutlinedTextField(
-                            value = auditCountedQuantityString,
-                            onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
-                            label = { Text(quantityLabel, fontSize = 12.sp) },
-                            placeholder = { Text("Enter physical count") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = TealPrimary,
-                                focusedLabelColor = TealPrimary,
-                                unfocusedBorderColor = if (auditCountedQuantityString.isBlank()) AppThemeManager.warningRed else AppThemeManager.unfocusedTextFieldBorder
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("cycle_count_qty_input")
-                        )
-
-                        cycleCountVariance?.let { variance ->
-                            val varianceLabel = when {
-                                variance > 0 -> "+$variance units"
-                                variance < 0 -> "$variance units"
-                                else -> "No variance"
-                            }
-                            Text(
-                                text = "Variance: $varianceLabel",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (variance == 0) AppThemeManager.okGreen else AppThemeManager.pendingOrange
-                            )
-                        }
-
-                        if (cycleCountNeedsBatchSpecificTask) {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRed.copy(alpha = 0.08f)),
-                                border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.3f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "This item has multiple active batches. A discrepancy cannot be assigned safely without a batch-specific task. The count is blocked rather than guessing which lot changed.",
-                                    modifier = Modifier.padding(10.dp),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AppThemeManager.warningRed
-                                )
-                            }
-                        }
-
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Verification Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                                 TextButton(
                                     onClick = { showCustomNoteInput = !showCustomNoteInput },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                 ) {
-                                    Icon(Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (showCustomNoteInput) "Hide" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                presetVerificationNotes.take(2).forEach { preset ->
-                                    val isSelected = complianceNotes == preset
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { complianceNotes = preset },
-                                        label = { Text(preset, fontSize = 10.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
-                                            selectedLabelColor = TealPrimary,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            labelColor = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isSelected,
-                                            borderColor = AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
-                                            selectedBorderColor = TealPrimary
-                                        )
+                                    Text(
+                                        if (showCustomNoteInput) "Done" else "Edit",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TealPrimary
                                     )
                                 }
                             }
-                            if (showCustomNoteInput || complianceNotes.isBlank()) {
-                                Spacer(modifier = Modifier.height(6.dp))
+                            if (showCustomNoteInput) {
                                 OutlinedTextField(
                                     value = complianceNotes,
                                     onValueChange = { complianceNotes = it },
-                                    label = { Text("Cycle Count Notes", fontSize = 12.sp) },
-                                    placeholder = { Text("Record any discrepancy or shelf observation") },
+                                    label = { Text("Add verification details", fontSize = 12.sp) },
+                                    placeholder = { Text("Add anything unusual you observed") },
                                     minLines = 2,
                                     maxLines = 3,
                                     modifier = Modifier.fillMaxWidth().testTag("cycle_count_notes_input")
                                 )
+                                Text(
+                                    "The suggested note is already filled in. Add or change details only if needed.",
+                                    fontSize = 10.sp,
+                                    color = AppThemeManager.slateTextMedium
+                                )
+                            } else {
+                                Text(
+                                    text = complianceNotes,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                        .testTag("cycle_count_selected_note")
+                                )
+                                Text(
+                                    "Already filled in · tap Edit to add details",
+                                    fontSize = 10.sp,
+                                    color = AppThemeManager.slateTextMedium
+                                )
                             }
+                        }
                         }
                     }
                 } else if (isStockTransfer) {
