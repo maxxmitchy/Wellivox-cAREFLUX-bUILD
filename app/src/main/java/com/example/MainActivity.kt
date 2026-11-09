@@ -577,6 +577,7 @@ fun PharmacyRootScreen(
     val isClinicalEnabled by viewModel.isClinicalEnabled.collectAsStateWithLifecycle()
     val isMessagingEnabled by viewModel.isMessagingEnabled.collectAsStateWithLifecycle()
     val isMarketplaceEnabled by viewModel.isMarketplaceEnabled.collectAsStateWithLifecycle()
+    val isRescueMarketplaceEnabled by viewModel.isRescueMarketplaceEnabled.collectAsStateWithLifecycle()
     val isProcurementEnabled by viewModel.isProcurementEnabled.collectAsStateWithLifecycle()
     val keyRequests by viewModel.keyRequests.collectAsStateWithLifecycle()
     val lastFailedSmsLog by viewModel.lastFailedSmsLog.collectAsStateWithLifecycle()
@@ -604,8 +605,8 @@ fun PharmacyRootScreen(
             activeTab = "inventory"
         }
     }
-    LaunchedEffect(isMarketplaceEnabled) {
-        if (!isMarketplaceEnabled && activeTab == "rescue_marketplace") {
+    LaunchedEffect(isRescueMarketplaceEnabled) {
+        if (!isRescueMarketplaceEnabled && activeTab == "rescue_marketplace") {
             activeTab = "inventory"
         }
     }
@@ -763,7 +764,7 @@ fun PharmacyRootScreen(
                     icon = { Icon(Icons.Filled.Campaign, contentDescription = "Pharmacy Promotions", modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
-                if (isMarketplaceEnabled) {
+                if (isRescueMarketplaceEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = {
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
