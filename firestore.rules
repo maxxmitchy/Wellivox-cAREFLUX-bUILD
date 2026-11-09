@@ -504,6 +504,7 @@ service cloud.firestore {
         request.resource.data.createdBy == resource.data.createdBy &&
         (
           (
+            isApprovedStaff() &&
             isBranchCreator(branchId) &&
             (!('pharmacyId' in resource.data) || resource.data.pharmacyId == null || resource.data.pharmacyId == '') &&
             request.resource.data.pharmacyId is string &&
