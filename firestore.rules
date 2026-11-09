@@ -495,23 +495,25 @@ service cloud.firestore {
         request.resource.data.createdBy == request.auth.uid &&
         isOwnedActivePharmacy(request.resource.data.pharmacyId);
 
-      // Existing legacy branches may be linked once by their creator/manager
-      // to a pharmacy record they own. Once linked, the parent identity cannot
-      // be changed by ordinary branch profile updates.
+      // A legacy identity link is a creator-only, one-time operation. It must
+      // be the sole branch-field mutation in the same atomic write that creates
+      // an active pharmacy workspace owned by the authenticated creator.
+      // Existing manager/admin branch edits remain valid only when identity is unchanged.
       allow update: if isAuth() &&
-        (isAdmin() || isBranchManager(branchId) || isBranchCreator(branchId)) &&
         request.resource.data.id == resource.data.id &&
         request.resource.data.createdBy == resource.data.createdBy &&
         (
           (
-            !('pharmacyId' in resource.data) &&
-            (
-              !('pharmacyId' in request.resource.data) ||
-              isOwnedActivePharmacy(request.resource.data.pharmacyId)
-            )
+            isBranchCreator(branchId) &&
+            (!('pharmacyId' in resource.data) || resource.data.pharmacyId == null || resource.data.pharmacyId == '') &&
+            request.resource.data.pharmacyId is string &&
+            request.resource.data.pharmacyId != '' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacyId']) &&
+            isOwnedActivePharmacy(request.resource.data.pharmacyId)
           ) ||
           (
-            'pharmacyId' in resource.data &&
+            (isAdmin() || isBranchManager(branchId) || isBranchCreator(branchId)) &&
+            ('pharmacyId' in resource.data) &&
             request.resource.data.pharmacyId == resource.data.pharmacyId
           )
         );
