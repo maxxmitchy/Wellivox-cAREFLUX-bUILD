@@ -10,17 +10,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -33,13 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.data.InventoryBatch
 import com.example.data.InventoryItem
 import com.example.ui.theme.CarefluxTheme
@@ -47,11 +47,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val InventoryTeal = Color(0xFF07877F)
-private val InventoryTealDark = Color(0xFF08756F)
-private val InventoryMuted = Color(0xFF64748B)
-private val InventoryDivider = Color(0xFFDCE4EC)
-
+/**
+ * Compact, operational inventory card.
+ *
+ * Keeps stock evaluation and every action callback owned by the existing
+ * inventory workflow. This composable only changes presentation.
+ */
 @Composable
 fun InventoryItemCard(
     item: InventoryItem,
@@ -74,84 +75,108 @@ fun InventoryItemCard(
         ?: "—"
 
     val statusColor = when {
-        status.isOutOfStock || status.isExpired || status.hasExpiredBatch -> Color(0xFFB42318)
-        status.isLowStock -> Color(0xFFB95C00)
-        status.isExpiringSoon || status.hasExpiringBatch -> Color(0xFFB45309)
-        status.needsReview -> Color(0xFF2449C5)
-        else -> Color(0xFF087443)
+        status.isOutOfStock || status.isExpired || status.hasExpiredBatch -> CarefluxTheme.colors.error
+        status.isLowStock -> CarefluxTheme.colors.warning
+        status.isExpiringSoon || status.hasExpiringBatch -> CarefluxTheme.colors.warning
+        status.needsReview -> CarefluxTheme.colors.info
+        else -> CarefluxTheme.colors.success
     }
     val quantityColor = when {
-        status.isOutOfStock || status.isExpired || status.hasExpiredBatch -> Color(0xFFD71920)
-        status.isLowStock -> Color(0xFFD97706)
-        status.needsReview -> Color(0xFF2454E8)
-        else -> InventoryTealDark
+        status.isOutOfStock || status.isExpired || status.hasExpiredBatch -> CarefluxTheme.colors.error
+        status.isLowStock -> CarefluxTheme.colors.warning
+        status.needsReview -> CarefluxTheme.colors.info
+        else -> CarefluxTheme.colors.primary
+    }
+    val reviewHint = when {
+        status.hasBatchDiscrepancy -> "Batch mismatch · Review"
+        status.needsReview && !status.isLowStock -> "Reconciliation due"
+        else -> null
     }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight()
+            .heightIn(min = 188.dp)
             .testTag(testTag),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
-        border = BorderStroke(1.dp, Color(0xFFE5EAF0)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            // Product identity: stable two-line title, one-line formulation.
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 43.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.Top
             ) {
-
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = item.name.ifBlank { "Unnamed medicine" },
-                        fontSize = 16.sp,
-                        lineHeight = 19.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = CarefluxTheme.colors.onSurface,
                         maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("inventory_item_card_name_${item.id}")
+                    )
+                    val dosage = listOf(item.dosage, item.unitForm)
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" · ")
+                    Text(
+                        text = dosage.ifBlank { " " },
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val dosage = listOf(item.dosage, item.unitForm).map { it.trim() }
-                        .filter { it.isNotBlank() }.distinct().joinToString(" · ")
-                    if (dosage.isNotBlank()) {
-                        Text(
-                            text = dosage,
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            color = InventoryMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                     if (cartQuantity > 0) {
                         Text(
                             text = "In dispense cart · $cartQuantity",
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF2454E8),
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CarefluxTheme.colors.info,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
                 Box {
                     IconButton(
                         onClick = { actionMenuExpanded = true },
-                        modifier = Modifier.size(36.dp).testTag("inventory_item_card_menu_${item.id}")
+                        modifier = Modifier
+                            .size(28.dp)
+                            .testTag("inventory_item_card_menu_${item.id}")
                     ) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More stock actions", tint = Color(0xFF475569))
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More stock actions",
+                            tint = CarefluxTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
-                    DropdownMenu(expanded = actionMenuExpanded, onDismissRequest = { actionMenuExpanded = false }) {
+                    DropdownMenu(
+                        expanded = actionMenuExpanded,
+                        onDismissRequest = { actionMenuExpanded = false }
+                    ) {
                         DropdownMenuItem(
                             text = { Text("View details / Edit item") },
                             onClick = { actionMenuExpanded = false; onSelect() }
@@ -173,91 +198,124 @@ fun InventoryItemCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            // Status and quantity share one compact visual block.
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
                     Text(
                         text = status.label.uppercase(Locale.getDefault()),
                         modifier = Modifier.testTag("inventory_item_card_status_${item.id}"),
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        letterSpacing = 0.4.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        letterSpacing = 0.45.sp,
+                        fontWeight = FontWeight.Bold,
                         color = statusColor,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "${item.stockQuantity} ${if (item.stockQuantity == 1) "unit" else "units"}",
-                        fontSize = 24.sp,
-                        lineHeight = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = quantityColor,
-                        maxLines = 1,
-                        softWrap = false
-                    )
                 }
-
+                Text(
+                    text = "${item.stockQuantity} ${if (item.stockQuantity == 1) "unit" else "units"}",
+                    fontSize = 22.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                    color = quantityColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag("inventory_item_card_quantity_${item.id}")
+                )
             }
 
-            androidx.compose.material3.HorizontalDivider(color = InventoryDivider)
+            HorizontalDivider(
+                color = CarefluxTheme.colors.divider.copy(alpha = 0.9f),
+                thickness = 1.dp
+            )
 
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    InventoryMetadataText(
-                        modifier = Modifier.weight(1f),
-                        label = "PRICE",
-                        value = if (item.price > 0.0) "₦${"%,.2f".format(Locale.US, item.price)}" else "Not set",
-                        valueTag = "inventory_item_card_price_${item.id}"
-                    )
-                    Box(modifier = Modifier.width(1.dp).height(39.dp).background(InventoryDivider))
-                    InventoryMetadataText(
-                        modifier = Modifier.weight(1f),
-                        label = "EXPIRY",
-                        value = expiryLabel,
-                        valueColor = when {
-                            status.isExpired || status.hasExpiredBatch -> Color(0xFFD71920)
-                            status.isExpiringSoon || status.hasExpiringBatch -> Color(0xFFB45309)
-                            else -> CarefluxTheme.colors.onSurface
-                        },
-                        valueTag = "inventory_item_card_expiry_${item.id}"
-                    )
-                }
-            }
-
+            // Price and nearest expiry remain the two primary supporting facts.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 38.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                InventoryMetadataText(
+                    modifier = Modifier.weight(1f),
+                    label = "PRICE",
+                    value = if (item.price > 0.0) {
+                        "₦${"%,.2f".format(Locale.US, item.price)}"
+                    } else {
+                        "Not set"
+                    },
+                    valueTag = "inventory_item_card_price_${item.id}"
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(36.dp)
+                        .background(CarefluxTheme.colors.divider)
+                )
+                InventoryMetadataText(
+                    modifier = Modifier.weight(1f),
+                    label = "EXPIRY",
+                    value = expiryLabel,
+                    valueColor = when {
+                        status.isExpired || status.hasExpiredBatch -> CarefluxTheme.colors.error
+                        status.isExpiringSoon || status.hasExpiringBatch -> CarefluxTheme.colors.warning
+                        else -> CarefluxTheme.colors.onSurface
+                    },
+                    valueTag = "inventory_item_card_expiry_${item.id}"
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // Batch/reconciliation context is deliberately concise and never hidden.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "${activeBatchCount} ${if (activeBatchCount == 1) "batch" else "batches"}",
-                    fontSize = 10.sp,
-                    lineHeight = 13.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = CarefluxTheme.colors.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
                     modifier = Modifier.testTag("inventory_item_card_batches_${item.id}")
                 )
-                if (status.hasBatchDiscrepancy || status.needsReview && !status.isLowStock) {
+                if (reviewHint != null) {
                     Text(
-                        text = if (status.hasBatchDiscrepancy) "Batch totals differ from recorded stock. Review required."
-                        else "Stock reconciliation is due.",
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
-                        color = statusColor,
+                        text = reviewHint,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        color = if (status.hasBatchDiscrepancy) {
+                            CarefluxTheme.colors.error
+                        } else {
+                            CarefluxTheme.colors.warning
+                        },
+                        fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).testTag("inventory_item_card_review_hint_${item.id}")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("inventory_item_card_review_hint_${item.id}")
                     )
                 }
             }
-
-            // Keep card content compact; all item actions live in the ellipsis menu.
         }
     }
 }
@@ -272,22 +330,22 @@ private fun InventoryMetadataText(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
             text = label,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            letterSpacing = 0.35.sp,
-            fontWeight = FontWeight.Medium,
-            color = InventoryMuted,
+            fontSize = 8.sp,
+            lineHeight = 10.sp,
+            letterSpacing = 0.55.sp,
+            fontWeight = FontWeight.Bold,
+            color = CarefluxTheme.colors.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = valueColor,
             maxLines = 2,
