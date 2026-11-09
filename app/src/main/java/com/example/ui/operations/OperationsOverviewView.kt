@@ -223,7 +223,7 @@ fun OperationsOverviewView(
             item {
                 OperationsRuntimeForensicsPanel(
                     viewModel = viewModel,
-                    initiallyExpanded = true
+                    initiallyExpanded = false
                 )
             }
         }
