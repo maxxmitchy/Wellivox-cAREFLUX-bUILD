@@ -4943,8 +4943,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         dueTimestamp: Long? = null,
         inventoryBatchId: Int? = null,
         inventoryBatchGlobalId: String? = null
-    ) {
-        viewModelScope.launch {
+    ): kotlinx.coroutines.Job {
+        return viewModelScope.launch {
             val localId = (100000..999999).random()
             val branchId = getActiveBranchId()
             val userUid = getCurrentUserUid()
@@ -5784,6 +5784,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val activeTasks = currentTasks.filter { !it.isCompleted }
 
             var dispatchedCount = 0
+            val taskCreationJobs = mutableListOf<kotlinx.coroutines.Job>()
 
             // 1. Low stock automatic verification tasks (with 7-day grace window check).
             // Zero-stock catalogue membership without physical batch stock is valid and
@@ -5814,7 +5815,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val recentlyReconciled = item.lastReconciledAt >= cutoff7Days
 
                 if (!hasActiveTask && !recentTaskCompleted && !recentlyReconciled) {
-                    addOperationTask(
+                    taskCreationJobs += addOperationTask(
                         title = "Inventory Verification: ${item.name}$variantSuffix $itemTag",
                         description = "Stock low (${item.stockQuantity} remaining, min ${item.minRequiredStock}). Verify shelf count & reconcile discrepancies for ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " [${item.unitForm}]" else ""} [Item ID: ${item.id}].",
                         urgency = "High",
@@ -5900,7 +5901,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         .minByOrNull { it.expiryDate }
                         ?: branchBatches.firstOrNull { it.status == com.example.data.BatchStatus.ACTIVE && it.batchNumber == item.batchNumber }
 
-                    addOperationTask(
+                    taskCreationJobs += addOperationTask(
                         title = "Expiry Shelf Audit: ${item.name}$variantSuffix $itemTag",
                         description = desc,
                         urgency = urgencyStr,
@@ -5979,7 +5980,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     if (!hasActiveTask && !recentTaskCompleted && !recentlyReconciled) {
                         val lastRecStr = if (item.lastReconciledAt > 0) sdf.format(java.util.Date(item.lastReconciledAt)) else "Never"
                         val cycleLabel = if (item.isFastMoving) "7-day high-velocity" else "14-day"
-                        addOperationTask(
+                        taskCreationJobs += addOperationTask(
                             title = "$cyclePrefix ${item.name}$variantSuffix $itemTag",
                             description = "Rolling $cycleLabel cycle count compliance ($reconciledCount/${items.size} reconciled, $cycleRatioPctFormatted%). Last counted: $lastRecStr. Verify physical shelf count of ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""}${if (item.unitForm.isNotBlank()) " • ${item.unitForm}" else ""} [Item ID: ${item.id}].",
                             urgency = if (item.isFastMoving) "High" else "Medium",
@@ -5993,6 +5994,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
             }
+            // The callback is a completion signal, so wait for every task write/outbox
+            // operation started by this sweep before exposing the final task list.
+            taskCreationJobs.forEach { it.join() }
             onFinished(dispatchedCount)
         }
     }
