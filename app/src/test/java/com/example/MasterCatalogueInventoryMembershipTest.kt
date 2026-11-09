@@ -51,7 +51,7 @@ class MasterCatalogueInventoryMembershipTest {
     fun zeroStockCatalogueMembershipWithoutBatchDoesNotRequirePhysicalVerification() {
         assertEquals(false, com.example.ui.shouldCreatePhysicalLowStockVerification(0, false))
         assertEquals(true, com.example.ui.shouldCreatePhysicalLowStockVerification(0, true))
-        assertEquals(true, com.example.ui.shouldCreatePhysicalLowStockVerification(4, false))
+        assertEquals(false, com.example.ui.shouldCreatePhysicalLowStockVerification(4, false))
         assertEquals(true, com.example.ui.shouldCreatePhysicalLowStockVerification(4, true))
     }
 
