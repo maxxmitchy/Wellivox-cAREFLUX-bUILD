@@ -1155,9 +1155,7 @@ private fun PatientWorkspaceDetailSheet(
                                         }
                                     }
                                     Row(
-                                        Modifier.fillMaxWidth().padding(top = 10.dp)
-                                            .border(width = 0.dp, color = Color.Transparent)
-                                            .then(Modifier),
+                                        Modifier.fillMaxWidth().padding(top = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(Modifier.size(6.dp).background(Color(0xFF4BD5A0), CircleShape))
