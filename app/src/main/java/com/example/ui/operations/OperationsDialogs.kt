@@ -418,7 +418,32 @@ fun OperationsComplianceDialog(
                             modifier = Modifier.fillMaxWidth().testTag("transfer_receipt_notes_input"))
                     }
                 } else if (isExpiryTask || isInventoryTask) {
-                    if (isCycleCount) {
+                    if (isQuarantineTask) {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 2.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                                .border(1.dp, AppThemeManager.warningRed.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(11.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("QUARANTINE STOCK", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.warningRed)
+                                Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Keep the affected stock separate from dispensable inventory until it has been reviewed.", fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("✓", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(complianceNotes.ifBlank { "Affected stock identified and segregated for review." }, fontSize = 10.sp,
+                                    color = AppThemeManager.slateTextMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { showCustomNoteInput = !showCustomNoteInput }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                                    Text(if (showCustomNoteInput) "Done" else "Edit note", fontSize = 10.sp, color = TealPrimary)
+                                }
+                            }
+                            if (showCustomNoteInput) OutlinedTextField(value = complianceNotes, onValueChange = { complianceNotes = it },
+                                placeholder = { Text("Add reason or handling details") }, minLines = 2, maxLines = 3,
+                                modifier = Modifier.fillMaxWidth().testTag("quarantine_notes_input"))
+                            if (task.inventoryItemId == null || task.inventoryItemId <= 0) {
+                                Text("A valid inventory item is required before quarantine can proceed.", fontSize = 10.sp, color = AppThemeManager.warningRed)
+                            }
+                        }
+                    } else if (isCycleCount) {
                         val systemQuantity = cycleCountTargetBatch?.stockQuantity ?: cycleCountItem?.stockQuantity
                         val cycleItemLabel = when {
                             cycleCountItem == null -> "Linked inventory item unavailable"
@@ -1034,6 +1059,7 @@ fun OperationsComplianceDialog(
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && transferReceivedQuantityString.trim().toIntOrNull() == transferRequestedQuantity && transferRequestedQuantity > 0 && complianceNotes.trim().length >= 5) ||
                     (((isExpiryTask && expiryItem != null) || (isCycleCount && cycleCountItem != null && (cycleCountTargetBatch?.stockQuantity != null || cycleCountItem.stockQuantity != null)) || (isInventoryTask && !isLowStockVerification && !isCycleCount)) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
+                    (isQuarantineTask && task.inventoryItemId != null && task.inventoryItemId > 0 && complianceNotes.trim().length >= 5) ||
                     (isLowStockVerification && lowStockItem != null && lowStockSystemQuantity != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && selectedFollowUpOutcome != "Unable to reach patient" && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
                     (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
