@@ -146,6 +146,12 @@ fun OperationsComplianceDialog(
     val expiryDaysRemaining = if (expiryDate > 0L) {
         ((expiryDate - System.currentTimeMillis()) / (1000L * 60 * 60 * 24)).toInt()
     } else null
+    val expiryStatus = when {
+        expiryDaysRemaining == null -> "Date unavailable"
+        expiryDaysRemaining < 0 -> "Expired"
+        expiryDaysRemaining == 0 -> "Expires today"
+        else -> "Expires in $expiryDaysRemaining days"
+    }
     val expiryVariance = auditCountedQuantityString.toIntOrNull()?.let { counted ->
         expirySystemQuantity?.let { counted - it }
     }
