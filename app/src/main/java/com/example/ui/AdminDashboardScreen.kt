@@ -2273,7 +2273,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     var fCarefluxAi by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["carefluxAiEnabled"] as? Boolean ?: true) }
                     var fClinical by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["clinicalEnabled"] as? Boolean ?: true) }
                     var fMessaging by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["messagingEnabled"] as? Boolean ?: true) }
-                    var fMarketplace by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["marketplaceEnabled"] as? Boolean ?: true) }
+                    var fRescueMarketplace by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["rescueMarketplaceEnabled"] as? Boolean ?: false) }
                     var fProcurement by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["procurementEnabled"] as? Boolean ?: true) }
                     
                     var isSaving by remember { mutableStateOf(false) }
@@ -2359,9 +2359,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
 
                                 FeatureSwitchRow(
                                     title = "Expiry Rescue Marketplace",
-                                    description = "Enables inter-pharmacy stock rescue sharing and marketplace swaps.",
-                                    checked = fMarketplace,
-                                    onCheckedChange = { fMarketplace = it }
+                                    description = "Enables internal inter-pharmacy stock rescue. This does not publish stock to customers.",
+                                    checked = fRescueMarketplace,
+                                    onCheckedChange = { fRescueMarketplace = it }
                                 )
 
                                 FeatureSwitchRow(
@@ -2381,7 +2381,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         "carefluxAiEnabled" to fCarefluxAi,
                                         "clinicalEnabled" to fClinical,
                                         "messagingEnabled" to fMessaging,
-                                        "marketplaceEnabled" to fMarketplace,
+                                        "rescueMarketplaceEnabled" to fRescueMarketplace,
                                         "procurementEnabled" to fProcurement
                                     )
                                     viewModel.updateBranchFeatures(bId, features) { success, msg ->
