@@ -23,11 +23,24 @@ after(async () => {
 test('atomic new-user branch bootstrap is authorized only for the branch creator', async () => {
   const uid = 'new_bootstrap_user';
   const branchId = 'CF-BOOTSTRAP-001';
+  const pharmacyId = 'PHARM-BOOTSTRAP-001';
   const db = testEnv.authenticatedContext(uid).firestore();
 
   const batch = db.batch();
+  // New branches must be linked to an active pharmacy workspace in the same
+  // atomic bootstrap operation. The rules validate this relationship with
+  // getAfter(), so the workspace and branch are deliberately created together.
+  batch.set(db.doc(`pharmacies/${pharmacyId}`), {
+    id: pharmacyId,
+    ownerUid: uid,
+    createdBy: uid,
+    status: 'active',
+    timezone: 'Africa/Lagos',
+    schemaVersion: 1,
+  });
   batch.set(db.doc(`branches/${branchId}`), {
     id: branchId,
+    pharmacyId,
     name: 'Bootstrap Pharmacy',
     lga: 'Ikeja',
     state: 'Lagos',
