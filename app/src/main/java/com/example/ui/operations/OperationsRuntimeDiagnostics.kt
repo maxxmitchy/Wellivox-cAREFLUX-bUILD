@@ -533,7 +533,7 @@ suspend fun collectOperationsForensicSnapshot(
 fun OperationsRuntimeForensicsPanel(
     viewModel: PharmacyViewModel,
     modifier: Modifier = Modifier,
-    initiallyExpanded: Boolean = true
+    initiallyExpanded: Boolean = false
 ) {
     val context = LocalContext.current
     val isRobolectric = remember { Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
