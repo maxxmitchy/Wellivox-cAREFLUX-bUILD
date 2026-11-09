@@ -2343,6 +2343,9 @@ class FirestoreRemoteDataSourceImpl(
     }
 
     override suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit> {
+        if ("marketplaceEnabled" in features || "rescueMarketplaceEnabled" in features) {
+            return Result.failure(IllegalArgumentException("Marketplace publication and Rescue access must be changed through their dedicated controls."))
+        }
         if (branchId.isBlank()) {
             return Result.failure(IllegalArgumentException("Branch ID cannot be blank."))
         }
@@ -2358,6 +2361,42 @@ class FirestoreRemoteDataSourceImpl(
                 transaction.update(branchRef, updateMap)
             }.await()
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun linkLegacyBranchToOwnedPharmacy(branchId: String, branchName: String): Result<String> {
+        val cleanBranchId = branchId.trim()
+        val cleanName = branchName.trim()
+        val ownerUid = auth.currentUser?.uid?.trim().orEmpty()
+        if (cleanBranchId.isBlank() || cleanName.isBlank() || ownerUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Authenticated user, branch ID, and branch name are required."))
+        }
+        val pharmacyId = "legacy-" + java.util.UUID.randomUUID().toString()
+        val branchRef = firestore.collection("branches").document(cleanBranchId)
+        val newPharmacyRef = firestore.collection("pharmacies").document(pharmacyId)
+        return try {
+            val linkedId = firestore.runTransaction { transaction ->
+                val branch = transaction.get(branchRef)
+                if (!branch.exists()) throw NoSuchElementException("Branch not found.")
+                if (branch.getString("createdBy") != ownerUid) {
+                    throw SecurityException("Only the original branch creator can establish its pharmacy identity.")
+                }
+                val currentId = branch.getString("pharmacyId")?.trim().orEmpty()
+                if (currentId.isNotBlank()) {
+                    val linkedPharmacy = transaction.get(firestore.collection("pharmacies").document(currentId))
+                    if (!linkedPharmacy.exists() || linkedPharmacy.getString("ownerUid") != ownerUid || linkedPharmacy.getString("status") != "active") {
+                        throw SecurityException("The branch is already linked to a pharmacy workspace that cannot be verified as yours.")
+                    }
+                    return@runTransaction currentId
+                }
+                val now = System.currentTimeMillis()
+                transaction.set(newPharmacyRef, buildInitialPharmacyMap(pharmacyId, cleanName, ownerUid, now))
+                transaction.update(branchRef, mapOf("pharmacyId" to pharmacyId))
+                pharmacyId
+            }.await()
+            Result.success(linkedId)
         } catch (e: Exception) {
             Result.failure(e)
         }
