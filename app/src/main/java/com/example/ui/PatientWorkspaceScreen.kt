@@ -842,6 +842,72 @@ private fun PatientWorkspaceNoResults(
     }
 }
 
+
+@Composable
+private fun PatientDetailStatusChip(
+    text: String,
+    color: Color,
+    background: Color,
+    border: Color,
+    testTag: String
+) {
+    Row(
+        Modifier.background(background, RoundedCornerShape(7.dp))
+            .border(1.dp, border, RoundedCornerShape(7.dp))
+            .padding(horizontal = 9.dp, vertical = 6.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(Modifier.size(5.dp).background(color, CircleShape))
+        Text(text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = color)
+    }
+}
+
+@Composable
+private fun PatientDetailSmallButton(
+    text: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 32.dp).testTag(testTag),
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF7DE9F2))
+    ) {
+        Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PatientDetailEmptyCard(
+    title: String,
+    subtitle: String,
+    icon: String
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 9.dp)
+            .background(Color(0xFF0A1825), RoundedCornerShape(13.dp))
+            .border(1.dp, Color(0xFF142B3D), RoundedCornerShape(13.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            Modifier.size(32.dp).background(Color(0xFF102C3B), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(icon, color = Color(0xFF6BDCEA), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFEAF4FA))
+            Text(subtitle, fontSize = 10.sp, color = Color(0xFF8DA2B2), modifier = Modifier.padding(top = 3.dp))
+        }
+    }
+}
+
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PatientWorkspaceDetailSheet(
@@ -861,158 +927,359 @@ private fun PatientWorkspaceDetailSheet(
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var medicationToDelete by remember { mutableStateOf<CustomerMedication?>(null) }
     val scrollState = rememberScrollState()
+    val sheetBackground = Color(0xFF07121D)
+    val cardBackground = Color(0xFF0B1A28)
+    val cardBorder = Color(0xFF1A3447)
+    val mutedText = Color(0xFF8DA2B2)
+    val cyanText = Color(0xFF7DE5EF)
+    val refillColor = Color(0xFFFF7478)
+    val followUpColor = Color(0xFFF5BF63)
+    val pendingFollowUp = interventions
+        .filter { it.currentStatus.equals("Pending", ignoreCase = true) }
+        .maxByOrNull { it.dateAdded }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("patient_detail_sheet")) {
-        Column(Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 20.dp).navigationBarsPadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(48.dp).background(TealSurface, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary) }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(patient.name.ifBlank { "Unnamed patient" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
-                    if (patient.phoneNumber.isNotBlank()) Text(patient.phoneNumber, color = SlateTextMedium)
-                    val demographics = listOfNotNull(
-                        patient.age.takeIf { it > 0 }?.let { "$it yrs" },
-                        patient.gender.takeIf { it.isNotBlank() }
-                    ).joinToString(" • ")
-                    if (demographics.isNotBlank()) Text(demographics, color = SlateTextMedium)
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, contentDescription = "Close patient details") }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            if (refillAttention) { PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention"); Spacer(Modifier.height(10.dp)) }
-
-            if (patient.allergies.isNotBlank()) {
-                Text("Allergies", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Text(patient.allergies, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(12.dp))
-            }
-
-            if (patient.notes.isNotBlank()) {
-                Text("Notes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Text(patient.notes)
-                Spacer(Modifier.height(12.dp))
-            }
-
-            HorizontalDivider()
-            laboratoryPanel(patient)
-            Spacer(Modifier.height(8.dp))
-
-            Text("Medications", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(6.dp))
-            if (medications.isEmpty()) {
-                Text("No medication records yet.", color = SlateTextMedium)
-            } else {
-                medications.take(8).forEach { medication ->
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    medication.medicationName,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (medication.customDosage.isNotBlank()) {
-                                    Text(
-                                        medication.customDosage,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (medication.nextRefillDate > 0L) {
-                                    Text(
-                                        "Refill: " + SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(medication.nextRefillDate)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
-                                    )
-                                }
-                            }
-                            TextButton(
-                                onClick = { medicationToDelete = medication },
-                                modifier = Modifier.height(40.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                            ) {
-                                Text("Remove", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                }
-                if (medications.size > 8) Text("+ ${medications.size - 8} more medication records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Text("Clinical care", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(6.dp))
-            if (interventions.isEmpty()) {
-                Text("No clinical intervention records yet.", color = SlateTextMedium)
-            } else {
-                interventions.sortedByDescending { it.dateAdded }.take(5).forEach { intervention ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text(intervention.interventionType.ifBlank { "Clinical intervention" }, fontWeight = FontWeight.Medium)
-                            if (intervention.currentStatus.isNotBlank()) Text("Status: ${intervention.currentStatus}", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                            if (intervention.presentation.isNotBlank()) Text("Presentation: ${intervention.presentation}", style = MaterialTheme.typography.bodySmall)
-                            if (intervention.testResults.isNotBlank()) Text("Tests: ${intervention.testResults}", style = MaterialTheme.typography.bodySmall)
-                            if (intervention.recommendation.isNotBlank()) Text("Recommendation: ${intervention.recommendation}", style = MaterialTheme.typography.bodySmall)
-                            if (intervention.actionTaken.isNotBlank()) Text("Action taken: ${intervention.actionTaken}", style = MaterialTheme.typography.bodySmall)
-                            if (intervention.outcome.isNotBlank()) Text("Outcome: ${intervention.outcome}", style = MaterialTheme.typography.bodySmall)
-                            val followUpState = listOfNotNull(
-                                if (intervention.followUpDay3Sent) "3-day follow-up sent" else null,
-                                if (intervention.followUpDay7Sent) "7-day follow-up sent" else null,
-                                if (intervention.followUpDay14Sent) "14-day follow-up sent" else null
-                            ).joinToString(" • ")
-                            if (followUpState.isNotBlank()) Text(followUpState, style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                }
-                if (interventions.size > 5) Text("+ ${interventions.size - 5} more clinical records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-            }
-
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (interventions.any { it.currentStatus.equals("Pending", ignoreCase = true) }) "Follow-up is pending." else "No pending follow-up recorded.",
-                color = SlateTextMedium
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("patient_detail_sheet"),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = sheetBackground,
+        contentColor = Color(0xFFEFF7FC),
+        tonalElevation = 0.dp,
+        dragHandle = {
+            Box(
+                Modifier.padding(top = 9.dp, bottom = 8.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .background(Color(0xFF9AABB8), CircleShape)
             )
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .heightIn(max = 780.dp)
+                .testTag("patient_detail_sheet_content")
+        ) {
+            Column(
+                Modifier.weight(1f, fill = true)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier.size(44.dp)
+                            .background(Color(0xFF103343), RoundedCornerShape(14.dp))
+                            .border(1.dp, Color(0xFF1C5061), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            patient.name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                .take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
+                                .ifBlank { "?" },
+                            color = Color(0xFF67E9F5),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            patient.name.ifBlank { "Unnamed patient" },
+                            fontSize = 17.sp,
+                            lineHeight = 21.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFEFF7FC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (patient.phoneNumber.isNotBlank()) {
+                            Text(patient.phoneNumber, fontSize = 11.sp, color = mutedText, modifier = Modifier.padding(top = 3.dp))
+                        }
+                        val demographics = listOfNotNull(
+                            patient.age.takeIf { it > 0 }?.let { "$it yrs" },
+                            patient.gender.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ")
+                        if (demographics.isNotBlank()) {
+                            Text(demographics, fontSize = 11.sp, color = Color(0xFFB4C4CF), modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close patient details", tint = Color(0xFFD6E2E9))
+                    }
+                }
 
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onAddMedication,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
-                ) { Text("Medication") }
-                OutlinedButton(
-                    onClick = onAddIntervention,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, TealPrimary),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TealPrimary)
-                ) { Text("Record care") }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (refillAttention) {
+                        PatientDetailStatusChip(
+                            text = "Refill attention",
+                            color = refillColor,
+                            background = Color(0xFF2B171D),
+                            border = Color(0xFF593139),
+                            testTag = "patient_detail_refill_status"
+                        )
+                    }
+                    if (pendingFollowUp != null) {
+                        PatientDetailStatusChip(
+                            text = "Follow-up pending",
+                            color = followUpColor,
+                            background = Color(0xFF292316),
+                            border = Color(0xFF584727),
+                            testTag = "patient_detail_followup_status"
+                        )
+                    }
+                    PatientDetailStatusChip(
+                        text = "${medications.size} ${if (medications.size == 1) "medication" else "medications"}",
+                        color = Color(0xFF9BB2C2),
+                        background = Color(0xFF102131),
+                        border = Color(0xFF1C3A4F),
+                        testTag = "patient_detail_medication_count"
+                    )
+                }
+
+                if (patient.allergies.isNotBlank() || patient.notes.isNotBlank()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 14.dp)
+                            .background(Color(0xFF21191D), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color(0xFF55343B), RoundedCornerShape(12.dp))
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (patient.allergies.isNotBlank()) {
+                            Text("ALLERGIES", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = refillColor, letterSpacing = 0.5.sp)
+                            Text(patient.allergies, fontSize = 11.sp, color = Color(0xFFF0D9DA))
+                        }
+                        if (patient.notes.isNotBlank()) {
+                            if (patient.allergies.isNotBlank()) HorizontalDivider(color = Color(0xFF55343B))
+                            Text("PATIENT NOTES", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = mutedText, letterSpacing = 0.5.sp)
+                            Text(patient.notes, fontSize = 11.sp, color = Color(0xFFD5E0E7))
+                        }
+                    }
+                }
+
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 1.dp)
+                        .height(1.dp).background(cardBorder)
+                )
+
+                Column(Modifier.fillMaxWidth().padding(top = 15.dp)) {
+                    laboratoryPanel(patient)
+                }
+
+                Column(Modifier.fillMaxWidth().padding(top = 17.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Medications", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFEFF7FC))
+                            Text(
+                                "${medications.size} active ${if (medications.size == 1) "medication" else "medications"}",
+                                fontSize = 10.sp,
+                                color = mutedText,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                        PatientDetailSmallButton("＋ Add", "patient_detail_add_medication", onAddMedication)
+                    }
+                    if (medications.isEmpty()) {
+                        PatientDetailEmptyCard(
+                            title = "No medication records",
+                            subtitle = "Medications added for this patient will appear here.",
+                            icon = "✚"
+                        )
+                    } else {
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            medications.take(8).forEach { medication ->
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .background(
+                                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                                listOf(Color(0xFF0C1D2C), Color(0xFF091725))
+                                            ),
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+                                        .padding(12.dp)
+                                        .testTag("patient_detail_medication_${medication.id}")
+                                ) {
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Box(
+                                            Modifier.size(33.dp).background(Color(0xFF102D3C), RoundedCornerShape(10.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.Medication, contentDescription = null, tint = Color(0xFF6CE2EE), modifier = Modifier.size(17.dp))
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                medication.medicationName.ifBlank { "Medication" },
+                                                fontSize = 12.sp,
+                                                lineHeight = 16.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFFEAF4FA),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (medication.customDosage.isNotBlank()) {
+                                                Text(medication.customDosage, fontSize = 10.sp, color = Color(0xFFBDCBD4), modifier = Modifier.padding(top = 3.dp))
+                                            }
+                                            if (medication.nextRefillDate > 0L) {
+                                                val refillDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(medication.nextRefillDate))
+                                                val daysOverdue = ((System.currentTimeMillis() - medication.nextRefillDate) / 86_400_000L).toInt()
+                                                val refillLabel = if (medication.nextRefillDate < System.currentTimeMillis()) {
+                                                    "Refill: $refillDate · ${daysOverdue.coerceAtLeast(1)} ${if (daysOverdue == 1) "day" else "days"} overdue"
+                                                } else {
+                                                    "Refill: $refillDate"
+                                                }
+                                                Text(
+                                                    refillLabel,
+                                                    fontSize = 10.sp,
+                                                    color = if (medication.nextRefillDate < System.currentTimeMillis()) refillColor else mutedText,
+                                                    modifier = Modifier.padding(top = 4.dp)
+                                                )
+                                            }
+                                        }
+                                        TextButton(
+                                            onClick = { medicationToDelete = medication },
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp),
+                                            modifier = Modifier.heightIn(min = 32.dp).testTag("patient_detail_remove_medication_${medication.id}")
+                                        ) {
+                                            Text("Remove", fontSize = 10.sp, color = refillColor, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 10.dp)
+                                            .border(width = 0.dp, color = Color.Transparent)
+                                            .then(Modifier),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(6.dp).background(Color(0xFF4BD5A0), CircleShape))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Prescription record", fontSize = 9.sp, color = mutedText)
+                                    }
+                                }
+                            }
+                            if (medications.size > 8) {
+                                Text("+ ${medications.size - 8} more medication records", fontSize = 10.sp, color = mutedText)
+                            }
+                        }
+                    }
+                }
+
+                Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Clinical care", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFEFF7FC))
+                            Text(
+                                if (interventions.isEmpty()) "No records yet" else "${interventions.size} clinical ${if (interventions.size == 1) "record" else "records"}",
+                                fontSize = 10.sp,
+                                color = mutedText,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                        PatientDetailSmallButton("＋ Record", "patient_detail_record_care", onAddIntervention)
+                    }
+                    if (interventions.isEmpty()) {
+                        PatientDetailEmptyCard(
+                            title = "No clinical interventions",
+                            subtitle = "Care notes and interventions will appear here.",
+                            icon = "＋"
+                        )
+                    } else {
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            interventions.sortedByDescending { it.dateAdded }.take(5).forEach { intervention ->
+                                Column(
+                                    Modifier.fillMaxWidth().background(cardBackground, RoundedCornerShape(13.dp))
+                                        .border(1.dp, cardBorder, RoundedCornerShape(13.dp)).padding(11.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            intervention.interventionType.ifBlank { "Clinical intervention" },
+                                            Modifier.weight(1f),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (intervention.currentStatus.isNotBlank()) {
+                                            Text(intervention.currentStatus, fontSize = 9.sp, color = if (intervention.currentStatus.equals("Pending", true)) followUpColor else mutedText)
+                                        }
+                                    }
+                                    if (intervention.presentation.isNotBlank()) Text(intervention.presentation, fontSize = 10.sp, color = mutedText, modifier = Modifier.padding(top = 4.dp))
+                                    if (intervention.testResults.isNotBlank()) Text("Tests: ${intervention.testResults}", fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                                    if (intervention.recommendation.isNotBlank()) Text("Recommendation: ${intervention.recommendation}", fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                                    if (intervention.actionTaken.isNotBlank()) Text("Action taken: ${intervention.actionTaken}", fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                                    if (intervention.outcome.isNotBlank()) Text("Outcome: ${intervention.outcome}", fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                                    val followUpState = listOfNotNull(
+                                        if (intervention.followUpDay3Sent) "3-day follow-up sent" else null,
+                                        if (intervention.followUpDay7Sent) "7-day follow-up sent" else null,
+                                        if (intervention.followUpDay14Sent) "14-day follow-up sent" else null
+                                    ).joinToString(" · ")
+                                    if (followUpState.isNotBlank()) Text(followUpState, fontSize = 9.sp, color = mutedText, modifier = Modifier.padding(top = 5.dp))
+                                }
+                            }
+                            if (interventions.size > 5) Text("+ ${interventions.size - 5} more clinical records", fontSize = 10.sp, color = mutedText)
+                        }
+                    }
+                    Text(
+                        if (pendingFollowUp != null) "Follow-up is pending." else "No pending follow-up recorded.",
+                        fontSize = 10.sp,
+                        color = mutedText,
+                        modifier = Modifier.padding(top = 9.dp)
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
             }
-            onMessage?.let { messageAction ->
-                TextButton(onClick = messageAction, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Message patient") }
+
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Color(0xFF07131E))
+                    .border(BorderStroke(1.dp, Color(0xFF183144)))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (onMessage != null) {
+                        OutlinedButton(
+                            onClick = onMessage,
+                            modifier = Modifier.weight(1f).height(40.dp).testTag("patient_detail_message"),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF1D6574)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF83E6EE)),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) { Text("Message patient", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    }
+                    OutlinedButton(
+                        onClick = onEdit,
+                        modifier = Modifier.weight(1f).height(40.dp).testTag("patient_detail_edit"),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFF284154)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC0D0DA)),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) { Text("Edit patient", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(
+                        onClick = { showDeleteConfirmation = true },
+                        modifier = Modifier.height(34.dp).testTag("patient_detail_delete"),
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                    ) { Text("Delete patient", fontSize = 10.sp, color = refillColor) }
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit patient") }
-                TextButton(onClick = { showDeleteConfirmation = true }, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            }
-            Spacer(Modifier.height(12.dp))
         }
     }
 
