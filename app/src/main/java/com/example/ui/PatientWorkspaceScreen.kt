@@ -844,6 +844,7 @@ private fun PatientDetailStatusChip(
         Modifier.background(background, RoundedCornerShape(7.dp))
             .border(1.dp, border, RoundedCornerShape(7.dp))
             .padding(horizontal = 9.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) { }
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
