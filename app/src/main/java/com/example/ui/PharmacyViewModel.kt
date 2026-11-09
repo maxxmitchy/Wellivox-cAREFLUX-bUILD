@@ -867,6 +867,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _isRescueMarketplaceEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
     val isRescueMarketplaceEnabled: StateFlow<Boolean> = _isRescueMarketplaceEnabled.asStateFlow()
 
+    private val _activeBranchPharmacyId = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val activeBranchPharmacyId: StateFlow<String?> = _activeBranchPharmacyId.asStateFlow()
+
     private val _isProcurementEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val isProcurementEnabled: StateFlow<Boolean> = _isProcurementEnabled.asStateFlow()
 
@@ -11608,6 +11611,32 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun linkLegacyBranchIdentity(onFinished: (Boolean, String) -> Unit = { _, _ -> }) {
+        val branchId = _currentPharmacistBranchId.value?.trim().orEmpty()
+        val branchName = _currentPharmacistBranchName.value?.trim().orEmpty()
+        val actorUid = getCurrentUserUid().trim()
+        if (branchId.isBlank() || actorUid.isBlank()) {
+            onFinished(false, "An authenticated active branch is required.")
+            return
+        }
+        if (!_isCurrentUserBranchCreator.value) {
+            onFinished(false, "Only the original branch creator can establish pharmacy identity.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = repository.linkLegacyBranchToOwnedPharmacy(actorUid, branchId, branchName)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { pharmacyId ->
+                        _activeBranchPharmacyId.value = pharmacyId
+                        onFinished(true, "Pharmacy workspace linked successfully.")
+                    },
+                    onFailure = { error -> onFinished(false, error.localizedMessage ?: "Could not link pharmacy identity.") }
+                )
+            }
+        }
+    }
+
     private fun observeActiveBranchDisplayMetadata(branchId: String) {
         activeBranchMetadataJob?.cancel()
         activeBranchMetadataJob = null
@@ -11619,6 +11648,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             _isCurrentUserBranchCreator.value = false
             _isMarketplaceEnabled.value = false
             _isRescueMarketplaceEnabled.value = false
+            _activeBranchPharmacyId.value = null
             return
         }
 
@@ -11638,6 +11668,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             _currentPharmacistBranchLocation.value = ""
                             _isMarketplaceEnabled.value = false
                             _isRescueMarketplaceEnabled.value = false
+                            _activeBranchPharmacyId.value = null
                             return@withContext
                         }
 
@@ -11649,6 +11680,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         // Never infer it from the local UI default or a pharmacist feature flag.
                         _isMarketplaceEnabled.value = com.example.data.isBranchMarketplacePublished(branch)
                         _isRescueMarketplaceEnabled.value = com.example.data.isBranchRescueMarketplaceEnabled(branch)
+                        _activeBranchPharmacyId.value = (branch["pharmacyId"] as? String)?.trim()?.takeIf { it.isNotBlank() }
                         _isCurrentUserBranchCreator.value =
                             (branch["createdBy"] as? String)?.trim() == getCurrentUserUid()
 
