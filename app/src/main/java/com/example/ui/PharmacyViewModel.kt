@@ -864,6 +864,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _isMarketplaceEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
     val isMarketplaceEnabled: StateFlow<Boolean> = _isMarketplaceEnabled.asStateFlow()
 
+    private val _isRescueMarketplaceEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val isRescueMarketplaceEnabled: StateFlow<Boolean> = _isRescueMarketplaceEnabled.asStateFlow()
+
     private val _isProcurementEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val isProcurementEnabled: StateFlow<Boolean> = _isProcurementEnabled.asStateFlow()
 
@@ -11615,6 +11618,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             _currentPharmacistBranchLocation.value = ""
             _isCurrentUserBranchCreator.value = false
             _isMarketplaceEnabled.value = false
+            _isRescueMarketplaceEnabled.value = false
             return
         }
 
@@ -11633,6 +11637,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             _currentPharmacistBranchName.value = "Branch " + cleanBranchId
                             _currentPharmacistBranchLocation.value = ""
                             _isMarketplaceEnabled.value = false
+                            _isRescueMarketplaceEnabled.value = false
                             return@withContext
                         }
 
@@ -11643,6 +11648,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         // Marketplace publication is a persisted branch-level setting.
                         // Never infer it from the local UI default or a pharmacist feature flag.
                         _isMarketplaceEnabled.value = com.example.data.isBranchMarketplacePublished(branch)
+                        _isRescueMarketplaceEnabled.value = com.example.data.isBranchRescueMarketplaceEnabled(branch)
                         _isCurrentUserBranchCreator.value =
                             (branch["createdBy"] as? String)?.trim() == getCurrentUserUid()
 
