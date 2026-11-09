@@ -215,7 +215,7 @@ class PatientWorkspaceSearchAndStateTest {
     @Test
     fun filterChipsAndSearchInteractCorrectly() {
         val now = System.currentTimeMillis()
-        val patientRefill = Customer(id = 1, name = "Adaora Obi", phoneNumber = "08011112222")
+        val patientRefill = Customer(id = 1, name = "Adaora Obi", phoneNumber = "08011112222", age = 28, gender = "Male")
         val patientFollowUp = Customer(id = 2, name = "Ibrahim Musa", phoneNumber = "08033334444")
         val patientNeither = Customer(id = 3, name = "Kemi Balogun", phoneNumber = "08055556666")
 
@@ -263,10 +263,16 @@ class PatientWorkspaceSearchAndStateTest {
         }
         composeTestRule.waitForIdle()
 
-        // All 3 displayed on ALL filter
+        // All 3 displayed on ALL filter; demographics are a single line and work banners are conditional.
         composeTestRule.onNodeWithTag("patient_card_1").assertExists()
         composeTestRule.onNodeWithTag("patient_card_2").assertExists()
         composeTestRule.onNodeWithTag("patient_card_3").assertExists()
+        composeTestRule.onNodeWithTag("patient_filter_attention").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_demographics_1").assertTextEquals("28 yrs · Male · 1 medication")
+        composeTestRule.onNodeWithTag("patient_refill_banner_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_followup_banner_2").assertExists()
+        composeTestRule.onNodeWithTag("patient_refill_banner_3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_followup_banner_3").assertDoesNotExist()
 
         // Filter by REFILLS
         composeTestRule.onNodeWithTag("patient_filter_refills").performClick()
@@ -285,12 +291,8 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.onNodeWithTag("patient_card_1").assertDoesNotExist()
         composeTestRule.onNodeWithTag("patient_card_3").assertDoesNotExist()
 
-        // Filter by ATTENTION (includes both refill and follow-up)
-        composeTestRule.onNodeWithTag("patient_filter_attention").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
-        composeTestRule.onNodeWithTag("patient_card_2").assertExists()
-        composeTestRule.onNodeWithTag("patient_card_3").assertDoesNotExist()
+        // Attention is intentionally removed; All remains the unified patient list.
+        composeTestRule.onNodeWithTag("patient_filter_all").assertExists()
 
         // Combine filter with search query
         composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("Adaora")
