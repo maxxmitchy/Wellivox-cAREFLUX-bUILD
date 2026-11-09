@@ -3185,6 +3185,7 @@ class FirestoreRemoteDataSourceImpl(
                 "messagingEnabled" to false,
                 "triageEnabled" to false,
                 "marketplaceEnabled" to false,
+                "rescueMarketplaceEnabled" to false,
                 "procurementEnabled" to false
             )
         }
