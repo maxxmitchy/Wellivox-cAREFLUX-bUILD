@@ -722,7 +722,118 @@ fun OperationsComplianceDialog(
                         )
                     }
                 } else if (isExpiryTask || isInventoryTask) {
-                    Column(
+                    if (isCycleCount) {
+                        val systemQuantity = cycleCountTargetBatch?.stockQuantity ?: cycleCountItem?.stockQuantity
+                        val cycleItemLabel = when {
+                            cycleCountItem == null -> "Linked inventory item unavailable"
+                            cycleCountTargetBatch != null -> "${cycleCountItem.name}${if (cycleCountItem.dosage.isNotBlank()) " • ${cycleCountItem.dosage}" else ""} · Batch ${cycleCountTargetBatch.batchNumber}"
+                            else -> "${cycleCountItem.name}${if (cycleCountItem.dosage.isNotBlank()) " · ${cycleCountItem.dosage}" else ""}"
+                        }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(top = 2.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                                    .border(1.dp, TealPrimary.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                    .padding(11.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("CHECK THIS ITEM", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                Text(
+                                    cycleItemLabel,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.testTag("cycle_count_item_name")
+                                )
+                                Text(
+                                    text = systemQuantity?.let { "Careflux record: $it units" } ?: "Careflux stock record unavailable",
+                                    fontSize = 11.sp,
+                                    color = AppThemeManager.slateTextMedium
+                                )
+                            }
+
+                            Text(
+                                "How many units are on the shelf?",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            OutlinedTextField(
+                                value = auditCountedQuantityString,
+                                onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
+                                placeholder = { Text("Enter counted quantity") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = TealPrimary,
+                                    focusedLabelColor = TealPrimary,
+                                    unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 58.dp)
+                                    .testTag("cycle_count_qty_input")
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("✓", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    complianceNotes.ifBlank { "Physical shelf count completed and verified." },
+                                    fontSize = 10.sp,
+                                    color = AppThemeManager.slateTextMedium,
+                                    modifier = Modifier.weight(1f).testTag("cycle_count_selected_note")
+                                )
+                                TextButton(
+                                    onClick = { showCustomNoteInput = !showCustomNoteInput },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        if (showCustomNoteInput) "Done" else "Edit note",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TealPrimary
+                                    )
+                                }
+                            }
+                            if (showCustomNoteInput) {
+                                OutlinedTextField(
+                                    value = complianceNotes,
+                                    onValueChange = { complianceNotes = it },
+                                    placeholder = { Text("Add details only if needed") },
+                                    minLines = 2,
+                                    maxLines = 3,
+                                    modifier = Modifier.fillMaxWidth().testTag("cycle_count_notes_input")
+                                )
+                            }
+                            if (cycleCountItem == null || systemQuantity == null) {
+                                Text(
+                                    "The linked stock record is unavailable. Verification is blocked until the inventory link is repaired.",
+                                    fontSize = 10.sp,
+                                    color = AppThemeManager.warningRed
+                                )
+                            }
+                            if (cycleCountNeedsBatchSpecificTask) {
+                                Text(
+                                    "This item has multiple active batches. This discrepancy needs a batch-specific count task.",
+                                    fontSize = 10.sp,
+                                    color = AppThemeManager.warningRed
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.padding(top = 4.dp)
                     ) {
@@ -859,6 +970,7 @@ fun OperationsComplianceDialog(
                             fontSize = 10.sp,
                             color = if (complianceNotes.trim().length >= 5) AppThemeManager.okGreen else AppThemeManager.warningRed
                         )
+                        }
                     }
                 } else if (isPatientTask) {
                     Column(
@@ -1340,7 +1452,7 @@ fun OperationsComplianceDialog(
                 },
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && transferReceivedQuantityString.trim().toIntOrNull() == transferRequestedQuantity && transferRequestedQuantity > 0 && complianceNotes.trim().length >= 5) ||
-                    (((isExpiryTask && expiryItem != null) || (isInventoryTask && !isLowStockVerification)) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
+                    (((isExpiryTask && expiryItem != null) || (isCycleCount && cycleCountItem != null && (cycleCountTargetBatch?.stockQuantity != null || cycleCountItem.stockQuantity != null)) || (isInventoryTask && !isLowStockVerification && !isCycleCount)) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
                     (isLowStockVerification && lowStockItem != null && lowStockSystemQuantity != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && selectedFollowUpOutcome != "Unable to reach patient" && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
                     (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
@@ -1363,7 +1475,7 @@ fun OperationsComplianceDialog(
                 val confirmText = when {
                     isSavingCompliance -> "Reconciling..."
                     isStockTransfer -> "Verify & Receive"
-                    isCycleCount -> if (cycleCountVariance == 0) "Confirm Count" else "Confirm & Reconcile"
+                    isCycleCount -> "Confirm count"
                     isLowStockVerification -> if (lowStockVariance == 0) "Verify Stock" else "Verify & Reconcile"
                     isExpiryTask || isInventoryTask -> "Confirm & Resolve Audit"
                     isPatientTask -> "Archive Clinical Log"
