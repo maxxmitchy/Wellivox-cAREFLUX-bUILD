@@ -764,17 +764,6 @@ private fun PatientWorkspaceCard(
     }
 }
 
-@Composable
-private fun PatientStatusBadge(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    Row(
-        modifier = Modifier.background(TealSurface, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = TealPrimary)
-        Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp, color = TealPrimary, fontWeight = FontWeight.Medium)
-    }
-}
 
 @Composable
 private fun PatientWorkspaceEmptyState(modifier: Modifier = Modifier, onAddPatient: () -> Unit) {
@@ -864,21 +853,6 @@ private fun PatientDetailStatusChip(
     }
 }
 
-@Composable
-private fun PatientDetailSmallButton(
-    text: String,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 32.dp).testTag(testTag),
-        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF7DE9F2))
-    ) {
-        Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    }
-}
 
 @Composable
 private fun PatientDetailEmptyCard(
