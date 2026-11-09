@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.isBranchMarketplacePublished
 import com.example.data.canBranchOptIntoMarketplace
+import com.example.data.isBranchRescueMarketplaceEnabled
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +25,18 @@ class BranchMarketplacePublicationTest {
     fun persistedBooleanIsRespected() {
         assertTrue(isBranchMarketplacePublished(mapOf("marketplaceEnabled" to true)))
         assertFalse(isBranchMarketplacePublished(mapOf("marketplaceEnabled" to false)))
+    }
+
+    @Test
+    fun rescueAndCustomerPublicationFlagsAreIndependentAndFailClosed() {
+        assertFalse(isBranchRescueMarketplaceEnabled(null))
+        assertFalse(isBranchRescueMarketplaceEnabled(emptyMap()))
+        assertFalse(isBranchRescueMarketplaceEnabled(mapOf("rescueMarketplaceEnabled" to "true")))
+
+        assertTrue(isBranchRescueMarketplaceEnabled(mapOf("rescueMarketplaceEnabled" to true)))
+        assertFalse(isBranchMarketplacePublished(mapOf("rescueMarketplaceEnabled" to true)))
+        assertTrue(isBranchMarketplacePublished(mapOf("marketplaceEnabled" to true)))
+        assertFalse(isBranchRescueMarketplaceEnabled(mapOf("marketplaceEnabled" to true)))
     }
 
     @Test
