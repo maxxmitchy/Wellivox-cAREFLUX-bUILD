@@ -8,11 +8,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
@@ -36,27 +41,49 @@ fun LaboratoryResultsPanel(
     var selected by remember { mutableStateOf<LaboratoryReport?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Laboratory results", style = MaterialTheme.typography.titleMedium)
-                Text("${reports.size} report(s)", style = MaterialTheme.typography.bodySmall)
+                Text("Laboratory results", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color(0xFFEFF7FC))
+                Text(if (reports.isEmpty()) "No reports yet" else "${reports.size} ${if (reports.size == 1) "report" else "reports"}", fontSize = 10.sp, color = Color(0xFF8DA2B2))
             }
-            Button(onClick = { showEditor = true }) { Text("Add report") }
+            TextButton(
+                onClick = { showEditor = true },
+                modifier = Modifier.heightIn(min = 34.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF7DE9F2))
+            ) { Text("＋ Add report", fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
         }
-        if (reports.isEmpty()) Text("No laboratory reports recorded.")
         // This panel is embedded in the vertically scrollable patient detail sheet.
         // Keep report rows non-lazy so no nested vertical scroll container is measured
         // with unbounded height by the sheet's scroll parent.
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            reports.forEach { report ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(report.reportType.ifBlank { "Laboratory report" }, style = MaterialTheme.typography.titleSmall)
-                        Text(report.laboratoryName.ifBlank { "Laboratory not specified" })
-                        Text("Status: ${report.status.replace('_', ' ')}")
-                        if (report.accessionNumber.isNotBlank()) Text("Accession: ${report.accessionNumber}")
-                        TextButton(onClick = { selected = report }) { Text("View report") }
+        if (reports.isEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().background(Color(0xFF0A1825), RoundedCornerShape(13.dp))
+                    .border(1.dp, Color(0xFF142B3D), RoundedCornerShape(13.dp)).padding(12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(Modifier.size(32.dp).background(Color(0xFF102C3B), RoundedCornerShape(10.dp)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text("⌁", color = Color(0xFF6BDCEA), fontSize = 16.sp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("No laboratory reports", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color(0xFFEAF4FA))
+                    Text("Reports added for this patient will appear here.", fontSize = 10.sp, color = Color(0xFF8DA2B2), modifier = Modifier.padding(top = 3.dp))
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                reports.forEach { report ->
+                    Column(
+                        Modifier.fillMaxWidth().background(Color(0xFF0B1A28), RoundedCornerShape(13.dp))
+                            .border(1.dp, Color(0xFF1A3447), RoundedCornerShape(13.dp)).padding(12.dp)
+                    ) {
+                        Text(report.reportType.ifBlank { "Laboratory report" }, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color(0xFFEAF4FA))
+                        Text(report.laboratoryName.ifBlank { "Laboratory not specified" }, fontSize = 10.sp, color = Color(0xFF8DA2B2), modifier = Modifier.padding(top = 3.dp))
+                        Text("Status: ${report.status.replace('_', ' ')}", fontSize = 10.sp, color = Color(0xFFBDCBD4), modifier = Modifier.padding(top = 4.dp))
+                        if (report.accessionNumber.isNotBlank()) Text("Accession: ${report.accessionNumber}", fontSize = 10.sp, color = Color(0xFF8DA2B2))
+                        TextButton(onClick = { selected = report }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 3.dp)) { Text("View report", fontSize = 10.sp, color = Color(0xFF7DE9F2)) }
                     }
                 }
             }
