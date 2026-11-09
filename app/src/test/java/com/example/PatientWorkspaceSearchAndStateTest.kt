@@ -321,6 +321,8 @@ class PatientWorkspaceSearchAndStateTest {
             branchId = "TEST_BRANCH",
             interventionType = "Blood pressure review",
             presentation = "Review blood pressure response",
+            testResults = "",
+            recommendation = "",
             currentStatus = "Pending",
             dateAdded = System.currentTimeMillis()
         )
