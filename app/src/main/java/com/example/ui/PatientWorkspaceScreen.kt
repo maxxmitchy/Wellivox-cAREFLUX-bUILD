@@ -28,6 +28,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -569,6 +570,7 @@ private fun PatientWorkspaceCard(
     val todayKey = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
     val refillDayKey = nextRefill?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(it)) }
     val refillDateLabel = nextRefill?.let { SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(it)) }
+    val refillIsOverdue = refillDayKey?.let { it < todayKey } == true
     val refillDueLabel = when {
         nextRefill == null -> "Date needs review"
         refillDayKey!! < todayKey -> {
@@ -689,7 +691,7 @@ private fun PatientWorkspaceCard(
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text("REFILL", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = MaterialTheme.colorScheme.error)
-                    Text("Medication refill overdue", modifier = Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (refillIsOverdue) "Medication refill overdue" else "Medication refill due", modifier = Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(refillDueLabel, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error, maxLines = 1)
                 }
             }
@@ -707,7 +709,7 @@ private fun PatientWorkspaceCard(
                 ) {
                     Text("FOLLOW-UP", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = Color(0xFFFFC45C))
                     Text(followUpLabel, modifier = Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Due today", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFC45C), maxLines = 1)
+                    Text("Pending", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFC45C), maxLines = 1)
                 }
             }
 
