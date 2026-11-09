@@ -1647,7 +1647,7 @@ fun BranchTeamTab(
                     enabled = !pharmacyIdentitySaving,
                     onClick = {
                         pharmacyIdentitySaving = true
-                        viewModel.linkLegacyBranchIdentity { success, message ->
+                        viewModel.linkLegacyBranchIdentity { _, message ->
                             pharmacyIdentitySaving = false
                             showLinkIdentityConfirmation = false
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
