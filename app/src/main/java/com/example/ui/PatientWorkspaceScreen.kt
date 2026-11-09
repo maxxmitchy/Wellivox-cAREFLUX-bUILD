@@ -174,13 +174,6 @@ fun PatientWorkspaceScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    "PATIENT CARE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TealPrimary,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(2.dp))
                 Text("Patients", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
                 Text(
                     if (customers.isEmpty()) "Manage medicines, refills and follow-ups"
