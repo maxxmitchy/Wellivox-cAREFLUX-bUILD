@@ -153,6 +153,9 @@ interface RemoteDataSource {
     suspend fun switchActiveBranch(uid: String, branchId: String, branchName: String): Result<Unit>
     suspend fun updateBranchDetails(branchId: String, newName: String, newLga: String, newState: String): Result<Unit>
     suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit>
+    /** Atomically creates an owned pharmacy workspace and links an unlinked legacy branch. */
+    suspend fun linkLegacyBranchToOwnedPharmacy(branchId: String, branchName: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Legacy pharmacy identity linking is not supported by this data source."))
     suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit>
 
     // Multi-branch Access Operations
