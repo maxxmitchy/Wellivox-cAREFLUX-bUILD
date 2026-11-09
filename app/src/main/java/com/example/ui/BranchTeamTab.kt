@@ -58,6 +58,7 @@ fun BranchTeamTab(
     val isCurrentUserBranchCreator by viewModel.isCurrentUserBranchCreator.collectAsStateWithLifecycle()
     val authorizedBranches by viewModel.authorizedBranches.collectAsStateWithLifecycle()
     val marketplacePublished by viewModel.isMarketplaceEnabled.collectAsStateWithLifecycle()
+    val activePharmacyId by viewModel.activeBranchPharmacyId.collectAsStateWithLifecycle()
 
     val canEditPharmacy = viewModel.isCurrentUserSystemAdmin() ||
         currentRole.equals("Branch Manager", ignoreCase = true) ||
@@ -69,6 +70,8 @@ fun BranchTeamTab(
     var showSwitchBranchDialog by remember { mutableStateOf(false) }
     var showJoinBranchDialog by remember { mutableStateOf(false) }
     var marketplacePublicationSaving by remember { mutableStateOf(false) }
+    var showLinkIdentityConfirmation by remember { mutableStateOf(false) }
+    var pharmacyIdentitySaving by remember { mutableStateOf(false) }
 
     val clipboardManager = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -651,6 +654,54 @@ fun BranchTeamTab(
                                         maxLines = 1
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // --- PHARMACY IDENTITY ---
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Pharmacy identity",
+                                style = CarefluxTheme.typography.body,
+                                fontWeight = FontWeight.Medium,
+                                color = CarefluxTheme.colors.onSurface
+                            )
+                            Text(
+                                if (!activePharmacyId.isNullOrBlank()) "Workspace linked · $activePharmacyId"
+                                else "This legacy branch has no linked pharmacy workspace.",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                            if (activePharmacyId.isNullOrBlank() && isCurrentUserBranchCreator) {
+                                Button(
+                                    onClick = { showLinkIdentityConfirmation = true },
+                                    enabled = !pharmacyIdentitySaving,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (pharmacyIdentitySaving) "Linking workspace…" else "Set up pharmacy identity")
+                                }
+                                Text(
+                                    "Only the original branch creator can perform this one-time setup.",
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            } else if (activePharmacyId.isNullOrBlank()) {
+                                Text(
+                                    "Only the original branch creator can establish this permanent link. Contact the original creator if they are unavailable.",
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -1579,4 +1630,41 @@ fun BranchTeamTab(
             }
         )
     }
+
+    if (showLinkIdentityConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!pharmacyIdentitySaving) showLinkIdentityConfirmation = false },
+            title = { Text("Establish pharmacy identity") },
+            text = {
+                Text(
+                    "This creates a pharmacy workspace and permanently links it to the current branch. " +
+                        "It does not change staff membership, active branch selection, inventory, batches, ledger entries, or Rescue records. " +
+                        "The link cannot be changed through normal branch settings."
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !pharmacyIdentitySaving,
+                    onClick = {
+                        pharmacyIdentitySaving = true
+                        viewModel.linkLegacyBranchIdentity { success, message ->
+                            pharmacyIdentitySaving = false
+                            showLinkIdentityConfirmation = false
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                ) {
+                    if (pharmacyIdentitySaving) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text("Confirm one-time link")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !pharmacyIdentitySaving,
+                    onClick = { showLinkIdentityConfirmation = false }
+                ) { Text("Cancel") }
+            }
+        )
+    }
+
 }
