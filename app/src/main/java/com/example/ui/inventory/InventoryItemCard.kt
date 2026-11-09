@@ -227,7 +227,7 @@ fun InventoryItemCard(
                     fontSize = 22.sp,
                     lineHeight = 25.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
+                    letterSpacing = 0.sp,
                     color = quantityColor,
                     maxLines = 1,
                     softWrap = false,
