@@ -49,16 +49,6 @@ beforeEach(async () => {
       isSuspended: false,
     });
 
-    await db.doc('registered_pharmacists/creator_a').set({
-      uid: 'creator_a',
-      fullName: 'Branch Creator A',
-      branchId: 'BRANCH_A',
-      role: 'Branch Manager',
-      isSystemAdmin: false,
-      isApproved: true,
-      isSuspended: false,
-    });
-
     await db.doc('registered_pharmacists/manager_a').set({
       uid: 'manager_a',
       fullName: 'Manager A',
