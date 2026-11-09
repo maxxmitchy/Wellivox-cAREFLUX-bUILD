@@ -155,20 +155,31 @@ fun OperationsComplianceDialog(
         expiryVariance != null &&
         expiryVariance != 0
 
-    val cycleCountItem = remember(task.inventoryItemId, inventoryItems) {
-        task.inventoryItemId?.let { id -> inventoryItems.firstOrNull { it.id == id } }
+    val cycleCountItem = remember(task.inventoryItemId, task.inventoryItemGlobalId, task.branchId, inventoryItems) {
+        val branchItems = inventoryItems.filter { it.branchId == task.branchId }
+        val stableGlobalId = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
+        if (stableGlobalId != null) {
+            branchItems.filter { it.globalId == stableGlobalId }.singleOrNull()
+        } else {
+            task.inventoryItemId?.takeIf { it > 0 }?.let { localId ->
+                branchItems.filter { it.id == localId }.singleOrNull()
+            }
+        }
     }
-    val cycleCountActiveBatches = remember(task.inventoryItemId, task.branchId, inventoryBatches) {
+    val cycleCountActiveBatches = remember(cycleCountItem?.id, task.branchId, inventoryBatches) {
         inventoryBatches.filter {
-            it.inventoryItemId == task.inventoryItemId &&
+            cycleCountItem != null &&
+                it.inventoryItemId == cycleCountItem.id &&
                 it.branchId == task.branchId &&
                 it.status == com.example.data.BatchStatus.ACTIVE
         }
     }
     val cycleCountTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, cycleCountActiveBatches) {
         when {
-            task.inventoryBatchId != null && task.inventoryBatchId > 0 -> cycleCountActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
-            !task.inventoryBatchGlobalId.isNullOrBlank() -> cycleCountActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+            !task.inventoryBatchGlobalId.isNullOrBlank() ->
+                cycleCountActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+            task.inventoryBatchId != null && task.inventoryBatchId > 0 ->
+                cycleCountActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
             else -> null
         }
     }
@@ -198,7 +209,7 @@ fun OperationsComplianceDialog(
             )
             isInventoryTask -> listOf(
                 when {
-                    isCycleCount -> "Physical cycle count completed; shelf quantity verified."
+                    isCycleCount -> "Physical shelf count completed and verified."
                     isLowStockVerification -> "Low-stock item physically counted; available shelf quantity verified."
                     else -> "Physical count completed, verified balance match against system record."
                 },
