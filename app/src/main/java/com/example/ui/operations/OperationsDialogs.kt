@@ -382,160 +382,40 @@ fun OperationsComplianceDialog(
                 } else if (isStockTransfer) {
                     val rawDesc = task.description
                     val itemDetailsPart = rawDesc.substringAfter("Stock Transfer Incoming: ", "")
-                    val itemName = itemDetailsPart.substringBefore(" (Qty:").ifBlank { "Transferred Medication" }
-                    val itemQty = itemDetailsPart.substringAfter("(Qty: ", "").substringBefore(" units)").ifBlank { "1" }
-                    val fromBranch = rawDesc.substringAfter("from branch '", "").substringBefore("'").ifBlank { "Central / Network Branch" }
-                    val reasonText = rawDesc.substringAfter("Reason: ", "").substringBefore(" |").ifBlank { "Rebalancing stock" }
-                    val itemDosage = rawDesc.substringAfter("Dosage: ", "").substringBefore(" |").takeIf { !it.contains("from branch") } ?: ""
-                    val itemUnitForm = rawDesc.substringAfter("Form: ", "").substringBefore(" |").takeIf { !it.contains("from branch") } ?: ""
-                    val itemBatch = rawDesc.substringAfter("Batch: ", "").substringBefore(" |").takeIf { !it.contains("from branch") } ?: ""
-
-                    val requestedTransferQuantity = transferRequestedQuantity
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(top = 4.dp)
-                    ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.2f)),
-                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(text = "INCOMING STOCK TRANSFER DETAILS", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                val variantDetails = listOfNotNull(
-                                    itemDosage.takeIf { it.isNotBlank() },
-                                    itemUnitForm.takeIf { it.isNotBlank() },
-                                    itemBatch.takeIf { it.isNotBlank() }?.let { "Batch: $it" }
-                                ).joinToString(" • ")
-                                Text(
-                                    text = if (variantDetails.isNotBlank()) "Item: $itemName ($variantDetails)" else "Item: $itemName",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = "Transfer Quantity: $itemQty units", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = "Originating Branch: $fromBranch", fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = "Reason: $reasonText", fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
-                            }
+                    val itemName = itemDetailsPart.substringBefore(" (Qty:").ifBlank { "Transferred medication" }
+                    val itemQty = itemDetailsPart.substringAfter("(Qty: ", "").substringBefore(" units)").ifBlank { transferRequestedQuantity.toString() }
+                    val fromBranch = rawDesc.substringAfter("from branch '", "").substringBefore("'").ifBlank { "Originating branch" }
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 2.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                            .border(1.dp, TealPrimary.copy(alpha = 0.22f), RoundedCornerShape(10.dp)).padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("STOCK TRANSFER", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text(itemName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("From: $fromBranch · Expected: $itemQty units", fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
                         }
-
-                        Text(
-                            text = "Verify the physical quantity received against the transfer request. Receipt is blocked unless the physical quantity exactly matches the requested quantity.",
-                            fontSize = 11.sp,
-                            color = AppThemeManager.slateTextMedium
-                        )
-
-                        OutlinedTextField(
-                            value = transferReceivedQuantityString,
+                        Text("How many units did you receive?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(value = transferReceivedQuantityString,
                             onValueChange = { transferReceivedQuantityString = it.filter { c -> c.isDigit() } },
-                            label = { Text("Physical Quantity Received (Units) *", fontSize = 12.sp) },
-                            placeholder = { Text("Expected: $transferRequestedQuantity") },
-                            singleLine = true,
+                            placeholder = { Text("Expected: $transferRequestedQuantity") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = transferReceivedQuantityString.isNotBlank() && !transferQuantityMatches,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = TealPrimary,
-                                focusedLabelColor = TealPrimary,
-                                unfocusedBorderColor = if (transferQuantityMatches) AppThemeManager.okGreen else AppThemeManager.unfocusedTextFieldBorder
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("stock_receipt_qty_input")
-                        )
-
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("stock_receipt_qty_input"))
                         if (transferReceivedQuantityString.isNotBlank()) {
-                            Text(
-                                text = if (transferQuantityMatches) {
-                                    "Quantity matches transfer request."
-                                } else {
-                                    "Expected exactly $transferRequestedQuantity units before this receipt can be completed."
-                                },
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (transferQuantityMatches) AppThemeManager.okGreen else AppThemeManager.warningRed
-                            )
+                            Text(if (transferQuantityMatches) "Quantity matches." else "Expected exactly $transferRequestedQuantity units.",
+                                fontSize = 10.sp, color = if (transferQuantityMatches) AppThemeManager.okGreen else AppThemeManager.warningRed)
                         }
-
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Select Verification Note Preset",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AppThemeManager.slateTextMedium
-                                )
-                                TextButton(
-                                    onClick = { showCustomNoteInput = !showCustomNoteInput },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(imageVector = Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = TealPrimary
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                presetVerificationNotes.forEach { preset ->
-                                    val isSelected = complianceNotes == preset
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { complianceNotes = preset },
-                                        label = { Text(preset, fontSize = 10.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
-                                            selectedLabelColor = TealPrimary,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            labelColor = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isSelected,
-                                            borderColor = AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
-                                            selectedBorderColor = TealPrimary
-                                        )
-                                    )
-                                }
-                            }
-
-                            if (showCustomNoteInput || complianceNotes.isBlank() || presetVerificationNotes.none { it == complianceNotes }) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = complianceNotes,
-                                    onValueChange = { complianceNotes = it },
-                                    label = { Text("Verification / Condition Notes", fontSize = 12.sp) },
-                                    placeholder = { Text("Type custom verification notes...") },
-                                    minLines = 2,
-                                    maxLines = 4,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = TealPrimary,
-                                        focusedLabelColor = TealPrimary,
-                                        unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
-                                    ),
-                                    modifier = Modifier.fillMaxWidth().testTag("transfer_receipt_notes_input")
-                                )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("✓", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(complianceNotes.ifBlank { "Received quantity checked against transfer record." }, fontSize = 10.sp,
+                                color = AppThemeManager.slateTextMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { showCustomNoteInput = !showCustomNoteInput }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                                Text(if (showCustomNoteInput) "Done" else "Edit note", fontSize = 10.sp, color = TealPrimary)
                             }
                         }
-
-                        Text(
-                            text = "Note: A minimum of 5 characters verification notes is required.",
-                            fontSize = 10.sp,
-                            color = if (complianceNotes.trim().length >= 5) AppThemeManager.okGreen else AppThemeManager.warningRed
-                        )
+                        if (showCustomNoteInput) OutlinedTextField(value = complianceNotes, onValueChange = { complianceNotes = it },
+                            placeholder = { Text("Add details only if needed") }, minLines = 2, maxLines = 3,
+                            modifier = Modifier.fillMaxWidth().testTag("transfer_receipt_notes_input"))
                     }
                 } else if (isExpiryTask || isInventoryTask) {
                     if (isCycleCount) {
@@ -989,139 +869,27 @@ fun OperationsComplianceDialog(
                         )
                     }
                 } else {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.padding(top = 4.dp)
-                    ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.2f)),
-                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(text = "BRANCH OPERATIONS TASK", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                val instructionsText = if (task.description.startsWith("Assignee:")) {
-                                    task.description.substringAfter(" | instructions: ")
-                                } else {
-                                    task.description
-                                }
-                                Text(text = instructionsText, fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 2.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                            .border(1.dp, TealPrimary.copy(alpha = 0.22f), RoundedCornerShape(10.dp)).padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("BRANCH TASK", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            val instructionsText = if (task.description.startsWith("Assignee:")) task.description.substringAfter(" | instructions: ") else task.description
+                            if (instructionsText.isNotBlank()) Text(instructionsText, fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("✓", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(complianceNotes.ifBlank { "Task completed as instructed and checked." }, fontSize = 10.sp,
+                                color = AppThemeManager.slateTextMedium, modifier = Modifier.weight(1f).testTag("general_selected_note"))
+                            TextButton(onClick = { showCustomNoteInput = !showCustomNoteInput }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                                Text(if (showCustomNoteInput) "Done" else "Edit note", fontSize = 10.sp, color = TealPrimary)
                             }
                         }
-
-                        Text(
-                            text = "Document completion notes to verify execution of this branch operational task.",
-                            fontSize = 11.sp,
-                            color = AppThemeManager.slateTextMedium
-                        )
-
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Select Completion Preset Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
-                                TextButton(
-                                    onClick = { showCustomNoteInput = !showCustomNoteInput },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(imageVector = Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = TealPrimary
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                presetVerificationNotes.forEach { preset ->
-                                    val isSelected = complianceNotes == preset
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { complianceNotes = preset },
-                                        label = { Text(preset, fontSize = 10.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
-                                            selectedLabelColor = TealPrimary,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            labelColor = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isSelected,
-                                            borderColor = AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
-                                            selectedBorderColor = TealPrimary
-                                        )
-                                    )
-                                }
-                            }
-
-                            if (showCustomNoteInput || complianceNotes.isBlank() || presetVerificationNotes.none { it == complianceNotes }) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = complianceNotes,
-                                    onValueChange = { complianceNotes = it },
-                                    label = { Text("Completion & Resolution Notes", fontSize = 12.sp) },
-                                    placeholder = { Text("Provide details on how this task was completed...") },
-                                    minLines = 2,
-                                    maxLines = 4,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = TealPrimary,
-                                        focusedLabelColor = TealPrimary,
-                                        unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
-                                    ),
-                                    modifier = Modifier.fillMaxWidth().testTag("general_notes_input")
-                                )
-                            }
-                        }
-
-                        if ((isExpiryTask || isQuarantineTask) && task.inventoryItemId != null && task.inventoryItemId!! > 0) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    if (isSavingCompliance) return@OutlinedButton
-                                    isSavingCompliance = true
-                                    viewModel.executeQuarantineTask(
-                                        task = task,
-                                        targetBatchId = if (isExpiryTask) expiryTargetBatch?.id else null,
-                                        targetBatchGlobalId = if (isExpiryTask) expiryTargetBatch?.globalId else null,
-                                        verificationNotes = if (complianceNotes.isNotBlank()) complianceNotes.trim() else "Expired/short-dated batch quarantined via operational task."
-                                    ) { success, msg ->
-                                        isSavingCompliance = false
-                                        if (success) {
-                                            Toast.makeText(context, "Batch quarantined and task completed.", Toast.LENGTH_SHORT).show()
-                                            onDismiss()
-                                        } else {
-                                            Toast.makeText(context, "Quarantine failed: $msg", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                },
-                                enabled = !isSavingCompliance && (!isExpiryTask || expiryTargetBatch != null),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = AppThemeManager.warningRed),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.6f)),
-                                modifier = Modifier.fillMaxWidth().testTag("quarantine_batch_button")
-                            ) {
-                                Icon(Icons.Default.Warning, contentDescription = null, tint = AppThemeManager.warningRed, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Quarantine This Batch Immediately", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        Text(
-                            text = "Note: A minimum of 5 characters resolution note is required.",
-                            fontSize = 10.sp,
-                            color = if (complianceNotes.trim().length >= 5) AppThemeManager.okGreen else AppThemeManager.warningRed
-                        )
+                        if (showCustomNoteInput) OutlinedTextField(value = complianceNotes, onValueChange = { complianceNotes = it },
+                            placeholder = { Text("Add completion details only if needed") }, minLines = 2, maxLines = 3,
+                            modifier = Modifier.fillMaxWidth().testTag("general_notes_input"))
                     }
                 }
             }
