@@ -222,17 +222,32 @@ fun InventoryItemCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = "${item.stockQuantity} ${if (item.stockQuantity == 1) "unit" else "units"}",
-                    fontSize = 22.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.sp,
-                    color = quantityColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.testTag("inventory_item_card_quantity_${item.id}")
-                )
+                Row(
+                    modifier = Modifier.testTag("inventory_item_card_quantity_${item.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        text = item.stockQuantity.toString(),
+                        fontSize = 22.sp,
+                        lineHeight = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp,
+                        color = quantityColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = if (item.stockQuantity == 1) "unit" else "units",
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
             }
 
             HorizontalDivider(
