@@ -576,7 +576,6 @@ fun PharmacyRootScreen(
     val isCarefluxAiEnabled by viewModel.isCarefluxAiEnabled.collectAsStateWithLifecycle()
     val isClinicalEnabled by viewModel.isClinicalEnabled.collectAsStateWithLifecycle()
     val isMessagingEnabled by viewModel.isMessagingEnabled.collectAsStateWithLifecycle()
-    val isMarketplaceEnabled by viewModel.isMarketplaceEnabled.collectAsStateWithLifecycle()
     val isRescueMarketplaceEnabled by viewModel.isRescueMarketplaceEnabled.collectAsStateWithLifecycle()
     val isProcurementEnabled by viewModel.isProcurementEnabled.collectAsStateWithLifecycle()
     val keyRequests by viewModel.keyRequests.collectAsStateWithLifecycle()
