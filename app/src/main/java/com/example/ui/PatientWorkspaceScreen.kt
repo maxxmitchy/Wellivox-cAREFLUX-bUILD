@@ -321,6 +321,7 @@ fun PatientWorkspaceScreen(
                         interventions = interventions(patient),
                         refillAttention = needsRefillAttention(patient),
                         followUp = hasPendingFollowUp(patient),
+                        onContactPatient = onMessagePatient?.let { callback -> { callback(patient) } },
                         onOpen = { selectedPatient = patient },
                         onEdit = { onEditCustomerClick(patient) },
                         onAddMedication = { onAddPrescriptionClick(patient) },
@@ -556,6 +557,7 @@ private fun PatientWorkspaceCard(
     interventions: List<ClinicalIntervention>,
     refillAttention: Boolean,
     followUp: Boolean,
+    onContactPatient: (() -> Unit)?,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onAddMedication: () -> Unit,
@@ -721,19 +723,29 @@ private fun PatientWorkspaceCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val primaryActionLabel = when {
+                    refillAttention && onContactPatient != null -> "Contact patient"
+                    followUp -> "Start follow-up"
+                    else -> "Add medication"
+                }
+                val primaryAction: () -> Unit = when {
+                    refillAttention && onContactPatient != null -> onContactPatient
+                    followUp -> onAddIntervention
+                    else -> onAddMedication
+                }
+                val secondaryActionLabel = if (followUp) "Add medication" else "Record care"
+                val secondaryAction: () -> Unit = if (followUp) onAddMedication else onAddIntervention
                 Button(
-                    onClick = onAddMedication,
-                    modifier = Modifier.weight(1.2f).heightIn(min = 40.dp).testTag("patient_card_add_medication_${patient.id}"),
+                    onClick = primaryAction,
+                    modifier = Modifier.weight(1.2f).heightIn(min = 40.dp).testTag("patient_card_primary_action_${patient.id}"),
                     shape = RoundedCornerShape(7.dp),
                     contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text("Add medication", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(primaryActionLabel, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(
-                    onClick = onAddIntervention,
+                    onClick = secondaryAction,
                     modifier = Modifier.weight(1f).heightIn(min = 40.dp).testTag("patient_card_record_care_${patient.id}"),
                     shape = RoundedCornerShape(7.dp),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
@@ -741,7 +753,7 @@ private fun PatientWorkspaceCard(
                 ) {
                     Icon(Icons.Filled.EventNote, contentDescription = null, modifier = Modifier.size(14.dp), tint = TealPrimary)
                     Spacer(Modifier.width(3.dp))
-                    Text("Record care", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = TealPrimary)
+                    Text(secondaryActionLabel, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = TealPrimary)
                 }
                 OutlinedButton(
                     onClick = onEdit,
