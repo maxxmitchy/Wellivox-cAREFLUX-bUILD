@@ -303,6 +303,64 @@ class PatientWorkspaceSearchAndStateTest {
     }
 
     @Test
+    fun patientDetailSheetRendersApprovedSectionsAndKeepsExistingActions() {
+        val patient = Customer(id = 51, name = "Mbachu Emmanuel", phoneNumber = "+234703968931", age = 28, gender = "Male")
+        val medication = CustomerMedication(
+            id = 501,
+            customerId = 51,
+            inventoryItemId = 900,
+            medicationName = "Nucard (valsartan) 160 mg",
+            customDosage = "1 tablet daily",
+            cost = 0.0,
+            cycleDays = 30,
+            nextRefillDate = System.currentTimeMillis() - 9L * 86_400_000L
+        )
+        val intervention = ClinicalIntervention(
+            id = 601,
+            customerId = 51,
+            branchId = "TEST_BRANCH",
+            interventionType = "Blood pressure review",
+            presentation = "Review blood pressure response",
+            currentStatus = "Pending",
+            dateAdded = System.currentTimeMillis()
+        )
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = listOf(patient),
+                    customerMeds = listOf(medication),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = listOf(intervention),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    onMessagePatient = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_open_51").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("patient_detail_sheet").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_refill_status").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_followup_status").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_medication_count").assertTextContains("1 medication")
+        composeTestRule.onNodeWithTag("patient_detail_medication_501").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_record_care").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_detail_quick_medication").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_quick_record_care").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_message").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_edit").assertExists()
+        composeTestRule.onNodeWithTag("patient_detail_delete").assertExists()
+    }
+
+    @Test
     fun refillQueueShowsOneCardPerMedicationAndViewPatientOpensExistingRecord() {
         val now = System.currentTimeMillis()
         val patient = Customer(id = 41, name = "Ngozi Eze", phoneNumber = "08040000041")
