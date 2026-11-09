@@ -562,7 +562,6 @@ fun OperationsComplianceDialog(
                                 )
                             }
                         }
-                        }
                     }
                 } else if (isStockTransfer) {
                     val rawDesc = task.description
