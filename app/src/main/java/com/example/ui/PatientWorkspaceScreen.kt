@@ -319,6 +319,7 @@ fun PatientWorkspaceScreen(
                     PatientWorkspaceCard(
                         patient = patient,
                         medications = medications(patient),
+                        interventions = interventions(patient),
                         refillAttention = needsRefillAttention(patient),
                         followUp = hasPendingFollowUp(patient),
                         onOpen = { selectedPatient = patient },
@@ -553,6 +554,7 @@ private fun PatientFilterChip(label: String, selected: Boolean, onClick: () -> U
 private fun PatientWorkspaceCard(
     patient: Customer,
     medications: List<CustomerMedication>,
+    interventions: List<ClinicalIntervention>,
     refillAttention: Boolean,
     followUp: Boolean,
     onOpen: () -> Unit,
