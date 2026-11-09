@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
+import com.example.data.InventoryItem
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.theme.CarefluxTheme
@@ -96,6 +97,7 @@ import java.util.Locale
 @Composable
 fun CarefluxTaskCard(
     task: OperationTask,
+    inventoryItem: InventoryItem? = null,
     modifier: Modifier = Modifier,
     currentUserId: String? = null,
     isHighlighted: Boolean = false,
@@ -503,67 +505,106 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // Inventory Workflow Verification & Reconciliation Requirements Banner
+                // Compact, product-aware inventory task identity.
+                // Inventory data is resolved by stable global identity and branch in the queue;
+                // unresolved links remain explicit and never fall back to name matching.
                 if (task.isInventoryWorkflowTask && !task.isCompleted) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.52f))
-                            .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.8f)), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp, vertical = 7.dp)
-                            .testTag("${testTag}_inventory_requirement_banner")
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.28f))
+                            .padding(horizontal = 9.dp, vertical = 8.dp)
+                            .testTag("${testTag}_inventory_requirement_banner"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CarefluxTheme.colors.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Inventory,
-                                    contentDescription = "Inventory Requirement",
-                                    tint = CarefluxTheme.colors.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                val reqTitle = when (task.taskType) {
-                                    "CYCLE_COUNT" -> "Physical Cycle Count & Stock Reconciliation Required"
-                                    "EXPIRY_AUDIT" -> "Batch Expiry Audit & FEFO Markdown Required"
-                                    "LOW_STOCK_VERIFICATION" -> "Safety Stock Count Verification Required"
-                                    "INVENTORY_RECONCILE" -> "Discrepancy Investigation & Recount Required"
-                                    "QUARANTINE_ACTION" -> "Quarantine Segregation & Stock Adjustment Required"
-                                    "STOCK_TRANSFER" -> "Physical Stock Transfer Receipt Verification Required"
-                                    else -> "Physical Inventory Reconciliation Required"
-                                }
+                        val operationLabel = when (task.taskType) {
+                            "CYCLE_COUNT" -> "Verify stock count"
+                            "EXPIRY_AUDIT" -> "Review batch expiry"
+                            "LOW_STOCK_VERIFICATION" -> "Verify low stock"
+                            "INVENTORY_RECONCILE" -> "Investigate discrepancy"
+                            "QUARANTINE_ACTION" -> "Verify quarantine"
+                            "STOCK_TRANSFER" -> "Verify stock transfer"
+                            else -> "Inventory verification"
+                        }
+                        Text(
+                            text = operationLabel,
+                            style = CarefluxTheme.typography.taskStatus.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = CarefluxTheme.colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("${testTag}_inventory_operation_title")
+                        )
+                        if (inventoryItem != null) {
+                            val productTitle = listOf(inventoryItem.name.trim(), inventoryItem.dosage.trim())
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                            Text(
+                                text = productTitle,
+                                style = CarefluxTheme.typography.body.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = CarefluxTheme.colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("${testTag}_inventory_product")
+                            )
+                            val detail = listOf(inventoryItem.unitForm.trim(), inventoryItem.brand.trim())
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                                .joinToString(" · ")
+                            if (detail.isNotBlank()) {
                                 Text(
-                                    text = reqTitle,
-                                    style = CarefluxTheme.typography.cardTitle.copy(
-                                        fontSize = 14.sp,
-                                        lineHeight = 19.sp
-                                    ),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = CarefluxTheme.colors.onSurface,
-                                    maxLines = 2,
+                                    text = detail,
+                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
                                 Text(
-                                    text = "Inspect physical stock, record the counted quantity, and add compliance notes.",
-                                    style = CarefluxTheme.typography.helperText.copy(lineHeight = 16.sp),
+                                    text = "Recorded: ${inventoryItem.stockQuantity} units",
+                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (inventoryItem.stockQuantity <= 0) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier.testTag("${testTag}_inventory_recorded_stock")
+                                )
+                                Text(
+                                    text = "Min: ${inventoryItem.minRequiredStock}",
+                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
+                        } else {
+                            Text(
+                                text = "Product link unavailable · verify the inventory association before acting.",
+                                style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                                color = CarefluxTheme.colors.warning,
+                                modifier = Modifier.testTag("${testTag}_inventory_product_unresolved")
+                            )
                         }
+                        val instruction = when (task.taskType) {
+                            "CYCLE_COUNT", "LOW_STOCK_VERIFICATION" -> "Count the physical stock and reconcile any difference."
+                            "EXPIRY_AUDIT" -> "Check the linked batch expiry and record the verified outcome."
+                            "INVENTORY_RECONCILE" -> "Investigate the recorded discrepancy before adjusting stock."
+                            "QUARANTINE_ACTION" -> "Confirm segregation and record the verified stock action."
+                            "STOCK_TRANSFER" -> "Confirm the received quantity against the transfer record."
+                            else -> task.description.takeIf { it.isNotBlank() }
+                                ?: "Verify the physical stock and record the outcome."
+                        }
+                        Text(
+                            text = instruction,
+                            style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
