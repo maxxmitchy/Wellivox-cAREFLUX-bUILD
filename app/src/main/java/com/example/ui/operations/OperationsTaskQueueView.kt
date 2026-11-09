@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
+import com.example.data.InventoryItem
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.CarefluxTaskCard
 import com.example.ui.components.operations.OperationTaskState
@@ -48,6 +49,7 @@ import com.example.ui.theme.TealPrimary
 @Composable
 fun OperationsTaskQueueView(
     tasks: List<OperationTask>,
+    inventoryItems: List<InventoryItem> = emptyList(),
     activeStaffName: String,
     currentUserId: String?,
     isManager: Boolean,
@@ -707,8 +709,20 @@ fun OperationsTaskQueueView(
             items(sortedTasks, key = { it.id }) { task ->
                 val isTargeted = highlightTaskId != null && task.id.toLong() == highlightTaskId
 
+                val linkedInventoryItem = remember(task.inventoryItemGlobalId, task.inventoryItemId, task.branchId, inventoryItems) {
+                    val branchItems = inventoryItems.filter { it.branchId == task.branchId }
+                    val globalId = task.inventoryItemGlobalId?.trim().orEmpty()
+                    if (globalId.isNotBlank()) {
+                        branchItems.filter { it.globalId == globalId }.singleOrNull()
+                    } else {
+                        val localId = task.inventoryItemId
+                        if (localId != null && localId > 0) branchItems.filter { it.id == localId }.singleOrNull() else null
+                    }
+                }
+
                 CarefluxTaskCard(
                     task = task,
+                    inventoryItem = linkedInventoryItem,
                     currentUserId = currentUserId,
                     isHighlighted = isTargeted,
                     isUnassigned = task.assignedToUid.isNullOrBlank() &&
