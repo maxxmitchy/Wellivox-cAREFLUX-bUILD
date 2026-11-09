@@ -275,7 +275,7 @@ class SyncUxTruthTest {
         assertTrue(patient.exists())
         val source = patient.readText()
         assertTrue(source.contains("\"Refill: \""))
-        assertTrue(source.contains("modifier = Modifier.height(40.dp)"))
+        assertTrue(source.contains("Modifier.heightIn(min = 32.dp)"))
         assertTrue(source.contains("maxLines = 1"))
     }
 
