@@ -222,7 +222,7 @@ fun OperationsComplianceDialog(
     }
 
     LaunchedEffect(task.id, presetVerificationNotes) {
-        if (complianceNotes.isBlank()) {
+        if (isCycleCount && complianceNotes.isBlank()) {
             complianceNotes = presetVerificationNotes.firstOrNull().orEmpty()
         }
     }
