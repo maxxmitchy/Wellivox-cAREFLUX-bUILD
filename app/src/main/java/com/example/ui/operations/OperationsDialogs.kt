@@ -233,7 +233,7 @@ fun OperationsComplianceDialog(
     }
 
     LaunchedEffect(task.id, presetVerificationNotes) {
-        if (isCycleCount && complianceNotes.isBlank()) {
+        if (!isPatientTask && complianceNotes.isBlank()) {
             complianceNotes = presetVerificationNotes.firstOrNull().orEmpty()
         }
     }
@@ -274,305 +274,110 @@ fun OperationsComplianceDialog(
             ) {
                 if (isExpiryTask) {
                     val targetLabel = when {
-                        expiryTargetBatch != null -> "${expiryItem?.name ?: "Linked inventory item"} • Batch ${expiryTargetBatch.batchNumber}"
-                        expiryItem != null -> "${expiryItem.name}${if (expiryItem.dosage.isNotBlank()) " • ${expiryItem.dosage}" else ""}"
-                        else -> "Linked inventory item"
-                    }
-                    val expiryStatus = when {
-                        expiryDate <= 0L -> "Expiry date unavailable"
-                        (expiryDaysRemaining ?: 0) < 0 -> "EXPIRED ${kotlin.math.abs(expiryDaysRemaining ?: 0)} day(s) ago"
-                        expiryDaysRemaining == 0 -> "EXPIRES TODAY"
-                        else -> "Expires in ${expiryDaysRemaining} day(s)"
+                        expiryTargetBatch != null -> "${expiryItem?.name ?: "Linked item"} · Batch ${expiryTargetBatch.batchNumber}"
+                        expiryItem != null -> "${expiryItem.name}${if (expiryItem.dosage.isNotBlank()) " · ${expiryItem.dosage}" else ""}"
+                        else -> "Linked inventory item unavailable"
                     }
                     val expiryDateLabel = if (expiryDate > 0L) {
                         java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(expiryDate))
                     } else "Not recorded"
-                    val quantityLabel = if (expiryUsesBatchQuantity) "Verified Batch Quantity (Units) *" else "Verified Physical Quantity (Units) *"
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 2.dp)) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
-                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f)),
-                            modifier = Modifier.fillMaxWidth()
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 2.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                                .border(1.dp, TealPrimary.copy(alpha = 0.22f), RoundedCornerShape(10.dp)).padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("EXPIRY / SHELF AUDIT", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                Text(targetLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Expiry: ${expiryDateLabel}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                                    color = if ((expiryDaysRemaining ?: 1) <= 0) AppThemeManager.warningRed else AppThemeManager.pendingOrange)
-                                Text(expiryStatus, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                                    color = if ((expiryDaysRemaining ?: 1) < 0) AppThemeManager.warningRed else AppThemeManager.pendingOrange)
-                                Text(
-                                    text = when {
-                                        expirySystemQuantity == null -> "System quantity unavailable"
-                                        expiryUsesBatchQuantity -> "System batch quantity: ${expirySystemQuantity} units"
-                                        else -> "System stock: ${expirySystemQuantity} units"
-                                    },
-                                    fontSize = 11.sp, color = AppThemeManager.slateTextMedium
-                                )
-                                if (expiryActiveBatches.size > 1 && expiryTargetBatch == null) {
-                                    Text("${expiryActiveBatches.size} active batches linked to this item", fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold, color = AppThemeManager.pendingOrange)
-                                }
-                            }
+                            Text("CHECK THIS BATCH", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text(targetLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Expiry: $expiryDateLabel · $expiryStatus", fontSize = 11.sp,
+                                color = if ((expiryDaysRemaining ?: 1) <= 0) AppThemeManager.warningRed else AppThemeManager.slateTextMedium)
+                            Text(expirySystemQuantity?.let { "Careflux record: $it units" } ?: "Careflux quantity unavailable",
+                                fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
                         }
-                        Text(
-                            text = if (expiryUsesBatchQuantity) {
-                                "Inspect the assigned batch physically, verify the expiry date and shelf quantity, and record the actual units present. Any stock adjustment remains subject to the existing authoritative reconciliation."
-                            } else {
-                                "Inspect the shelf and verify the expiry condition and physical quantity. Careflux will not guess which batch changed when multiple active lots are present."
-                            },
-                            fontSize = 11.sp, color = AppThemeManager.slateTextMedium
-                        )
+                        Text("How many units are physically present in this batch?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
                             value = auditCountedQuantityString,
                             onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
-                            label = { Text(quantityLabel, fontSize = 12.sp) },
-                            placeholder = { Text("Enter verified physical quantity") },
-                            singleLine = true,
+                            placeholder = { Text("Enter counted quantity") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = TealPrimary, focusedLabelColor = TealPrimary,
-                                unfocusedBorderColor = if (auditCountedQuantityString.isBlank()) AppThemeManager.warningRed else AppThemeManager.unfocusedTextFieldBorder
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("expiry_audit_qty_input")
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("expiry_audit_qty_input")
                         )
-                        expiryVariance?.let { variance ->
-                            val varianceLabel = when {
-                                variance > 0 -> "+${variance} units"
-                                variance < 0 -> "${variance} units"
-                                else -> "No variance"
-                            }
-                            Text("Variance: ${varianceLabel}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (variance == 0) AppThemeManager.okGreen else AppThemeManager.pendingOrange)
-                        }
-                        if (expiryNeedsBatchSpecificTask) {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRed.copy(alpha = 0.08f)),
-                                border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.3f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "This item has multiple active batches. A quantity discrepancy cannot be assigned safely without a batch-specific expiry audit task. The audit is blocked rather than guessing which lot changed.",
-                                    modifier = Modifier.padding(10.dp), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                                    color = AppThemeManager.warningRed
-                                )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("✓", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(complianceNotes.ifBlank { "Expiry condition and shelf quantity checked." },
+                                fontSize = 10.sp, color = AppThemeManager.slateTextMedium, modifier = Modifier.weight(1f).testTag("expiry_audit_selected_note"))
+                            TextButton(onClick = { showCustomNoteInput = !showCustomNoteInput }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                                Text(if (showCustomNoteInput) "Done" else "Edit note", fontSize = 10.sp, color = TealPrimary)
                             }
                         }
-                        Column {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Audit Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
-                                TextButton(onClick = { showCustomNoteInput = !showCustomNoteInput }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
-                                    Icon(Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (showCustomNoteInput) "Hide" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                }
-                            }
-                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                presetVerificationNotes.take(3).forEach { preset ->
-                                    val isSelected = complianceNotes == preset
-                                    FilterChip(
-                                        selected = isSelected, onClick = { complianceNotes = preset },
-                                        label = { Text(preset, fontSize = 10.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f), selectedLabelColor = TealPrimary,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), labelColor = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    )
-                                }
-                            }
-                            if (showCustomNoteInput || complianceNotes.isBlank()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(
-                                    value = complianceNotes, onValueChange = { complianceNotes = it },
-                                    label = { Text("Expiry / Shelf Audit Notes", fontSize = 12.sp) },
-                                    placeholder = { Text("Record expiry condition, FEFO action, shelf location, or disposition observation") },
-                                    minLines = 2, maxLines = 3,
-                                    modifier = Modifier.fillMaxWidth().testTag("expiry_audit_notes_input")
-                                )
-                            }
+                        if (showCustomNoteInput) {
+                            OutlinedTextField(value = complianceNotes, onValueChange = { complianceNotes = it },
+                                placeholder = { Text("Add details only if needed") }, minLines = 2, maxLines = 3,
+                                modifier = Modifier.fillMaxWidth().testTag("expiry_audit_notes_input"))
+                        }
+                        if (expiryItem == null) Text("Linked stock record unavailable. This audit cannot be completed until the item link is repaired.", fontSize = 10.sp, color = AppThemeManager.warningRed)
+                        if (expiryTargetBatch == null && expiryActiveBatches.size > 1 && (expiryVariance ?: 0) != 0) {
+                            Text("This discrepancy needs a batch-specific expiry audit. No batch will be guessed.", fontSize = 10.sp, color = AppThemeManager.warningRed)
                         }
                     }
                 } else if (isLowStockVerification) {
                     val targetLabel = when {
-                        lowStockTargetBatch != null -> "${lowStockItem?.name ?: "Linked inventory item"} • Batch ${lowStockTargetBatch.batchNumber}"
-                        lowStockItem != null -> "${lowStockItem.name}${if (lowStockItem.dosage.isNotBlank()) " • ${lowStockItem.dosage}" else ""}"
-                        else -> "Inventory item unavailable (ID ${task.inventoryItemId ?: "missing"})"
+                        lowStockTargetBatch != null -> "${lowStockItem?.name ?: "Linked item"} · Batch ${lowStockTargetBatch.batchNumber}"
+                        lowStockItem != null -> "${lowStockItem.name}${if (lowStockItem.dosage.isNotBlank()) " · ${lowStockItem.dosage}" else ""}"
+                        else -> "Linked inventory item unavailable"
                     }
-                    val quantityLabel = if (lowStockUsesBatchQuantity) "Verified Batch Quantity (Units) *" else "Verified Physical Quantity (Units) *"
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(top = 2.dp)
-                    ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
-                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f)),
-                            modifier = Modifier.fillMaxWidth()
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 2.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                                .border(1.dp, TealPrimary.copy(alpha = 0.22f), RoundedCornerShape(10.dp)).padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("LOW STOCK VERIFICATION", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                                Text(targetLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                Text(
-                                    text = when {
-                                        lowStockItem == null -> "The linked inventory record could not be found in this branch. Verification is blocked until the item reference is repaired."
-                                        lowStockSystemQuantity == null -> "System quantity unavailable"
-                                        else -> "System stock: $lowStockSystemQuantity units"
-                                    },
-                                    fontSize = 11.sp,
-                                    color = AppThemeManager.slateTextMedium
-                                )
-                                lowStockThreshold?.let { threshold ->
-                                    Text(
-                                        text = "Reorder threshold: $threshold units",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = AppThemeManager.pendingOrange
-                                    )
-                                }
-                                if (lowStockActiveBatches.size > 1 && !lowStockUsesBatchQuantity) {
-                                    Text(
-                                        text = "${lowStockActiveBatches.size} active batches linked to this item",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = AppThemeManager.pendingOrange
-                                    )
-                                }
-                            }
+                            Text("CHECK THIS ITEM", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text(targetLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(lowStockSystemQuantity?.let { "Careflux record: $it units" } ?: "Careflux quantity unavailable",
+                                fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
+                            lowStockThreshold?.let { Text("Reorder level: $it units", fontSize = 10.sp, color = AppThemeManager.slateTextMedium) }
                         }
-
-                        if (isLowStockVerification && lowStockItem != null && lowStockTargetBatch == null && lowStockActiveBatches.isNotEmpty()) {
-                            Text("Select the exact batch physically counted", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
+                        if (lowStockItem != null && lowStockTargetBatch == null && lowStockActiveBatches.isNotEmpty()) {
+                            Text("Which batch did you count?", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             Box {
-                                OutlinedButton(
-                                    onClick = { lowStockBatchMenuExpanded = true },
-                                    modifier = Modifier.fillMaxWidth().testTag("low_stock_batch_selector")
-                                ) {
-                                    Text("Choose batch / lot", modifier = Modifier.weight(1f))
+                                OutlinedButton(onClick = { lowStockBatchMenuExpanded = true }, modifier = Modifier.fillMaxWidth().testTag("low_stock_batch_selector")) {
+                                    Text(lowStockActiveBatches.firstOrNull { it.globalId == selectedLowStockBatchGlobalId }?.batchNumber ?: "Select batch / lot",
+                                        modifier = Modifier.weight(1f))
                                     Icon(Icons.Filled.SwapHoriz, contentDescription = "Choose batch")
                                 }
                                 DropdownMenu(expanded = lowStockBatchMenuExpanded, onDismissRequest = { lowStockBatchMenuExpanded = false }) {
                                     lowStockActiveBatches.forEach { batch ->
-                                        DropdownMenuItem(
-                                            text = { Text("${batch.batchNumber} • ${batch.stockQuantity} units") },
-                                            onClick = {
-                                                selectedLowStockBatchGlobalId = batch.globalId
-                                                auditCountedQuantityString = ""
-                                                lowStockBatchMenuExpanded = false
-                                            }
-                                        )
+                                        DropdownMenuItem(text = { Text("${batch.batchNumber} · ${batch.stockQuantity} units") }, onClick = {
+                                            selectedLowStockBatchGlobalId = batch.globalId
+                                            auditCountedQuantityString = ""
+                                            lowStockBatchMenuExpanded = false
+                                        })
                                     }
                                 }
                             }
                         }
-
-                        Text(
-                            text = "Physically verify the available stock for this low-stock item. Enter what is actually present; Careflux will reconcile a discrepancy only through the existing verified inventory workflow.",
-                            fontSize = 11.sp,
-                            color = AppThemeManager.slateTextMedium
-                        )
-
-                        OutlinedTextField(
-                            value = auditCountedQuantityString,
+                        Text("How many units are on the shelf?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(value = auditCountedQuantityString,
                             onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
-                            label = { Text(quantityLabel, fontSize = 12.sp) },
-                            placeholder = { Text("Enter verified stock quantity") },
-                            singleLine = true,
+                            placeholder = { Text("Enter counted quantity") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = TealPrimary,
-                                focusedLabelColor = TealPrimary,
-                                unfocusedBorderColor = if (auditCountedQuantityString.isBlank()) AppThemeManager.warningRed else AppThemeManager.unfocusedTextFieldBorder
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("low_stock_qty_input")
-                        )
-
-                        lowStockVariance?.let { variance ->
-                            val varianceLabel = when {
-                                variance > 0 -> "+$variance units"
-                                variance < 0 -> "$variance units"
-                                else -> "No variance"
-                            }
-                            Text(
-                                text = "Variance: $varianceLabel",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (variance == 0) AppThemeManager.okGreen else AppThemeManager.pendingOrange
-                            )
-                        }
-
-                        if (lowStockNeedsBatchSpecificTask) {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRed.copy(alpha = 0.08f)),
-                                border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.3f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "This item has multiple active batches. A discrepancy cannot be assigned safely without a batch-specific low-stock verification task. The verification is blocked rather than guessing which lot changed.",
-                                    modifier = Modifier.padding(10.dp),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AppThemeManager.warningRed
-                                )
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("low_stock_qty_input"))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("✓", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(complianceNotes.ifBlank { "Low-stock quantity physically checked." }, fontSize = 10.sp,
+                                color = AppThemeManager.slateTextMedium, modifier = Modifier.weight(1f).testTag("low_stock_selected_note"))
+                            TextButton(onClick = { showCustomNoteInput = !showCustomNoteInput }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                                Text(if (showCustomNoteInput) "Done" else "Edit note", fontSize = 10.sp, color = TealPrimary)
                             }
                         }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Verification note",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AppThemeManager.slateTextMedium
-                                )
-                                TextButton(
-                                    onClick = { showCustomNoteInput = !showCustomNoteInput },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        if (showCustomNoteInput) "Done" else "Edit",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = TealPrimary
-                                    )
-                                }
-                            }
-                            if (showCustomNoteInput) {
-                                OutlinedTextField(
-                                    value = complianceNotes,
-                                    onValueChange = { complianceNotes = it },
-                                    label = { Text("Add verification details", fontSize = 12.sp) },
-                                    placeholder = { Text("Add anything unusual you observed") },
-                                    minLines = 2,
-                                    maxLines = 3,
-                                    modifier = Modifier.fillMaxWidth().testTag("cycle_count_notes_input")
-                                )
-                                Text(
-                                    "The suggested note is already filled in. Add or change details only if needed.",
-                                    fontSize = 10.sp,
-                                    color = AppThemeManager.slateTextMedium
-                                )
-                            } else {
-                                Text(
-                                    text = complianceNotes,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                        .padding(horizontal = 10.dp, vertical = 9.dp)
-                                        .testTag("cycle_count_selected_note")
-                                )
-                                Text(
-                                    "Already filled in · tap Edit to add details",
-                                    fontSize = 10.sp,
-                                    color = AppThemeManager.slateTextMedium
-                                )
-                            }
-                        }
+                        if (showCustomNoteInput) OutlinedTextField(value = complianceNotes, onValueChange = { complianceNotes = it },
+                            placeholder = { Text("Add details only if needed") }, minLines = 2, maxLines = 3,
+                            modifier = Modifier.fillMaxWidth().testTag("low_stock_notes_input"))
+                        if (lowStockItem == null || lowStockSystemQuantity == null) Text("Linked stock record unavailable. Verification is blocked.", fontSize = 10.sp, color = AppThemeManager.warningRed)
+                        if (lowStockNeedsBatchSpecificTask) Text("This discrepancy needs a batch-specific verification task.", fontSize = 10.sp, color = AppThemeManager.warningRed)
                     }
                 } else if (isStockTransfer) {
                     val rawDesc = task.description
@@ -1484,8 +1289,9 @@ fun OperationsComplianceDialog(
                     isSavingCompliance -> "Reconciling..."
                     isStockTransfer -> "Verify & Receive"
                     isCycleCount -> "Confirm count"
-                    isLowStockVerification -> if (lowStockVariance == 0) "Verify Stock" else "Verify & Reconcile"
-                    isExpiryTask || isInventoryTask -> "Confirm & Resolve Audit"
+                    isLowStockVerification -> "Verify stock"
+                    isExpiryTask -> "Complete audit"
+                    isInventoryTask -> "Complete task"
                     isPatientTask -> "Archive Clinical Log"
                     else -> "Complete Operational Task"
                 }
