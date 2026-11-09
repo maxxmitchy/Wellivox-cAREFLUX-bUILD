@@ -242,12 +242,6 @@ fun InventoryWorkspace(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "INVENTORY & STOCK",
-                        style = CarefluxTheme.typography.taskStatus,
-                        color = CarefluxTheme.colors.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
                         text = "Stock Inventory",
                         style = CarefluxTheme.typography.screenTitle,
                         fontWeight = FontWeight.Medium,
