@@ -23,6 +23,8 @@ class FirestoreRemoteDataSourceImplTest {
         assertEquals("pharmacy-1", branch["pharmacyId"])
         assertFalse(branch["aiContentEnabled"] as Boolean)
         assertFalse(branch["triageEnabled"] as Boolean)
+        assertFalse(branch["marketplaceEnabled"] as Boolean)
+        assertFalse(branch["rescueMarketplaceEnabled"] as Boolean)
     }
     @Test
     fun buildInitialPharmacyMap_createsOwnedActiveNigeriaWorkspace() {
