@@ -1505,6 +1505,17 @@ test('LegacyPharmacyIdentity_CannotLinkAnotherUsersWorkspace', async () => {
   await assertFails(db.doc('branches/BRANCH_A').update({ pharmacyId: 'owned_by_b' }));
 });
 
+test('LegacyPharmacyIdentity_InactiveWorkspaceCannotBeLinked', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('pharmacies/inactive_workspace').set({
+      id: 'inactive_workspace', name: 'Inactive Workspace', ownerUid: 'creator_a',
+      createdBy: 'creator_a', status: 'inactive', timezone: 'Africa/Lagos', schemaVersion: 1
+    });
+  });
+  const db = testEnv.authenticatedContext('creator_a').firestore();
+  await assertFails(db.doc('branches/BRANCH_A').update({ pharmacyId: 'inactive_workspace' }));
+});
+
 test('LegacyPharmacyIdentity_LinkCannotBeCombinedWithOtherBranchChanges', async () => {
   const db = testEnv.authenticatedContext('creator_a').firestore();
   const batch = db.batch();
