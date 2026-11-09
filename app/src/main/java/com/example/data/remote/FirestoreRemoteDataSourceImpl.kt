@@ -2343,7 +2343,7 @@ class FirestoreRemoteDataSourceImpl(
     }
 
     override suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit> {
-        if ("marketplaceEnabled" in features || "rescueMarketplaceEnabled" in features) {
+        if ("marketplaceEnabled" in features) {
             return Result.failure(IllegalArgumentException("Marketplace publication and Rescue access must be changed through their dedicated controls."))
         }
         if (branchId.isBlank()) {
