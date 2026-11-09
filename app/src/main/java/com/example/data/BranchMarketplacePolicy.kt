@@ -8,6 +8,13 @@ fun isBranchMarketplacePublished(branch: Map<String, Any>?): Boolean =
     branch?.get("marketplaceEnabled") as? Boolean ?: false
 
 /**
+ * Rescue access is an internal pharmacy capability and is independent of
+ * customer-facing marketplace publication. Missing values fail closed.
+ */
+fun isBranchRescueMarketplaceEnabled(branch: Map<String, Any>?): Boolean =
+    branch?.get("rescueMarketplaceEnabled") as? Boolean ?: false
+
+/**
  * A branch must satisfy the customer API's required public identity/location
  * mapping before it can opt in. Inventory eligibility is evaluated separately
  * by the consumer read projection.
