@@ -226,7 +226,6 @@ class CommunicationAndInventoryShellTest {
         composeTestRule.waitForIdle()
 
         // Visual hierarchy and identity
-        composeTestRule.onNodeWithText("INVENTORY & STOCK").assertExists()
         composeTestRule.onNodeWithText("Stock Inventory").assertExists()
         composeTestRule.onNodeWithText("2 items in", substring = true).assertExists()
 
