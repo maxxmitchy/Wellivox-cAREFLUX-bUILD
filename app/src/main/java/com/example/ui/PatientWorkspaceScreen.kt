@@ -931,7 +931,6 @@ private fun PatientWorkspaceDetailSheet(
     val cardBackground = Color(0xFF0B1A28)
     val cardBorder = Color(0xFF1A3447)
     val mutedText = Color(0xFF8DA2B2)
-    val cyanText = Color(0xFF7DE5EF)
     val refillColor = Color(0xFFFF7478)
     val followUpColor = Color(0xFFF5BF63)
     val pendingFollowUp = interventions
@@ -1085,7 +1084,6 @@ private fun PatientWorkspaceDetailSheet(
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
-                        PatientDetailSmallButton("＋ Add", "patient_detail_add_medication", onAddMedication)
                     }
                     if (medications.isEmpty()) {
                         PatientDetailEmptyCard(
@@ -1190,7 +1188,6 @@ private fun PatientWorkspaceDetailSheet(
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
-                        PatientDetailSmallButton("＋ Record", "patient_detail_record_care", onAddIntervention)
                     }
                     if (interventions.isEmpty()) {
                         PatientDetailEmptyCard(
@@ -1241,6 +1238,30 @@ private fun PatientWorkspaceDetailSheet(
                         color = mutedText,
                         modifier = Modifier.padding(top = 9.dp)
                     )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 17.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Button(
+                        onClick = onAddMedication,
+                        modifier = Modifier.weight(1f).height(43.dp).testTag("patient_detail_quick_medication"),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D9ED), contentColor = Color(0xFF03212A)),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("＋ Medication", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onAddIntervention,
+                        modifier = Modifier.weight(1f).height(43.dp).testTag("patient_detail_quick_record_care"),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, Color(0xFF1D899A)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF71E1ED)),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("Record care", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
             }
