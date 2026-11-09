@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -571,7 +570,6 @@ private fun PatientWorkspaceCard(
     val nextRefill = medications.map { it.nextRefillDate }.filter { it > 0L }.minOrNull()
     val todayKey = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
     val refillDayKey = nextRefill?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(it)) }
-    val refillDateLabel = nextRefill?.let { SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(it)) }
     val refillIsOverdue = refillDayKey?.let { it < todayKey } == true
     val refillDueLabel = when {
         nextRefill == null -> "Date needs review"
