@@ -11642,6 +11642,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         activeBranchMetadataJob = null
 
         val cleanBranchId = branchId.trim()
+        _isMarketplaceEnabled.value = false
+        _isRescueMarketplaceEnabled.value = false
+        _activeBranchPharmacyId.value = null
+        _isCurrentUserBranchCreator.value = false
         if (cleanBranchId.isBlank()) {
             _currentPharmacistBranchName.value = "Not Configured"
             _currentPharmacistBranchLocation.value = ""
@@ -11709,9 +11713,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             ?: "Branch " + cleanId
         val resolvedLocation = extractBranchLocation(branchDoc)
         val marketplaceEnabled = com.example.data.isBranchMarketplacePublished(branchDoc)
+        val rescueMarketplaceEnabled = com.example.data.isBranchRescueMarketplaceEnabled(branchDoc)
+        val pharmacyId = (branchDoc?.get("pharmacyId") as? String)?.trim()?.takeIf { it.isNotBlank() }
+        val isBranchCreator = (branchDoc?.get("createdBy") as? String)?.trim() == getCurrentUserUid()
 
         withContext(Dispatchers.Main) {
             _isMarketplaceEnabled.value = marketplaceEnabled
+            _isRescueMarketplaceEnabled.value = rescueMarketplaceEnabled
+            _activeBranchPharmacyId.value = pharmacyId
+            _isCurrentUserBranchCreator.value = isBranchCreator
             _currentPharmacistBranchId.value = cleanId
             _currentPharmacistBranchName.value = resolvedName
             _currentPharmacistBranchLocation.value = resolvedLocation
