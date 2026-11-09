@@ -83,7 +83,8 @@ fun PatientWorkspaceScreen(
             when (initialSubTab) {
                 "refill_reminders", "refill", "refills", "reminders", "refill_queue" -> PatientFilter.REFILLS
                 "interventions", "clinical", "clinical_followups", "followups" -> PatientFilter.FOLLOW_UP
-                "attention" -> PatientFilter.ATTENTION
+                // Legacy deep links to the retired Attention filter now open the full patient list.
+                "attention" -> PatientFilter.ALL
                 else -> PatientFilter.ALL
             }
         )
@@ -147,7 +148,6 @@ fun PatientWorkspaceScreen(
         )
     val refillCount = customerMeds.count { it.nextRefillDate > 0L && it.nextRefillDate <= now + horizon }
     val followUpCount = customers.count(::hasPendingFollowUp)
-    val attentionCount = customers.count { needsRefillAttention(it) || hasPendingFollowUp(it) }
     val normalizedQuery = query.trim()
     val patients = customers.filter { patient ->
         val searchMatch = normalizedQuery.isBlank() ||
@@ -157,11 +157,18 @@ fun PatientWorkspaceScreen(
             medications(patient).any { it.medicationName.contains(normalizedQuery, ignoreCase = true) }
         val filterMatch = when (filter) {
             PatientFilter.ALL -> true
-            PatientFilter.ATTENTION -> needsRefillAttention(patient) || hasPendingFollowUp(patient)
             PatientFilter.REFILLS -> needsRefillAttention(patient)
             PatientFilter.FOLLOW_UP -> hasPendingFollowUp(patient)
         }
         searchMatch && filterMatch
+    }.sortedBy { patient ->
+        val earliestRefill = medications(patient).map { it.nextRefillDate }.filter { it > 0L }.minOrNull()
+        when {
+            earliestRefill != null && earliestRefill < now -> 0
+            hasPendingFollowUp(patient) -> 1
+            earliestRefill != null && earliestRefill <= now + horizon -> 2
+            else -> 3
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -227,7 +234,6 @@ fun PatientWorkspaceScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PatientFilterChip("All ${customers.size}", filter == PatientFilter.ALL, { filter = PatientFilter.ALL }, "patient_filter_all")
-            PatientFilterChip("Attention $attentionCount", filter == PatientFilter.ATTENTION, { filter = PatientFilter.ATTENTION }, "patient_filter_attention")
             PatientFilterChip("Refills $refillCount", filter == PatientFilter.REFILLS, { filter = PatientFilter.REFILLS }, "patient_filter_refills")
             PatientFilterChip("Follow-ups $followUpCount", filter == PatientFilter.FOLLOW_UP, { filter = PatientFilter.FOLLOW_UP }, "patient_filter_followups")
         }
@@ -526,7 +532,7 @@ private fun PatientRefillMedicationCard(
     }
 }
 
-private enum class PatientFilter { ALL, ATTENTION, REFILLS, FOLLOW_UP }
+private enum class PatientFilter { ALL, REFILLS, FOLLOW_UP }
 
 @Composable
 private fun PatientFilterChip(label: String, selected: Boolean, onClick: () -> Unit, tag: String) {
@@ -563,12 +569,27 @@ private fun PatientWorkspaceCard(
     val todayKey = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
     val refillDayKey = nextRefill?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(it)) }
     val refillDateLabel = nextRefill?.let { SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(it)) }
-    val refillHeadline = when {
-        !refillAttention -> "No refill due soon"
-        nextRefill == null -> "Refill needs review"
-        refillDayKey!! < todayKey -> "Overdue · ${refillDateLabel}"
+    val refillDueLabel = when {
+        nextRefill == null -> "Date needs review"
+        refillDayKey!! < todayKey -> {
+            val today = java.util.Calendar.getInstance().apply {
+                timeInMillis = System.currentTimeMillis()
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val due = java.util.Calendar.getInstance().apply {
+                timeInMillis = nextRefill
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val days = ((today.timeInMillis - due.timeInMillis) / 86_400_000L).toInt().coerceAtLeast(1)
+            days.toString() + (if (days == 1) " day overdue" else " days overdue")
+        }
         refillDayKey == todayKey -> "Due today"
-        else -> "Due ${refillDateLabel}"
+        else -> {
+            val days = ((nextRefill!! - System.currentTimeMillis()) / 86_400_000L).toInt().coerceAtLeast(1)
+            "Due in " + days + (if (days == 1) " day" else " days")
+        }
     }
 
     Card(
@@ -631,18 +652,17 @@ private fun PatientWorkspaceCard(
                     val demographics = listOfNotNull(ageLabel, genderLabel)
                     val metadata = buildList {
                         addAll(demographics)
-                        if (followUp) add("Follow-up due")
+                        add(medications.size.toString() + if (medications.size == 1) " medication" else " medications")
                     }
-                    if (metadata.isNotEmpty()) {
-                        Text(
-                            metadata.joinToString(" · "),
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            color = if (followUp) TealPrimary else SlateTextMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        metadata.joinToString(" · "),
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        color = SlateTextMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("patient_demographics_${patient.id}")
+                    )
                 }
                 IconButton(
                     onClick = onOpen,
@@ -657,45 +677,38 @@ private fun PatientWorkspaceCard(
                 }
             }
 
-            // One slim information strip replaces the two tall metric cards.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 9.dp)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        RoundedCornerShape(8.dp)
-                    )
-                    .border(1.dp, SlateBorderLight.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("MEDS", fontSize = 9.sp, color = SlateTextMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    medications.size.toString(),
-                    fontSize = 13.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Box(
-                    Modifier
-                        .width(1.dp)
-                        .height(15.dp)
-                        .background(SlateBorderLight)
-                )
-                Text("REFILL", fontSize = 9.sp, color = SlateTextMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    refillHeadline,
-                    modifier = Modifier.weight(1f),
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (refillAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            // Only show genuine outstanding work. No empty refill row or duplicate medication-count strip.
+            if (refillAttention) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 8.dp)
+                        .testTag("patient_refill_banner_${patient.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("REFILL", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = MaterialTheme.colorScheme.error)
+                    Text("Medication refill overdue", modifier = Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(refillDueLabel, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                }
+            }
+            if (followUp) {
+                val pendingFollowUp = interventions.firstOrNull { it.currentStatus.equals("Pending", ignoreCase = true) }
+                val followUpLabel = pendingFollowUp?.presentation?.takeIf { it.isNotBlank() }
+                    ?: pendingFollowUp?.interventionType?.replace('_', ' ')?.lowercase(Locale.getDefault())?.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+                    ?: "Patient follow-up"
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = if (refillAttention) 5.dp else 8.dp)
+                        .background(Color(0x1FF5BD58), RoundedCornerShape(8.dp)).border(1.dp, Color(0x665B4927), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 8.dp).testTag("patient_followup_banner_${patient.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("FOLLOW-UP", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = Color(0xFFFFC45C))
+                    Text(followUpLabel, modifier = Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Due today", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFC45C), maxLines = 1)
+                }
             }
 
             // Keep all three existing actions and callbacks, with compact but usable targets.
@@ -799,20 +812,20 @@ private fun PatientWorkspaceNoResults(
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = if (filter == PatientFilter.ATTENTION) Icons.Filled.WarningAmber else Icons.Filled.Search,
+            imageVector = Icons.Filled.Search,
             contentDescription = null,
             tint = SlateTextMedium,
             modifier = Modifier.size(32.dp)
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = if (query.isBlank()) "Nothing needs attention" else "No matching patients",
+            text = if (query.isBlank()) "No patients in this queue" else "No matching patients",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = if (query.isBlank()) "There are no patients in this queue right now." else "Try another name, phone number or medication.",
+            text = if (query.isBlank()) "There are no patients matching this filter right now." else "Try another name, phone number or medication.",
             style = MaterialTheme.typography.bodySmall,
             color = SlateTextMedium,
             textAlign = TextAlign.Center
