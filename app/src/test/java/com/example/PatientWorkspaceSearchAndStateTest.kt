@@ -271,6 +271,7 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.onNodeWithTag("patient_demographics_1").assertTextEquals("28 yrs · Male · 1 medication")
         composeTestRule.onNodeWithTag("patient_refill_banner_1").assertExists()
         composeTestRule.onNodeWithTag("patient_followup_banner_2").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_primary_action_2").assertTextContains("Start follow-up")
         composeTestRule.onNodeWithTag("patient_refill_banner_3").assertDoesNotExist()
         composeTestRule.onNodeWithTag("patient_followup_banner_3").assertDoesNotExist()
 
