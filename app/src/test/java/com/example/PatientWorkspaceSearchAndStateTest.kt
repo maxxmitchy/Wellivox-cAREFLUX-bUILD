@@ -295,7 +295,9 @@ class PatientWorkspaceSearchAndStateTest {
         // Attention is intentionally removed; All remains the unified patient list.
         composeTestRule.onNodeWithTag("patient_filter_all").assertExists()
 
-        // Combine filter with search query
+        // Search the unified list independently of the Follow-ups filter.
+        composeTestRule.onNodeWithTag("patient_filter_all").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("Adaora")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("patient_card_1").assertExists()
