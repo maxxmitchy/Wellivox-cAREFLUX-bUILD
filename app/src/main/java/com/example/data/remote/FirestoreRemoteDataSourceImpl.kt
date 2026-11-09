@@ -2386,7 +2386,7 @@ class FirestoreRemoteDataSourceImpl(
                 val currentId = branch.getString("pharmacyId")?.trim().orEmpty()
                 if (currentId.isNotBlank()) {
                     val linkedPharmacy = transaction.get(firestore.collection("pharmacies").document(currentId))
-                    if (!linkedPharmacy.exists() || linkedPharmacy.getString("ownerUid") != ownerUid || linkedPharmacy.getString("status") != "active") {
+                    if (!linkedPharmacy.exists() || linkedPharmacy.getString("id") != currentId || linkedPharmacy.getString("ownerUid") != ownerUid || linkedPharmacy.getString("status") != "active") {
                         throw SecurityException("The branch is already linked to a pharmacy workspace that cannot be verified as yours.")
                     }
                     return@runTransaction currentId
