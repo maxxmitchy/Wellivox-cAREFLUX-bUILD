@@ -834,9 +834,6 @@ fun OperationsComplianceDialog(
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             modifier = Modifier.padding(top = 4.dp)
                         ) {
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.padding(top = 4.dp)
-                    ) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.2f)),
                             border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
