@@ -1355,6 +1355,35 @@ class Phase27_11CDurableBatchSynchronizationTest {
         val payloadA = """{"id":701,"inventoryItemId":70,"inventoryItemGlobalId":"ITEM-70","batchNumber":"LOT-A","stockQuantity":12,"expiryDate":${now + 86400000L},"status":"ACTIVE","branchId":"$branchA","version":1,"globalId":"BATCH-A","entityType":"INVENTORY_BATCH"}"""
         val payloadB = """{"id":702,"inventoryItemId":70,"inventoryItemGlobalId":"ITEM-70","batchNumber":"LOT-B","stockQuantity":8,"expiryDate":${now + 86400000L},"status":"ACTIVE","branchId":"$branchB","version":1,"globalId":"BATCH-B","entityType":"INVENTORY_BATCH"}"""
 
+        // A recoverable batch outbox must have a valid authoritative local projection.
+        // The sibling Branch B record remains blocked and is deliberately not seeded here.
+        dao.insertInventoryItem(
+            InventoryItem(
+                id = 70,
+                globalId = "ITEM-70",
+                name = "Recovery test medicine",
+                dosage = "10mg",
+                stockQuantity = 12,
+                minRequiredStock = 0,
+                category = "Test",
+                branchId = branchA,
+                originatingUserUid = userUid
+            )
+        )
+        dao.insertInventoryBatch(
+            InventoryBatch(
+                id = 701,
+                inventoryItemId = 70,
+                inventoryItemGlobalId = "ITEM-70",
+                batchNumber = "LOT-A",
+                stockQuantity = 12,
+                expiryDate = now + 86400000L,
+                branchId = branchA,
+                originatingUserUid = userUid,
+                globalId = "BATCH-A"
+            )
+        )
+
         dao.insertOutboxRecord(SyncOutboxRecord(
             branchId=branchA,entityType="INVENTORY_BATCH",entityId="BATCH-A",operationType="UPSERT",payloadJson=payloadA,
             clientTransactionId="TX_BLOCKED_A",originatingUserUid=userUid,status="BLOCKED",
