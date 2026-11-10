@@ -1325,7 +1325,11 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "INVENTORY_BATCH" -> {
-                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                    if (resolvedPayloadMap.isEmpty()) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalStateException("Inventory batch sync blocked: empty batch payload")
+                                        )
+                                    } else {
                                         val batchPayload = resolvedPayloadMap.toMutableMap()
                                         val batchGlobalId = (batchPayload["globalId"] as? String)
                                             ?.takeIf { it.isNotBlank() }
@@ -1336,26 +1340,56 @@ class CloudSyncWorker(
                                             batchGlobalId
                                         ) ?: inProgressRecord.entityId.toIntOrNull()?.let { dao.getBatchById(it) }
 
-                                        if (localBatch != null && localBatch.branchId == inProgressRecord.branchId) {
-                                            val parentItem = dao.getInventoryItemById(localBatch.inventoryItemId)
-                                            batchPayload["id"] = localBatch.id
+                                        val parentItem = localBatch?.let { dao.getInventoryItemById(it.inventoryItemId) }
+                                        val payloadParentGlobalId =
+                                            (batchPayload["inventoryItemGlobalId"] as? String).orEmpty()
+                                        val identityError = when {
+                                            batchGlobalId.isBlank() || localBatch == null ->
+                                                "local batch or stable batch identity cannot be resolved"
+                                            localBatch.branchId != inProgressRecord.branchId ->
+                                                "local batch branch does not match outbox branch"
+                                            localBatch.globalId != batchGlobalId ->
+                                                "local batch global identity does not match outbox identity"
+                                            parentItem == null || parentItem.branchId != localBatch.branchId ->
+                                                "local batch parent is missing or belongs to another branch"
+                                            parentItem.globalId.isBlank() ->
+                                                "local batch parent has no stable global identity"
+                                            localBatch.inventoryItemGlobalId.isNotBlank() &&
+                                                localBatch.inventoryItemGlobalId != parentItem.globalId ->
+                                                "persisted batch parent global identity does not match its parent"
+                                            payloadParentGlobalId.isNotBlank() &&
+                                                payloadParentGlobalId != parentItem.globalId ->
+                                                "outbox batch parent global identity does not match its persisted parent"
+                                            else -> null
+                                        }
+
+                                        if (identityError != null) {
+                                            uploadResult = kotlin.Result.failure(
+                                                IllegalStateException("Inventory batch sync blocked: $identityError")
+                                            )
+                                        } else {
+                                            val resolvedParent = parentItem!!
+                                            // The local Room parent ID is installation-specific. The stable
+                                            // parent global ID is authoritative; a blank legacy value may be
+                                            // safely hydrated from the exact local parent, but a nonblank
+                                            // mismatch above is never overwritten.
+                                            batchPayload["id"] = localBatch!!.id
                                             batchPayload["inventoryItemId"] = localBatch.inventoryItemId
-                                            batchPayload["inventoryItemGlobalId"] =
-                                                localBatch.inventoryItemGlobalId.ifBlank { parentItem?.globalId ?: "" }
+                                            batchPayload["inventoryItemGlobalId"] = resolvedParent.globalId
                                             batchPayload["globalId"] = localBatch.globalId
                                             batchPayload["branchId"] = localBatch.branchId
                                             batchPayload["originatingUserUid"] = localBatch.originatingUserUid
-                                        }
 
-                                        val docId = "${inProgressRecord.branchId}_batch_${batchGlobalId}"
-                                        val version = (batchPayload["version"] as? Number)?.toLong() ?: 1L
-                                        batchPayload["entityType"] = "INVENTORY_BATCH"
-                                        uploadResult = repository.upsertBatchWithVersionCheck(
-                                            "branch_inventory",
-                                            docId,
-                                            batchPayload,
-                                            version
-                                        )
+                                            val docId = "${inProgressRecord.branchId}_batch_${batchGlobalId}"
+                                            val version = (batchPayload["version"] as? Number)?.toLong() ?: 1L
+                                            batchPayload["entityType"] = "INVENTORY_BATCH"
+                                            uploadResult = repository.upsertBatchWithVersionCheck(
+                                                "branch_inventory",
+                                                docId,
+                                                batchPayload,
+                                                version
+                                            )
+                                        }
                                     }
                                 }
                                 "CUSTOMER_MEDICATION" -> {
