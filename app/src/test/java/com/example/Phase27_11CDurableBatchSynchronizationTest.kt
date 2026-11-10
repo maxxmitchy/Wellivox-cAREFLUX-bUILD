@@ -479,14 +479,39 @@ class Phase27_11CDurableBatchSynchronizationTest {
     fun testCloudSyncWorkerDrainsInventoryBatchOutbox() = runBlocking {
         val branchId = "BRANCH_LAGOS_MAIN"
         val userUid = "USER_PHARMACIST_01"
+        val parent = InventoryItem(
+            id = 1,
+            globalId = "GLOBAL-PARENT-101",
+            name = "Batch sync test medicine",
+            dosage = "10mg",
+            stockQuantity = 75,
+            minRequiredStock = 0,
+            category = "Test",
+            branchId = branchId,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(parent)
+        dao.insertInventoryBatch(
+            InventoryBatch(
+                id = 101,
+                inventoryItemId = parent.id,
+                inventoryItemGlobalId = parent.globalId,
+                batchNumber = "BATCH-SYNC-01",
+                stockQuantity = 75,
+                expiryDate = 1800000000000L,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                globalId = "GLOBAL-BATCH-101"
+            )
+        )
 
         val outboxRecord = SyncOutboxRecord(
             id = 0,
             branchId = branchId,
             entityType = "INVENTORY_BATCH",
-            entityId = "101",
+            entityId = "GLOBAL-BATCH-101",
             operationType = "UPSERT",
-            payloadJson = "{\"id\":101,\"inventoryItemId\":1,\"batchNumber\":\"BATCH-SYNC-01\",\"stockQuantity\":75,\"version\":3,\"branchId\":\"$branchId\"}",
+            payloadJson = "{\"id\":101,\"inventoryItemId\":1,\"inventoryItemGlobalId\":\"GLOBAL-PARENT-101\",\"globalId\":\"GLOBAL-BATCH-101\",\"batchNumber\":\"BATCH-SYNC-01\",\"stockQuantity\":75,\"version\":3,\"branchId\":\"$branchId\"}",
             clientTransactionId = "TX_SYNC_BATCH_001",
             originatingUserUid = userUid,
             status = "PENDING"
@@ -502,7 +527,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         assertTrue("Outbox record should no longer be pending", pending.none { it.id == outboxId.toInt() })
 
         // Verify fake remote data source received the batch document
-        val remoteDoc = fakeRemoteDataSource.documents["branch_inventory_${branchId}_batch_101"]
+        val remoteDoc = fakeRemoteDataSource.documents["branch_inventory_${branchId}_batch_GLOBAL-BATCH-101"]
         assertNotNull("Remote document must be uploaded", remoteDoc)
         assertEquals("INVENTORY_BATCH", remoteDoc?.get("entityType"))
         assertEquals("BATCH-SYNC-01", remoteDoc?.get("batchNumber"))
@@ -514,11 +539,38 @@ class Phase27_11CDurableBatchSynchronizationTest {
     fun testCloudSyncWorkerHandlesVersionConflictWithoutCrashing() = runBlocking {
         val branchId = "BRANCH_LAGOS_MAIN"
         val userUid = "USER_PHARMACIST_01"
+        val parent = InventoryItem(
+            id = 2,
+            globalId = "GLOBAL-PARENT-202",
+            name = "Batch conflict test medicine",
+            dosage = "10mg",
+            stockQuantity = 90,
+            minRequiredStock = 0,
+            category = "Test",
+            branchId = branchId,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(parent)
+        dao.insertInventoryBatch(
+            InventoryBatch(
+                id = 202,
+                inventoryItemId = parent.id,
+                inventoryItemGlobalId = parent.globalId,
+                batchNumber = "BATCH-CONFLICT-01",
+                stockQuantity = 90,
+                expiryDate = 1800000000000L,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                globalId = "GLOBAL-BATCH-202"
+            )
+        )
 
         // Put a newer version in remote data source (remoteVersion = 5)
-        fakeRemoteDataSource.documents["branch_inventory_${branchId}_batch_202"] = mutableMapOf(
+        fakeRemoteDataSource.documents["branch_inventory_${branchId}_batch_GLOBAL-BATCH-202"] = mutableMapOf(
             "id" to 202,
             "inventoryItemId" to 2,
+            "inventoryItemGlobalId" to "GLOBAL-PARENT-202",
+            "globalId" to "GLOBAL-BATCH-202",
             "batchNumber" to "BATCH-CONFLICT-01",
             "stockQuantity" to 100,
             "version" to 5L,
@@ -531,9 +583,9 @@ class Phase27_11CDurableBatchSynchronizationTest {
             id = 0,
             branchId = branchId,
             entityType = "INVENTORY_BATCH",
-            entityId = "202",
+            entityId = "GLOBAL-BATCH-202",
             operationType = "UPSERT",
-            payloadJson = "{\"id\":202,\"inventoryItemId\":2,\"batchNumber\":\"BATCH-CONFLICT-01\",\"stockQuantity\":90,\"version\":2,\"branchId\":\"$branchId\"}",
+            payloadJson = "{\"id\":202,\"inventoryItemId\":2,\"inventoryItemGlobalId\":\"GLOBAL-PARENT-202\",\"globalId\":\"GLOBAL-BATCH-202\",\"batchNumber\":\"BATCH-CONFLICT-01\",\"stockQuantity\":90,\"version\":2,\"branchId\":\"$branchId\"}",
             clientTransactionId = "TX_CONFLICT_001",
             originatingUserUid = userUid,
             status = "PENDING"
