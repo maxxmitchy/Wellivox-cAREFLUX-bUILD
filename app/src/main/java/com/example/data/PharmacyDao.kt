@@ -2067,6 +2067,15 @@ interface PharmacyDao {
             else -> throw IllegalArgumentException("No deterministic batch ID provided")
         }
 
+        if (parentItem.globalId.isBlank()) {
+            throw IllegalArgumentException("Quarantine parent inventory item has no stable global identity")
+        }
+        if (targetBatch.inventoryItemGlobalId.isNotBlank() &&
+            targetBatch.inventoryItemGlobalId != parentItem.globalId
+        ) {
+            throw IllegalArgumentException("Quarantine batch parent global identity does not match target inventory item")
+        }
+
         // 4. Validate target batch is ACTIVE (or already QUARANTINED by this operation)
         if (targetBatch.status != BatchStatus.ACTIVE) {
             if (targetBatch.status == BatchStatus.QUARANTINED && (existingLedger != null || task.isCompleted)) {
@@ -2128,7 +2137,7 @@ interface PharmacyDao {
         val batchGlobalId = quarantinedBatch.globalId.ifBlank { java.util.UUID.randomUUID().toString() }
         val batchToSync = quarantinedBatch.copy(
             globalId = batchGlobalId,
-            inventoryItemGlobalId = quarantinedBatch.inventoryItemGlobalId.ifBlank { parentItem.globalId },
+            inventoryItemGlobalId = parentItem.globalId,
             originatingUserUid = actorUid
         )
         // Persist the authoritative status/version mutation even when lineage metadata
