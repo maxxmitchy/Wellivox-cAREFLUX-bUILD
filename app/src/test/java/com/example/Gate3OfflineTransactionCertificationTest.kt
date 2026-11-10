@@ -1085,7 +1085,7 @@ class Gate3OfflineTransactionCertificationTest {
             entityType = "INVENTORY_BATCH",
             entityId = "GLOBAL-BATCH-505",
             operationType = "UPSERT",
-            payloadJson = "{\"id\":505,\"inventoryItemId\":505,\"inventoryItemGlobalId\":\"\${parent.globalId}\",\"globalId\":\"GLOBAL-BATCH-505\",\"branchId\":\"$branchA\",\"stockQuantity\":20,\"version\":3}",
+            payloadJson = "{\"id\":505,\"inventoryItemId\":505,\"inventoryItemGlobalId\":\"${parent.globalId}\",\"globalId\":\"GLOBAL-BATCH-505\",\"branchId\":\"$branchA\",\"stockQuantity\":20,\"version\":3}",
             originatingUserUid = userUid,
             clientTransactionId = "STALE_TX_505",
             status = "PENDING"
