@@ -2421,13 +2421,13 @@ interface PharmacyDao {
         if (requestedBranchId != outbox.branchId) {
             throw IllegalArgumentException("Batch update outbox branch does not match batch branch")
         }
-        val existingInRoom = if (batch.id > 0) {
+        val existingInRoom = (if (batch.id > 0) {
             getBatchById(batch.id)
         } else if (batch.globalId.isNotBlank()) {
             getBatchByBranchAndGlobalId(requestedBranchId, batch.globalId)
         } else {
             null
-        } ?: throw IllegalArgumentException("Cannot update a batch that does not exist")
+        }) ?: throw IllegalArgumentException("Cannot update a batch that does not exist")
         if (existingInRoom.branchId != requestedBranchId) {
             throw IllegalArgumentException("Existing batch branch does not match update branch")
         }
