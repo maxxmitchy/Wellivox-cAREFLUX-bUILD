@@ -1018,6 +1018,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "A pending promotion belongs to another signed-in account. Sign in with the original account before retrying it."
                 return
             }
+            promotionAttemptRestoreBlocked = false
             val neighbourhoodsJson = json.optJSONArray("neighbourhoods") ?: org.json.JSONArray()
             val neighbourhoods = (0 until neighbourhoodsJson.length()).mapNotNull {
                 neighbourhoodsJson.optString(it).takeIf(String::isNotBlank)
