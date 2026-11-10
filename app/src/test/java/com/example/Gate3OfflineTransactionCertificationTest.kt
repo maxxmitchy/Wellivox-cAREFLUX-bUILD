@@ -1049,21 +1049,43 @@ class Gate3OfflineTransactionCertificationTest {
      */
     @Test
     fun test11_remoteVersionCheckProtectsInventoryFromStaleOverwrite() = runBlocking {
-        val docId = "${branchA}_batch_505"
-        // Remote has version 5
+        val parent = seedInventoryItem(
+            id = 505,
+            name = "Stale version test medicine",
+            stock = 20,
+            branch = branchA
+        )
+        val batch = InventoryBatch(
+            id = 505,
+            inventoryItemId = parent.id,
+            inventoryItemGlobalId = parent.globalId,
+            batchNumber = "STALE-BATCH-505",
+            stockQuantity = 20,
+            expiryDate = System.currentTimeMillis() + 365L * 86400000L,
+            branchId = branchA,
+            version = 3L,
+            originatingUserUid = userUid,
+            globalId = "GLOBAL-BATCH-505"
+        )
+        dao.insertInventoryBatch(batch)
+
+        val docId = "${branchA}_batch_GLOBAL-BATCH-505"
+        // Remote has version 5 under the canonical stable batch document ID.
         fakeRemoteDataSource.documents["branch_inventory_$docId"] = mutableMapOf(
             "entityType" to "INVENTORY_BATCH",
+            "globalId" to "GLOBAL-BATCH-505",
+            "branchId" to branchA,
             "stockQuantity" to 100,
             "version" to 5L
         )
 
-        // Stale outbox record with version 3
+        // Stale outbox record with version 3 and complete stable parent/batch lineage.
         val staleOutbox = SyncOutboxRecord(
             branchId = branchA,
             entityType = "INVENTORY_BATCH",
-            entityId = "505",
+            entityId = "GLOBAL-BATCH-505",
             operationType = "UPSERT",
-            payloadJson = "{\"id\":505,\"stockQuantity\":20,\"version\":3}",
+            payloadJson = "{\"id\":505,\"inventoryItemId\":505,\"inventoryItemGlobalId\":\"\${parent.globalId}\",\"globalId\":\"GLOBAL-BATCH-505\",\"branchId\":\"$branchA\",\"stockQuantity\":20,\"version\":3}",
             originatingUserUid = userUid,
             clientTransactionId = "STALE_TX_505",
             status = "PENDING"
