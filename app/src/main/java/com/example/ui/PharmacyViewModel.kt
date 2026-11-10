@@ -961,6 +961,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val fileName: String,
         val contentType: String,
         val submission: com.example.data.CarefluxPharmacyPromotionApi.PromotionSubmission,
+        val ownerUid: String,
         val idempotencyKey: String = UUID.randomUUID().toString(),
         var imagePath: String? = null,
     ) {
@@ -975,9 +976,73 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             this.submission == submission
     }
 
-    // Retain the exact request identity and uploaded object across an ambiguous
-    // submission failure so a user retry cannot create a second promotion.
+    // Persist the exact request identity so process death cannot silently turn an
+    // ambiguous submission into a new promotion. The image URI is already granted
+    // persistable read access by the OpenDocument picker.
+    private val promotionAttemptKey = "pending_pharmacy_promotion_attempt"
     private var pendingPromotionAttempt: PendingPromotionAttempt? = null
+
+    private fun persistPendingPromotionAttempt(attempt: PendingPromotionAttempt) {
+        val s = attempt.submission
+        val json = org.json.JSONObject()
+            .put("branchId", attempt.branchId)
+            .put("uri", attempt.uri.toString())
+            .put("fileName", attempt.fileName)
+            .put("contentType", attempt.contentType)
+            .put("ownerUid", attempt.ownerUid)
+            .put("idempotencyKey", attempt.idempotencyKey)
+            .put("imagePath", attempt.imagePath)
+            .put("inventoryItemGlobalId", s.inventoryItemGlobalId)
+            .put("type", s.type).put("headline", s.headline).put("title", s.title)
+            .put("description", s.description).put("badgeLabel", s.badgeLabel)
+            .put("ctaLabel", s.ctaLabel).put("theme", s.theme)
+            .put("startsAt", s.startsAt).put("endsAt", s.endsAt)
+            .put("priority", s.priority)
+            .put("neighbourhoods", org.json.JSONArray(s.neighbourhoods))
+        check(prefs.edit().putString(promotionAttemptKey, json.toString()).commit()) {
+            "Could not safely save the pending promotion retry. Please try again."
+        }
+    }
+
+    private fun restorePendingPromotionAttempt(branchId: String) {
+        val raw = prefs.getString(promotionAttemptKey, null) ?: return
+        try {
+            val json = org.json.JSONObject(raw)
+            val uid = getCurrentUserUid()
+            if (json.optString("branchId") != branchId || uid.isBlank() ||
+                json.optString("ownerUid") != uid) {
+                pendingPromotionAttempt = null
+                prefs.edit().remove(promotionAttemptKey).commit()
+                return
+            }
+            val neighbourhoodsJson = json.optJSONArray("neighbourhoods") ?: org.json.JSONArray()
+            val neighbourhoods = (0 until neighbourhoodsJson.length()).mapNotNull {
+                neighbourhoodsJson.optString(it).takeIf(String::isNotBlank)
+            }
+            val submission = com.example.data.CarefluxPharmacyPromotionApi.PromotionSubmission(
+                inventoryItemGlobalId = json.getString("inventoryItemGlobalId"),
+                type = json.getString("type"), headline = json.getString("headline"),
+                title = json.getString("title"), description = json.getString("description"),
+                badgeLabel = json.getString("badgeLabel"), ctaLabel = json.getString("ctaLabel"),
+                theme = json.getString("theme"), startsAt = json.getString("startsAt"),
+                endsAt = json.getString("endsAt"), imagePath = "",
+                priority = json.optInt("priority"), neighbourhoods = neighbourhoods
+            )
+            pendingPromotionAttempt = PendingPromotionAttempt(
+                branchId = branchId, uri = Uri.parse(json.getString("uri")),
+                fileName = json.getString("fileName"), contentType = json.getString("contentType"),
+                submission = submission, ownerUid = uid,
+                idempotencyKey = json.getString("idempotencyKey"),
+                imagePath = json.optString("imagePath").takeIf(String::isNotBlank)
+            )
+        } catch (_: Exception) {
+            // Corrupt state must never be converted into a fresh retry identity.
+            pendingPromotionAttempt = null
+            prefs.edit().remove(promotionAttemptKey).commit()
+            _pharmacyPromotionError.value =
+                "A saved promotion retry could not be restored. Check promotion history before submitting another."
+        }
+    }
 
     private val _pharmacyPromotionContext = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?>(null)
     val pharmacyPromotionContext: StateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?> = _pharmacyPromotionContext.asStateFlow()
@@ -1008,6 +1073,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 _pharmacyPromotionHistory.value = emptyList()
                 _pharmacyPromotionError.value = null
                 if (branchId.isNullOrBlank()) return@collectLatest
+                restorePendingPromotionAttempt(branchId)
                 loadPharmacyPromotionContext()
                 loadPharmacyPromotionHistory()
             }
@@ -1078,9 +1144,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val existingAttempt = pendingPromotionAttempt
-        val attempt = existingAttempt?.takeIf {
-            it.matches(branchId, uri, fileName, contentType, submission)
-        } ?: PendingPromotionAttempt(branchId, uri, fileName, contentType, submission).also {
+        if (existingAttempt != null && !existingAttempt.matches(branchId, uri, fileName, contentType, submission)) {
+            onResult(false, "A previous promotion submission is still unresolved. Re-select the same image and restore the exact draft to retry it; check promotion history before starting a different submission.")
+            return
+        }
+        val attempt = existingAttempt ?: PendingPromotionAttempt(
+            branchId, uri, fileName, contentType, submission, ownerUid = getCurrentUserUid()
+        ).also {
+            if (it.ownerUid.isBlank()) {
+                onResult(false, "Sign in again before submitting a promotion.")
+                return
+            }
+            persistPendingPromotionAttempt(it)
             pendingPromotionAttempt = it
         }
 
@@ -1090,12 +1165,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             try {
                 val path = attempt.imagePath ?: withContext(Dispatchers.IO) {
                     promotionApi.uploadBanner(branchId, uri, fileName, contentType)
-                }.also { attempt.imagePath = it }
+                }.also {
+                    attempt.imagePath = it
+                    persistPendingPromotionAttempt(attempt)
+                }
                 val submitted = submission.copy(imagePath = path)
                 val id = withContext(Dispatchers.IO) {
                     promotionApi.submit(branchId, submitted, attempt.idempotencyKey)
                 }
                 if (pendingPromotionAttempt === attempt) pendingPromotionAttempt = null
+                prefs.edit().remove(promotionAttemptKey).commit()
                 loadPharmacyPromotionContext()
                 loadPharmacyPromotionHistory()
                 onResult(true, "Promotion submitted for review (reference $id).")
