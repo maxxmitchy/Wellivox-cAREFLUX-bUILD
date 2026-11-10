@@ -196,9 +196,31 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
                     }
                 }
             },
-            enabled = !isLoading && pharmacyContext?.canSubmit == true && (pharmacyContext?.remaining ?: 0) > 0,
+            enabled = !isLoading && !viewModel.hasPendingPharmacyPromotionAttempt &&
+                pharmacyContext?.canSubmit == true && (pharmacyContext?.remaining ?: 0) > 0,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Submit for review") }
+
+        if (viewModel.hasPendingPharmacyPromotionAttempt) {
+            Text(
+                "An earlier submission is unresolved. Retry it using its saved request identity; do not create a different promotion yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+            Button(
+                onClick = {
+                    viewModel.retryPendingPharmacyPromotion { success, message ->
+                        confirmation = message
+                        if (success) {
+                            inventoryItemGlobalId = ""; headline = ""; title = ""; description = ""
+                            imageUri = null; imageName = ""; contentType = ""
+                        }
+                    }
+                },
+                enabled = !isLoading && pharmacyContext?.canSubmit == true,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Retry saved submission") }
+        }
 
         Spacer(modifier = Modifier.height(4.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
