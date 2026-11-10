@@ -1060,6 +1060,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         submission: com.example.data.CarefluxPharmacyPromotionApi.PromotionSubmission,
         onResult: (Boolean, String) -> Unit
     ) {
+        if (_pharmacyPromotionLoading.value) {
+            onResult(false, "A promotion request is already in progress.")
+            return
+        }
         val branchId = getActiveBranchId()
         if (branchId.isBlank() || !isOnline.value) {
             onResult(false, if (branchId.isBlank()) "Select an authorised branch first." else "Promotion submissions require an internet connection.")
