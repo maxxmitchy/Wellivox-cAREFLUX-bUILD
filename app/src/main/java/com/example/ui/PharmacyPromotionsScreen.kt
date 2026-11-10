@@ -46,6 +46,21 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
     val pharmacyContext by viewModel.pharmacyPromotionContext.collectAsStateWithLifecycle()
     val history by viewModel.pharmacyPromotionHistory.collectAsStateWithLifecycle()
     val inventoryItems by viewModel.inventoryItems.collectAsStateWithLifecycle()
+    val inventoryBatches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
+    val eligibleInventoryItems = remember(inventoryItems, inventoryBatches, branchId) {
+        val now = System.currentTimeMillis()
+        inventoryItems.filter { item ->
+            item.globalId.isNotBlank() && branchId.isNotBlank() && item.branchId == branchId &&
+                inventoryBatches.any { batch ->
+                    batch.branchId == branchId &&
+                        batch.status == "ACTIVE" &&
+                        batch.stockQuantity > 0 &&
+                        batch.expiryDate > now &&
+                        (batch.inventoryItemGlobalId == item.globalId ||
+                            (batch.inventoryItemGlobalId.isBlank() && batch.inventoryItemId == item.id))
+                }
+        }
+    }
     val isLoading by viewModel.pharmacyPromotionLoading.collectAsStateWithLifecycle()
     val error by viewModel.pharmacyPromotionError.collectAsStateWithLifecycle()
 
@@ -120,10 +135,10 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
         if (isLoading) CircularProgressIndicator()
 
         Box {
-            val selectedInventoryItem = inventoryItems.firstOrNull { it.globalId == inventoryItemGlobalId }
+            val selectedInventoryItem = eligibleInventoryItems.firstOrNull { it.globalId == inventoryItemGlobalId }
             OutlinedButton(
                 onClick = { inventoryPickerExpanded = true },
-                enabled = inventoryItems.any { it.globalId.isNotBlank() },
+                enabled = eligibleInventoryItems.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(selectedInventoryItem?.let { "${it.name} • ${it.dosage}" } ?: "Choose branch inventory item")
@@ -132,7 +147,7 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
                 expanded = inventoryPickerExpanded,
                 onDismissRequest = { inventoryPickerExpanded = false },
             ) {
-                inventoryItems.filter { it.globalId.isNotBlank() }
+                eligibleInventoryItems
                     .sortedBy { it.name.lowercase() }
                     .forEach { item ->
                         DropdownMenuItem(
@@ -170,7 +185,7 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
                     confirmation = "This branch is not eligible to submit another promotion."
                     return@Button
                 }
-                if (uri == null || inventoryItemGlobalId.isBlank() || headline.isBlank() || title.isBlank() ||
+                if (uri == null || eligibleInventoryItems.none { it.globalId == inventoryItemGlobalId } || headline.isBlank() || title.isBlank() ||
                     badge.isBlank() || cta.isBlank() || startsAt.isBlank() || endsAt.isBlank()) {
                     confirmation = "Complete the required fields and choose a banner image."
                     return@Button
