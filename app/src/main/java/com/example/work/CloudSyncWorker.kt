@@ -1331,14 +1331,26 @@ class CloudSyncWorker(
                                         )
                                     } else {
                                         val batchPayload = resolvedPayloadMap.toMutableMap()
-                                        val batchGlobalId = (batchPayload["globalId"] as? String)
+                                        val payloadBatchGlobalId = (batchPayload["globalId"] as? String)
                                             ?.takeIf { it.isNotBlank() }
+                                        // A supplied stable batch ID is authoritative. Only truly legacy
+                                        // outboxes with no stable ID may resolve by their local numeric row ID.
+                                        val localBatch = if (payloadBatchGlobalId != null) {
+                                            dao.getBatchByBranchAndGlobalId(
+                                                inProgressRecord.branchId,
+                                                payloadBatchGlobalId
+                                            )
+                                        } else {
+                                            inProgressRecord.entityId.toIntOrNull()?.let {
+                                                dao.getBatchByIdAndBranchDirect(it, inProgressRecord.branchId)
+                                            } ?: dao.getBatchByBranchAndGlobalId(
+                                                inProgressRecord.branchId,
+                                                inProgressRecord.entityId
+                                            )
+                                        }
+                                        val batchGlobalId = payloadBatchGlobalId
+                                            ?: localBatch?.globalId?.takeIf { it.isNotBlank() }
                                             ?: inProgressRecord.entityId
-
-                                        val localBatch = dao.getBatchByBranchAndGlobalId(
-                                            inProgressRecord.branchId,
-                                            batchGlobalId
-                                        ) ?: inProgressRecord.entityId.toIntOrNull()?.let { dao.getBatchById(it) }
 
                                         val parentItem = localBatch?.let { dao.getInventoryItemById(it.inventoryItemId) }
                                         val payloadParentGlobalId =
