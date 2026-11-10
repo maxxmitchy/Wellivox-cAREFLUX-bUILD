@@ -49,7 +49,6 @@ class CarefluxPharmacyPromotionApi(
         val description: String,
         val badgeLabel: String,
         val ctaLabel: String,
-        val destination: String,
         val theme: String,
         val startsAt: String,
         val endsAt: String,
