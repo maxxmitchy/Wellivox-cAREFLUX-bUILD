@@ -955,6 +955,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         com.example.data.CarefluxPharmacyPromotionApi(authRepository = authRepository)
     }
 
+    private data class PendingPromotionAttempt(
+        val branchId: String,
+        val uri: Uri,
+        val fileName: String,
+        val contentType: String,
+        val submission: com.example.data.CarefluxPharmacyPromotionApi.PromotionSubmission,
+        val idempotencyKey: String = UUID.randomUUID().toString(),
+        var imagePath: String? = null,
+    ) {
+        fun matches(
+            branchId: String,
+            uri: Uri,
+            fileName: String,
+            contentType: String,
+            submission: com.example.data.CarefluxPharmacyPromotionApi.PromotionSubmission,
+        ): Boolean = this.branchId == branchId && this.uri == uri &&
+            this.fileName == fileName && this.contentType == contentType &&
+            this.submission == submission
+    }
+
+    // Retain the exact request identity and uploaded object across an ambiguous
+    // submission failure so a user retry cannot create a second promotion.
+    private var pendingPromotionAttempt: PendingPromotionAttempt? = null
+
     private val _pharmacyPromotionContext = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?>(null)
     val pharmacyPromotionContext: StateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?> = _pharmacyPromotionContext.asStateFlow()
 
@@ -979,6 +1003,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             _currentPharmacistBranchId.collectLatest { branchId ->
+                pendingPromotionAttempt = null
                 _pharmacyPromotionContext.value = null
                 _pharmacyPromotionHistory.value = emptyList()
                 _pharmacyPromotionError.value = null
@@ -1048,15 +1073,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onResult(false, "Your pharmacy has used all three promotion submissions for today.")
             return
         }
+        val existingAttempt = pendingPromotionAttempt
+        val attempt = existingAttempt?.takeIf {
+            it.matches(branchId, uri, fileName, contentType, submission)
+        } ?: PendingPromotionAttempt(branchId, uri, fileName, contentType, submission).also {
+            pendingPromotionAttempt = it
+        }
+
         viewModelScope.launch {
             _pharmacyPromotionLoading.value = true
             _pharmacyPromotionError.value = null
             try {
-                val path = withContext(Dispatchers.IO) {
+                val path = attempt.imagePath ?: withContext(Dispatchers.IO) {
                     promotionApi.uploadBanner(branchId, uri, fileName, contentType)
-                }
+                }.also { attempt.imagePath = it }
                 val submitted = submission.copy(imagePath = path)
-                val id = withContext(Dispatchers.IO) { promotionApi.submit(branchId, submitted) }
+                val id = withContext(Dispatchers.IO) {
+                    promotionApi.submit(branchId, submitted, attempt.idempotencyKey)
+                }
+                if (pendingPromotionAttempt === attempt) pendingPromotionAttempt = null
                 loadPharmacyPromotionContext()
                 loadPharmacyPromotionHistory()
                 onResult(true, "Promotion submitted for review (reference $id).")
