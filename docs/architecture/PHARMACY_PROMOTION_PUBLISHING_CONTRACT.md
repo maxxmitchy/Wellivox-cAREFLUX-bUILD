@@ -41,7 +41,7 @@ The Android client sends the following promotion fields: `inventoryItemGlobalId`
 
 The request also carries a Firebase ID token, the selected `X-Branch-Id` and an `Idempotency-Key`. The server derives pharmacy ownership and quota identity from verified records; client-supplied pharmacy IDs, status, reviewer fields and quota values are not accepted.
 
-The Android ViewModel retains the uploaded image path and idempotency key for an unchanged submission while the ViewModel remains alive, so an in-session retry replays the same request identity. A changed submission creates a new attempt. This is not durable across process death; a future hardening step should persist unresolved attempts or reconcile submission history before allowing a new attempt after an app restart.
+Android persists the unresolved promotion attempt in app settings before upload, including the branch ID, submitting UID, original idempotency key, exact draft fields, selected document URI and (once uploaded) Storage object path. The image picker takes persistable read permission. After process death, the same account and branch can replay the same attempt only by re-selecting the same image and restoring the exact draft; a different draft is blocked while the prior attempt remains unresolved. Corrupt state or an account mismatch fails closed and requires promotion-history reconciliation/support rather than generating a replacement key. A successful submission clears the local attempt only after the server confirms success. The client does not automatically retry in the background.
 
 ## Domain and lifecycle
 
@@ -109,6 +109,7 @@ The response remains a strict allowlisted DTO and is cached only for a short bou
 4. Two different pharmacy IDs have independent quotas.
 5. Local midnight boundary and timezone changes use server-derived dates.
 6. Unauthorized branch, inactive pharmacist, suspended pharmacy and non-admin review attempts are denied.
+7. An interrupted Android submission survives process death and replays the same idempotency key and identical request body without creating a duplicate promotion.
 7. Pending/rejected/paused/expired promotions never appear in the customer feed.
 8. Approval and pause take effect within the published cache freshness SLA.
 9. Storage upload rejects oversized, malformed, unsupported and cross-pharmacy objects.
