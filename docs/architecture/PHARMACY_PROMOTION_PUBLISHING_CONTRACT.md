@@ -41,6 +41,8 @@ The Android client sends the following promotion fields: `inventoryItemGlobalId`
 
 The request also carries a Firebase ID token, the selected `X-Branch-Id` and an `Idempotency-Key`. The server derives pharmacy ownership and quota identity from verified records; client-supplied pharmacy IDs, status, reviewer fields and quota values are not accepted.
 
+The Android ViewModel retains the uploaded image path and idempotency key for an unchanged submission while the ViewModel remains alive, so an in-session retry replays the same request identity. A changed submission creates a new attempt. This is not durable across process death; a future hardening step should persist unresolved attempts or reconcile submission history before allowing a new attempt after an app restart.
+
 ## Domain and lifecycle
 
 Recommended collection: `pharmacy_promotions`.
