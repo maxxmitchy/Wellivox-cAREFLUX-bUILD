@@ -1385,4 +1385,63 @@ class Phase27_11CDurableBatchSynchronizationTest {
         assertFalse(fakeRemoteDataSource.documents.containsKey("branch_inventory_${branchB}_batch_BATCH-B"))
     }
 
+
+    @Test
+    fun testCloudSyncWorkerBlocksBatchWithMismatchedPersistedParentIdentity() = runBlocking {
+        val branchId = "BRANCH_LAGOS_MAIN"
+        val userUid = "USER_PHARMACIST_01"
+        val parent = InventoryItem(
+            id = 303,
+            globalId = "GLOBAL-PARENT-303",
+            name = "Batch identity guard test medicine",
+            dosage = "10mg",
+            stockQuantity = 10,
+            minRequiredStock = 0,
+            category = "Test",
+            branchId = branchId,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(parent)
+        // Deliberately seed an invalid historical local row to verify the final
+        // upload boundary refuses to publish it, even if it predates DAO guards.
+        dao.insertInventoryBatch(
+            InventoryBatch(
+                id = 3303,
+                inventoryItemId = parent.id,
+                inventoryItemGlobalId = "WRONG-PARENT-GLOBAL",
+                batchNumber = "BATCH-IDENTITY-GUARD",
+                stockQuantity = 10,
+                expiryDate = 1800000000000L,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                globalId = "GLOBAL-BATCH-303"
+            )
+        )
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "INVENTORY_BATCH",
+                entityId = "GLOBAL-BATCH-303",
+                operationType = "UPSERT",
+                payloadJson = "{\"id\":3303,\"inventoryItemId\":303,\"inventoryItemGlobalId\":\"WRONG-PARENT-GLOBAL\",\"globalId\":\"GLOBAL-BATCH-303\",\"batchNumber\":\"BATCH-IDENTITY-GUARD\",\"stockQuantity\":10,\"version\":1,\"branchId\":\"$branchId\"}",
+                clientTransactionId = "TX_BATCH_IDENTITY_GUARD",
+                originatingUserUid = userUid,
+                status = "PENDING"
+            )
+        )
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        val record = dao.getOutboxRecordsForBranch(branchId).first()
+            .first { it.clientTransactionId == "TX_BATCH_IDENTITY_GUARD" }
+        assertEquals("FAILED", record.status)
+        assertTrue(record.errorMessage.orEmpty().contains("parent global identity"))
+        assertFalse(
+            "Mismatched batch must never be published",
+            fakeRemoteDataSource.documents.containsKey("branch_inventory_${branchId}_batch_GLOBAL-BATCH-303")
+        )
+    }
+
 }
