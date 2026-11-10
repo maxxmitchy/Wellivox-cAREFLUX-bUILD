@@ -1441,10 +1441,13 @@ interface PharmacyDao {
         if (sale.branchId.isNotBlank() && sale.branchId != updatedItem.branchId) {
             throw IllegalArgumentException("Sale branchId (${sale.branchId}) does not match target item branchId (${updatedItem.branchId})")
         }
-        val canonicalItemGlobalId = updatedItem.globalId.ifBlank {
-            existingItem.globalId.takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("InventoryItem ${updatedItem.id} has no stable globalId")
+        if (existingItem.globalId.isBlank()) {
+            throw IllegalArgumentException("Existing InventoryItem ${updatedItem.id} has no stable globalId")
         }
+        if (updatedItem.globalId.isNotBlank() && updatedItem.globalId != existingItem.globalId) {
+            throw IllegalArgumentException("Checkout target global identity does not match persisted inventory item")
+        }
+        val canonicalItemGlobalId = existingItem.globalId
         if (ledgerEntry.inventoryItemId != updatedItem.id) {
             throw IllegalArgumentException("Ledger entry inventoryItemId (${ledgerEntry.inventoryItemId}) does not match target item (${updatedItem.id})")
         }
@@ -1476,6 +1479,12 @@ interface PharmacyDao {
             if (batch.globalId.isBlank()) {
                 throw IllegalArgumentException("Batch ${batch.id} has blank globalId - runtime identity fabrication is forbidden")
             }
+            if (batch.inventoryItemGlobalId.isNotBlank() && batch.inventoryItemGlobalId != canonicalItemGlobalId) {
+                throw IllegalArgumentException("Checkout batch parent global identity does not match target inventory item")
+            }
+            if (batch.id < 0 || (batch.id == 0 && batch.inventoryItemId != 0 && batch.inventoryItemId != updatedItem.id)) {
+                throw IllegalArgumentException("Checkout batch local parent identity is invalid")
+            }
             if (batch.id != 0) {
                 val existingBatch = getBatchByIdAndBranchDirect(batch.id, updatedItem.branchId)
                     ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in branch ${updatedItem.branchId}")
@@ -1488,10 +1497,19 @@ interface PharmacyDao {
                 if (existingBatch.inventoryItemId != updatedItem.id) {
                     throw IllegalArgumentException("Existing batch ${batch.id} has inventoryItemId ${existingBatch.inventoryItemId} which does not match target item ${updatedItem.id}")
                 }
+                if (existingBatch.inventoryItemGlobalId.isNotBlank() &&
+                    existingBatch.inventoryItemGlobalId != canonicalItemGlobalId
+                ) {
+                    throw IllegalArgumentException("Existing checkout batch parent global identity does not match target inventory item")
+                }
+                if (existingBatch.globalId != batch.globalId) {
+                    throw IllegalArgumentException("Checkout batch global identity does not match persisted batch")
+                }
             }
             val nextVersion = if (batch.version <= 0L) 1L else batch.version + 1L
             val batchUserUid = if (batch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else batch.originatingUserUid
             val batchToPersist = batch.copy(
+                inventoryItemGlobalId = canonicalItemGlobalId,
                 branchId = updatedItem.branchId,
                 version = nextVersion,
                 updatedAt = now,
@@ -1730,7 +1748,10 @@ interface PharmacyDao {
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
         }
-        val finalItem = updatedItem.copy(stockQuantity = calculatedTotalStock)
+        val finalItem = updatedItem.copy(
+            stockQuantity = calculatedTotalStock,
+            globalId = canonicalItemGlobalId
+        )
         updateInventoryItem(finalItem)
         if (finalLedger.referenceId.isBlank()) {
             insertInventoryLedgerEntry(finalLedger)
@@ -1909,11 +1930,18 @@ interface PharmacyDao {
         if (inventoryItem.branchId.isBlank() || inventoryItem.branchId != branchId) {
             throw IllegalArgumentException("Branch mismatch: item branch '${inventoryItem.branchId}' vs requested branch '$branchId'")
         }
+        if (inventoryItem.globalId.isBlank()) {
+            throw IllegalArgumentException("Supplier return parent inventory item has no stable global identity")
+        }
+        if (batch.inventoryItemGlobalId.isNotBlank() && batch.inventoryItemGlobalId != inventoryItem.globalId) {
+            throw IllegalArgumentException("Supplier return batch parent global identity does not match its parent")
+        }
 
         val now = System.currentTimeMillis()
         val newBatchStock = batch.stockQuantity - returnQuantity
         val newBatchStatus = if (newBatchStock == 0) BatchStatus.DEPLETED else batch.status
         val updatedBatch = batch.copy(
+            inventoryItemGlobalId = inventoryItem.globalId,
             stockQuantity = newBatchStock,
             status = newBatchStatus,
             updatedAt = now,
