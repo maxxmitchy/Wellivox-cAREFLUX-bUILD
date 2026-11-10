@@ -1264,8 +1264,9 @@ class CloudSyncWorker(
                                                 dao.updateInventoryItem(localInventoryItem.copy(imageUri = uploadedImageUri))
                                             }
 
-                                            // Device-local Room ids must never cause a second remote
-                                            // product document when the canonical product already exists.
+                                            // Device-local Room ids must never create a second remote
+                                            // parent document for the same branch-scoped inventory globalId.
+                                            // This globalId is InventoryItem identity, not canonicalProductId.
                                             val existingRemoteDocumentIds = if (canonicalGlobalId != null) {
                                                 repository.getRemoteDocumentsWhereEquals(
                                                     "branch_inventory",
@@ -1300,7 +1301,7 @@ class CloudSyncWorker(
                                                 android.util.Log.w(
                                                     "CloudSyncWorker",
                                                     "Duplicate remote inventory documents for globalId=$canonicalGlobalId " +
-                                                        "in branch ${inProgressRecord.branchId}; reusing one canonical document and " +
+                                                        "in branch ${inProgressRecord.branchId}; reusing one branch-scoped parent inventory document and " +
                                                         "ignoring duplicates during inbound hydration."
                                                 )
                                             }
