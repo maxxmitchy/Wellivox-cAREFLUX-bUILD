@@ -1242,7 +1242,7 @@ class CloudSyncWorker(
                                             )
                                         } else if (InventoryImageSync.isLocalUri(inventoryPayload["imageUri"] as? String)) {
                                             kotlin.Result.failure(
-                                                IllegalStateException("Inventory image requires a canonical globalId before upload")
+                                                IllegalStateException("Inventory image requires a stable inventory globalId before upload")
                                             )
                                         } else {
                                             kotlin.Result.success(Unit)
