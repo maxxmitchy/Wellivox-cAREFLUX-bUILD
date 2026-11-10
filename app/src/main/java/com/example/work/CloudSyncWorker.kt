@@ -153,7 +153,9 @@ class CloudSyncWorker(
             val remainingDurableOutbox = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
             var hasRetryableOutbox = remainingDurableOutbox.any { record ->
                 record.status == "PENDING" ||
-                    (record.status == "FAILED" && record.errorMessage?.contains("Version conflict") != true) ||
+                    (record.status == "FAILED" &&
+                        record.errorMessage?.contains("Version conflict") != true &&
+                        record.errorMessage?.startsWith("Inventory batch sync blocked:") != true) ||
                     (record.status == "IN_PROGRESS" && record.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
             }
 
@@ -189,7 +191,9 @@ class CloudSyncWorker(
                 val pendingAfterLedgerSync = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
                 hasRetryableOutbox = pendingAfterLedgerSync.any { record ->
                     record.status == "PENDING" ||
-                        (record.status == "FAILED" && record.errorMessage?.contains("Version conflict") != true) ||
+                        (record.status == "FAILED" &&
+                        record.errorMessage?.contains("Version conflict") != true &&
+                        record.errorMessage?.startsWith("Inventory batch sync blocked:") != true) ||
                         (record.status == "IN_PROGRESS" && record.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
                 }
             }
