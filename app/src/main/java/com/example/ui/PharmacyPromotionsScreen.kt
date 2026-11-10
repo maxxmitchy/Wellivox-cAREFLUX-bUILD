@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,11 +45,13 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
     val branchId = viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle().value.orEmpty()
     val pharmacyContext by viewModel.pharmacyPromotionContext.collectAsStateWithLifecycle()
     val history by viewModel.pharmacyPromotionHistory.collectAsStateWithLifecycle()
+    val inventoryItems by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val isLoading by viewModel.pharmacyPromotionLoading.collectAsStateWithLifecycle()
     val error by viewModel.pharmacyPromotionError.collectAsStateWithLifecycle()
 
     var type by remember { mutableStateOf("discount") }
     var inventoryItemGlobalId by remember { mutableStateOf("") }
+    var inventoryPickerExpanded by remember { mutableStateOf(false) }
     var headline by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -112,7 +117,32 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
         if (!confirmation.isNullOrBlank()) Text(confirmation.orEmpty(), color = MaterialTheme.colorScheme.primary)
         if (isLoading) CircularProgressIndicator()
 
-        OutlinedTextField(value = inventoryItemGlobalId, onValueChange = { inventoryItemGlobalId = it.trim() }, label = { Text("Branch inventory item global ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Box {
+            val selectedInventoryItem = inventoryItems.firstOrNull { it.globalId == inventoryItemGlobalId }
+            OutlinedButton(
+                onClick = { inventoryPickerExpanded = true },
+                enabled = inventoryItems.any { it.globalId.isNotBlank() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(selectedInventoryItem?.let { "${it.name} • ${it.dosage}" } ?: "Choose branch inventory item")
+            }
+            DropdownMenu(
+                expanded = inventoryPickerExpanded,
+                onDismissRequest = { inventoryPickerExpanded = false },
+            ) {
+                inventoryItems.filter { it.globalId.isNotBlank() }
+                    .sortedBy { it.name.lowercase() }
+                    .forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text("${item.name} • ${item.dosage}") },
+                            onClick = {
+                                inventoryItemGlobalId = item.globalId
+                                inventoryPickerExpanded = false
+                            },
+                        )
+                    }
+            }
+        }
         OutlinedTextField(value = type, onValueChange = { type = it.trim() }, label = { Text("Promotion type (discount / health_service / bundle / campaign)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = headline, onValueChange = { headline = it.take(180) }, label = { Text("Headline") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = title, onValueChange = { title = it.take(180) }, label = { Text("Promotion title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
