@@ -1368,17 +1368,18 @@ class CloudSyncWorker(
                                                 IllegalStateException("Inventory batch sync blocked: $identityError")
                                             )
                                         } else {
+                                            val resolvedBatch = localBatch!!
                                             val resolvedParent = parentItem!!
                                             // The local Room parent ID is installation-specific. The stable
                                             // parent global ID is authoritative; a blank legacy value may be
                                             // safely hydrated from the exact local parent, but a nonblank
                                             // mismatch above is never overwritten.
-                                            batchPayload["id"] = localBatch!!.id
-                                            batchPayload["inventoryItemId"] = localBatch.inventoryItemId
+                                            batchPayload["id"] = resolvedBatch.id
+                                            batchPayload["inventoryItemId"] = resolvedBatch.inventoryItemId
                                             batchPayload["inventoryItemGlobalId"] = resolvedParent.globalId
-                                            batchPayload["globalId"] = localBatch.globalId
-                                            batchPayload["branchId"] = localBatch.branchId
-                                            batchPayload["originatingUserUid"] = localBatch.originatingUserUid
+                                            batchPayload["globalId"] = resolvedBatch.globalId
+                                            batchPayload["branchId"] = resolvedBatch.branchId
+                                            batchPayload["originatingUserUid"] = resolvedBatch.originatingUserUid
 
                                             val docId = "${inProgressRecord.branchId}_batch_${batchGlobalId}"
                                             val version = (batchPayload["version"] as? Number)?.toLong() ?: 1L
