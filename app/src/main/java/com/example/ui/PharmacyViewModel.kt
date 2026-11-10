@@ -1181,8 +1181,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     promotionApi.submit(branchId, submitted, attempt.idempotencyKey)
                 }
                 if (pendingPromotionAttempt === attempt) pendingPromotionAttempt = null
-                check(prefs.edit().remove(promotionAttemptKey).commit()) {
-                    "Promotion was submitted, but local retry state could not be cleared. Refresh promotion history before another submission."
+                val retryStateCleared = prefs.edit().remove(promotionAttemptKey).commit()
+                if (!retryStateCleared) {
+                    promotionAttemptRestoreBlocked = true
+                    throw IllegalStateException(
+                        "Promotion was submitted, but local retry state could not be cleared. Refresh promotion history before another submission."
+                    )
                 }
                 loadPharmacyPromotionContext()
                 loadPharmacyPromotionHistory()
