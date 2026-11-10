@@ -1944,11 +1944,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
-            repository.observeDeviceConfigs()
-                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeDeviceConfigs failed: ${e.localizedMessage}") }
-                .collect { list ->
-                    _allDeviceConfigs.value = list
+            _isSystemAdmin.collectLatest { isAdmin ->
+                if (!isAdmin) {
+                    _allDeviceConfigs.value = emptyList()
+                    return@collectLatest
                 }
+
+                repository.observeDeviceConfigs()
+                    .catch { e ->
+                        android.util.Log.w(
+                            "PharmacyViewModel",
+                            "Admin observeDeviceConfigs failed: ${e.localizedMessage}"
+                        )
+                    }
+                    .collect { list ->
+                        _allDeviceConfigs.value = list
+                    }
+            }
         }
 
         viewModelScope.launch {
@@ -9566,32 +9578,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun clearAllData() = viewModelScope.launch(Dispatchers.IO) {
-        val actorUid = getCurrentUserUid()
-        if (actorUid.isNotBlank() && !isCurrentUserSystemAdmin()) {
+        val authenticatedUid = authRepository.getCurrentUser()?.uid?.trim().orEmpty()
+        if (authenticatedUid.isBlank() || !isCurrentUserSystemAdmin()) {
             android.util.Log.w(
                 "PharmacyViewModel",
-                "Blocked database wipe: authenticated system administrator required."
+                "Blocked database wipe: a live authenticated system-admin session is required."
+            )
+            return@launch
+        }
+
+        val remoteWipe = repository.wipeAllFirestoreData()
+        if (remoteWipe.isFailure) {
+            android.util.Log.e(
+                "PharmacyViewModel",
+                "Remote database wipe failed; local operational data was preserved.",
+                remoteWipe.exceptionOrNull()
             )
             return@launch
         }
 
         try {
-            repository.wipeAllFirestoreData()
-        } catch (e: Exception) {
-            android.util.Log.e("PharmacyViewModel", "Error in wipeAllFirestoreData: ${e.message}", e)
-        }
-
-        try {
             repository.clearAllData()
+            prefs.edit()
+                .remove("cached_branch_id")
+                .remove("cached_role")
+                .remove("cached_user_name")
+                .apply()
         } catch (e: Exception) {
-            android.util.Log.e("PharmacyViewModel", "Error in clearAllData: ${e.message}", e)
+            android.util.Log.e("PharmacyViewModel", "Local database wipe failed: ${e.message}", e)
         }
-
-        prefs.edit()
-            .remove("cached_branch_id")
-            .remove("cached_role")
-            .remove("cached_user_name")
-            .apply()
     }
 
     // --- Provider-neutral Multi-Channel Messaging Gateway ---
@@ -10268,11 +10283,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun wipeAllDatabaseAndRestart(context: Context, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
+            val authenticatedUid = authRepository.getCurrentUser()?.uid?.trim().orEmpty()
+            if (authenticatedUid.isBlank() || !isCurrentUserSystemAdmin()) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, "Unauthorized: a live authenticated system-admin session is required.")
+                }
+                return@launch
+            }
+
             try {
                 repository.clearAllData()
                 prefs.edit().clear().apply()
                 withContext(Dispatchers.Main) {
-                    onResult(true, "Database successfully wiped and reset.")
+                    onResult(true, "Local database successfully wiped and reset.")
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
