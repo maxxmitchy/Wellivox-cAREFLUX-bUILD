@@ -46,13 +46,12 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
     val error by viewModel.pharmacyPromotionError.collectAsStateWithLifecycle()
 
     var type by remember { mutableStateOf("discount") }
-    var productId by remember { mutableStateOf("") }
+    var inventoryItemGlobalId by remember { mutableStateOf("") }
     var headline by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var badge by remember { mutableStateOf("SPECIAL OFFER") }
     var cta by remember { mutableStateOf("Explore offer") }
-    var destination by remember { mutableStateOf("/products") }
     var theme by remember { mutableStateOf("green") }
     var startsAt by remember { mutableStateOf("") }
     var endsAt by remember { mutableStateOf("") }
@@ -113,14 +112,13 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
         if (!confirmation.isNullOrBlank()) Text(confirmation.orEmpty(), color = MaterialTheme.colorScheme.primary)
         if (isLoading) CircularProgressIndicator()
 
-        OutlinedTextField(value = productId, onValueChange = { productId = it.trim() }, label = { Text("Canonical product ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = inventoryItemGlobalId, onValueChange = { inventoryItemGlobalId = it.trim() }, label = { Text("Branch inventory item global ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = type, onValueChange = { type = it.trim() }, label = { Text("Promotion type (discount / health_service / bundle / campaign)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = headline, onValueChange = { headline = it.take(180) }, label = { Text("Headline") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = title, onValueChange = { title = it.take(180) }, label = { Text("Promotion title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = description, onValueChange = { description = it.take(1200) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
         OutlinedTextField(value = badge, onValueChange = { badge = it.take(60) }, label = { Text("Badge label") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = cta, onValueChange = { cta = it.take(60) }, label = { Text("Button label") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(value = destination, onValueChange = { destination = it.take(240) }, label = { Text("Careflux internal destination") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = theme, onValueChange = { theme = it.trim() }, label = { Text("Theme (green / sand / dark)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = startsAt, onValueChange = { startsAt = it }, label = { Text("Starts at (ISO-8601 with timezone offset)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(value = endsAt, onValueChange = { endsAt = it }, label = { Text("Ends at (ISO-8601 with timezone offset)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -140,20 +138,20 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
                     confirmation = "This branch is not eligible to submit another promotion."
                     return@Button
                 }
-                if (uri == null || productId.isBlank() || headline.isBlank() || title.isBlank() ||
+                if (uri == null || inventoryItemGlobalId.isBlank() || headline.isBlank() || title.isBlank() ||
                     badge.isBlank() || cta.isBlank() || startsAt.isBlank() || endsAt.isBlank()) {
                     confirmation = "Complete the required fields and choose a banner image."
                     return@Button
                 }
                 val submission = CarefluxPharmacyPromotionApi.PromotionSubmission(
-                    canonicalProductId = productId, type = type, headline = headline, title = title,
-                    description = description, badgeLabel = badge, ctaLabel = cta, destination = destination,
+                    inventoryItemGlobalId = inventoryItemGlobalId, type = type, headline = headline, title = title,
+                    description = description, badgeLabel = badge, ctaLabel = cta,
                     theme = theme, startsAt = startsAt, endsAt = endsAt, imagePath = "",
                 )
                 viewModel.submitPharmacyPromotion(uri, imageName, contentType, submission) { success, message ->
                     confirmation = message
                     if (success) {
-                        productId = ""; headline = ""; title = ""; description = ""
+                        inventoryItemGlobalId = ""; headline = ""; title = ""; description = ""
                         imageUri = null; imageName = ""; contentType = ""
                     }
                 }
