@@ -180,6 +180,7 @@ class CarefluxPharmacyPromotionApi(
 
     suspend fun submit(branchId: String, submission: PromotionSubmission, idempotencyKey: String = UUID.randomUUID().toString()): String {
         val body = JSONObject()
+            .put("inventoryItemGlobalId", submission.inventoryItemGlobalId)
             .put("type", submission.type)
             .put("headline", submission.headline)
             .put("title", submission.title)
