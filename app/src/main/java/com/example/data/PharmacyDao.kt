@@ -1555,6 +1555,9 @@ interface PharmacyDao {
         // or writing any inventory/outbox state. A nonblank mismatch is never repaired by
         // falling back to the local numeric ID.
         for (batch in updatedBatches) {
+            if (batch.id < 0) {
+                throw IllegalArgumentException("Batch ID cannot be negative")
+            }
             if (batch.inventoryItemId != 0 && batch.inventoryItemId != updatedItem.id) {
                 throw IllegalArgumentException("Batch local parent ID does not match target InventoryItem")
             }
@@ -1567,7 +1570,8 @@ interface PharmacyDao {
             if (batch.id > 0) {
                 val persistedBatch = getBatchByIdAndBranchDirect(batch.id, updatedItem.branchId)
                     ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in target branch")
-                if (persistedBatch.inventoryItemId != updatedItem.id ||
+                if (batch.inventoryItemId != updatedItem.id ||
+                    persistedBatch.inventoryItemId != updatedItem.id ||
                     (persistedBatch.inventoryItemGlobalId.isNotBlank() &&
                         persistedBatch.inventoryItemGlobalId != canonicalItemGlobalId)
                 ) {
