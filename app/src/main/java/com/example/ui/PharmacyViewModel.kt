@@ -981,6 +981,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     // persistable read access by the OpenDocument picker.
     private val promotionAttemptKey = "pending_pharmacy_promotion_attempt"
     private var pendingPromotionAttempt: PendingPromotionAttempt? = null
+    private var promotionAttemptRestoreBlocked: Boolean = false
 
     private fun persistPendingPromotionAttempt(attempt: PendingPromotionAttempt) {
         val s = attempt.submission
@@ -1009,10 +1010,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         try {
             val json = org.json.JSONObject(raw)
             val uid = getCurrentUserUid()
-            if (json.optString("branchId") != branchId || uid.isBlank() ||
-                json.optString("ownerUid") != uid) {
-                pendingPromotionAttempt = null
-                prefs.edit().remove(promotionAttemptKey).commit()
+            if (json.optString("branchId") != branchId) return
+            if (uid.isBlank()) return
+            if (json.optString("ownerUid") != uid) {
+                promotionAttemptRestoreBlocked = true
+                _pharmacyPromotionError.value =
+                    "A pending promotion belongs to another signed-in account. Sign in with the original account before retrying it."
                 return
             }
             val neighbourhoodsJson = json.optJSONArray("neighbourhoods") ?: org.json.JSONArray()
@@ -1038,9 +1041,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         } catch (_: Exception) {
             // Corrupt state must never be converted into a fresh retry identity.
             pendingPromotionAttempt = null
-            prefs.edit().remove(promotionAttemptKey).commit()
+            promotionAttemptRestoreBlocked = true
             _pharmacyPromotionError.value =
-                "A saved promotion retry could not be restored. Check promotion history before submitting another."
+                "A saved promotion retry could not be restored. Check promotion history and contact support before submitting another."
         }
     }
 
@@ -1130,6 +1133,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onResult(false, "A promotion request is already in progress.")
             return
         }
+        if (promotionAttemptRestoreBlocked) {
+            onResult(false, "A saved promotion attempt needs reconciliation. Check promotion history before submitting another.")
+            return
+        }
         val branchId = getActiveBranchId()
         if (branchId.isBlank() || !isOnline.value) {
             onResult(false, if (branchId.isBlank()) "Select an authorised branch first." else "Promotion submissions require an internet connection.")
@@ -1174,7 +1181,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     promotionApi.submit(branchId, submitted, attempt.idempotencyKey)
                 }
                 if (pendingPromotionAttempt === attempt) pendingPromotionAttempt = null
-                prefs.edit().remove(promotionAttemptKey).commit()
+                check(prefs.edit().remove(promotionAttemptKey).commit()) {
+                    "Promotion was submitted, but local retry state could not be cleared. Refresh promotion history before another submission."
+                }
                 loadPharmacyPromotionContext()
                 loadPharmacyPromotionHistory()
                 onResult(true, "Promotion submitted for review (reference $id).")
