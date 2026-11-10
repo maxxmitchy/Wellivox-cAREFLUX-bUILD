@@ -34,12 +34,11 @@ private fun normalizeInventoryOutboxRecord(
     payload.put("remoteDocumentId", "${item.branchId}_${item.id}")
     payload.put("branchId", item.branchId)
     payload.put("originatingUserUid", item.originatingUserUid)
-    // Canonical product membership is required by the customer marketplace read
-    // projection. Some legacy mutation callers construct partial payload maps, so
-    // restore this authoritative value from the Room parent before enqueueing.
-    item.canonicalProductId.trim().takeIf { it.isNotBlank() }?.let {
-        payload.put("canonicalProductId", it)
-    }
+    // canonicalProductId is optional catalogue metadata, not marketplace identity.
+    // Branch listings are identified by branchId + the parent inventory globalId.
+    // Always restore the authoritative Room value, including blank, so a stale
+    // catalogue association in a partial outbox payload cannot survive.
+    payload.put("canonicalProductId", item.canonicalProductId.trim())
 
     return record.copy(
         entityId = item.globalId.ifBlank { item.id.toString() },
