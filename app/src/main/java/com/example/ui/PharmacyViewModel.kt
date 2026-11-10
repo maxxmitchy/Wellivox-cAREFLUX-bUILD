@@ -1147,11 +1147,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onResult(false, "Promotion submission is not authorised for this branch.")
             return
         }
-        if ((_pharmacyPromotionContext.value?.remaining ?: 0) <= 0) {
+        val existingAttempt = pendingPromotionAttempt
+        // An unresolved retry must reach the server with its original idempotency
+        // key even if the original request already consumed today's final slot.
+        if (existingAttempt == null && (_pharmacyPromotionContext.value?.remaining ?: 0) <= 0) {
             onResult(false, "Your pharmacy has used all three promotion submissions for today.")
             return
         }
-        val existingAttempt = pendingPromotionAttempt
         if (existingAttempt != null && !existingAttempt.matches(branchId, uri, fileName, contentType, submission)) {
             onResult(false, "A previous promotion submission is still unresolved. Re-select the same image and restore the exact draft to retry it; check promotion history before starting a different submission.")
             return
