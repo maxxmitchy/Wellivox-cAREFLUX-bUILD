@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CarefluxPharmacyPromotionApi
+import com.example.data.isEligiblePromotionInventoryItem
 
 @Composable
 fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
@@ -50,15 +51,7 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
     val eligibleInventoryItems = remember(inventoryItems, inventoryBatches, branchId) {
         val now = System.currentTimeMillis()
         inventoryItems.filter { item ->
-            item.globalId.isNotBlank() && branchId.isNotBlank() && item.branchId == branchId &&
-                inventoryBatches.any { batch ->
-                    batch.branchId == branchId &&
-                        batch.status == "ACTIVE" &&
-                        batch.stockQuantity > 0 &&
-                        batch.expiryDate > now &&
-                        (batch.inventoryItemGlobalId == item.globalId ||
-                            (batch.inventoryItemGlobalId.isBlank() && batch.inventoryItemId == item.id))
-                }
+            isEligiblePromotionInventoryItem(item, inventoryBatches, branchId, now)
         }
     }
     val isLoading by viewModel.pharmacyPromotionLoading.collectAsStateWithLifecycle()
