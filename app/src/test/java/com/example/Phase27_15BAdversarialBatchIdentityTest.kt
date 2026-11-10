@@ -565,4 +565,157 @@ class Phase27_15BAdversarialBatchIdentityTest {
             assertTrue("Zero ledger entries created", ledgers.isEmpty())
         }
     }
+
+    @Test
+    fun batchInsertRejectsNonBlankMismatchedParentGlobalId() = runBlocking {
+        val dao = database.pharmacyDao()
+        val parent = InventoryItem(
+            id = 9101,
+            globalId = "parent-global-9101",
+            name = "Test medicine",
+            dosage = "10mg",
+            stockQuantity = 0,
+            minRequiredStock = 0,
+            category = "Test",
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001"
+        )
+        dao.insertInventoryItem(parent)
+        val outbox = SyncOutboxRecord(
+            branchId = "branch-alpha",
+            entityType = "INVENTORY_BATCH",
+            entityId = "batch-global-9101",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            originatingUserUid = "user-uid-001"
+        )
+        val badBatch = InventoryBatch(
+            inventoryItemId = parent.id,
+            inventoryItemGlobalId = "wrong-parent-global",
+            batchNumber = "LOT-9101",
+            stockQuantity = 5,
+            expiryDate = System.currentTimeMillis() + 86_400_000L,
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001",
+            globalId = "batch-global-9101"
+        )
+
+        try {
+            dao.insertInventoryBatchAndOutbox(badBatch, outbox)
+            fail("A batch with a mismatched parent global ID must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("parent global identity"))
+        }
+
+        assertTrue(dao.getBatchesForItemDirect(parent.id).isEmpty())
+        assertTrue(dao.getPendingOutboxRecords().none { it.entityId == "batch-global-9101" })
+    }
+
+    @Test
+    fun batchMutationRejectsNonBlankMismatchedParentGlobalIdBeforeLedgerOrOutboxWrite() = runBlocking {
+        val dao = database.pharmacyDao()
+        val parent = InventoryItem(
+            id = 9102,
+            globalId = "parent-global-9102",
+            name = "Test medicine",
+            dosage = "10mg",
+            stockQuantity = 5,
+            minRequiredStock = 0,
+            category = "Test",
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001"
+        )
+        dao.insertInventoryItem(parent)
+        val badBatch = InventoryBatch(
+            inventoryItemId = parent.id,
+            inventoryItemGlobalId = "wrong-parent-global",
+            batchNumber = "LOT-9102",
+            stockQuantity = 5,
+            expiryDate = System.currentTimeMillis() + 86_400_000L,
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001"
+        )
+        val ledger = InventoryLedgerEntry(
+            inventoryItemId = parent.id,
+            itemName = parent.name,
+            batchNumber = badBatch.batchNumber,
+            transactionType = "STOCK_ADJUSTMENT",
+            debitAccount = "INVENTORY",
+            creditAccount = "ADJUSTMENT",
+            quantity = 1,
+            branchId = "branch-alpha",
+            referenceId = "IDENTITY_GUARD_9102"
+        )
+        val outbox = SyncOutboxRecord(
+            branchId = "branch-alpha",
+            entityType = "INVENTORY",
+            entityId = parent.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            originatingUserUid = "user-uid-001"
+        )
+
+        try {
+            dao.executeInventoryBatchMutationTransaction(parent, listOf(badBatch), ledger, outbox)
+            fail("A batch with a mismatched parent global ID must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("global parent identity"))
+        }
+
+        assertTrue(dao.getBatchesForItemDirect(parent.id).isEmpty())
+        assertTrue(dao.getPendingOutboxRecords().none { it.entityId == parent.id.toString() })
+        assertTrue(repository.getLedgerEntriesByItem(parent.id).first().isEmpty())
+    }
+
+    @Test
+    fun batchUpdateRejectsNonBlankMismatchedParentGlobalIdWithoutChangingPersistedBatch() = runBlocking {
+        val dao = database.pharmacyDao()
+        val parent = InventoryItem(
+            id = 9103,
+            globalId = "parent-global-9103",
+            name = "Test medicine",
+            dosage = "10mg",
+            stockQuantity = 5,
+            minRequiredStock = 0,
+            category = "Test",
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001"
+        )
+        dao.insertInventoryItem(parent)
+        val batch = InventoryBatch(
+            id = 91031,
+            inventoryItemId = parent.id,
+            inventoryItemGlobalId = parent.globalId,
+            batchNumber = "LOT-9103",
+            stockQuantity = 5,
+            expiryDate = System.currentTimeMillis() + 86_400_000L,
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001",
+            globalId = "batch-global-9103"
+        )
+        dao.insertInventoryBatch(batch)
+        val outbox = SyncOutboxRecord(
+            branchId = "branch-alpha",
+            entityType = "INVENTORY_BATCH",
+            entityId = batch.globalId,
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            originatingUserUid = "user-uid-001"
+        )
+
+        try {
+            dao.updateInventoryBatchAndOutbox(
+                batch.copy(stockQuantity = 4, inventoryItemGlobalId = "wrong-parent-global"),
+                outbox
+            )
+            fail("A batch update with a mismatched parent global ID must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("parent global identity"))
+        }
+
+        val unchanged = dao.getBatchById(batch.id)!!
+        assertEquals(5, unchanged.stockQuantity)
+        assertEquals(parent.globalId, unchanged.inventoryItemGlobalId)
+    }
+
 }
