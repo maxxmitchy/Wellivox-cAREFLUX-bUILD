@@ -322,12 +322,14 @@ class Phase27_10BOperationsTaskIdentityTest {
         val batch = InventoryBatch(
             id = 2011,
             inventoryItemId = 201,
+            inventoryItemGlobalId = item.globalId,
             batchNumber = "PARA-BATCH-201",
             stockQuantity = 100,
             expiryDate = System.currentTimeMillis() + 180L * 24 * 60 * 60 * 1000L,
             status = BatchStatus.ACTIVE,
             branchId = "MAIN_BRANCH",
-            originatingUserUid = "TEST_USER_UID"
+            originatingUserUid = "TEST_USER_UID",
+            globalId = "stable-paracetamol-batch-2011"
         )
         database.pharmacyDao().insertInventoryBatch(batch)
 
@@ -624,12 +626,14 @@ class Phase27_10BOperationsTaskIdentityTest {
         val batchA = InventoryBatch(
             id = 5011,
             inventoryItemId = 501,
+            inventoryItemGlobalId = variantA.globalId,
             batchNumber = "EXF-A-BATCH",
             stockQuantity = 100,
             expiryDate = System.currentTimeMillis() + 180L * 24 * 60 * 60 * 1000L,
             status = BatchStatus.ACTIVE,
             branchId = "MAIN_BRANCH",
-            originatingUserUid = "TEST_USER_UID"
+            originatingUserUid = "TEST_USER_UID",
+            globalId = "stable-exforge-5-160-batch-5011"
         )
         database.pharmacyDao().insertInventoryBatch(batchA)
 
