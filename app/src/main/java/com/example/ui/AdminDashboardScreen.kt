@@ -3561,7 +3561,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Text(item.title, style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface)
                             Text(item.headline, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                             Text("Pharmacy: ${item.pharmacyId}  •  Branch: ${item.branchId}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
-                            Text("Product: ${item.inventoryItemGlobalId}  •  Status: ${item.status}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("Branch item: ${item.inventoryItemGlobalId}  •  Status: ${item.status}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                             if (item.imageUrl.isNotBlank()) {
                                 TextButton(onClick = {
                                     runCatching { android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(item.imageUrl)) }
