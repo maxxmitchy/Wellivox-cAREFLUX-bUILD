@@ -1230,14 +1230,14 @@ class CloudSyncWorker(
                                             }
                                         }
 
-                                        val canonicalGlobalId = (inventoryPayload["globalId"] as? String)
+                                        val inventoryGlobalId = (inventoryPayload["globalId"] as? String)
                                             ?.takeIf { it.isNotBlank() }
 
-                                        val imageNormalizationResult = if (canonicalGlobalId != null) {
+                                        val imageNormalizationResult = if (inventoryGlobalId != null) {
                                             InventoryImageSync.normalizeInventoryPayloadImage(
                                                 inventoryPayload,
                                                 branchId = inProgressRecord.branchId,
-                                                globalId = canonicalGlobalId,
+                                                globalId = inventoryGlobalId,
                                                 storage = imageStorage
                                             )
                                         } else if (InventoryImageSync.isLocalUri(inventoryPayload["imageUri"] as? String)) {
@@ -1267,14 +1267,14 @@ class CloudSyncWorker(
                                             // Device-local Room ids must never create a second remote
                                             // parent document for the same branch-scoped inventory globalId.
                                             // This globalId is InventoryItem identity, not canonicalProductId.
-                                            val existingRemoteDocumentIds = if (canonicalGlobalId != null) {
+                                            val existingRemoteDocumentIds = if (inventoryGlobalId != null) {
                                                 repository.getRemoteDocumentsWhereEquals(
                                                     "branch_inventory",
                                                     "branchId",
                                                     inProgressRecord.branchId
                                                 ).getOrThrow()
                                                     .filter {
-                                                        (it["globalId"] as? String) == canonicalGlobalId &&
+                                                        (it["globalId"] as? String) == inventoryGlobalId &&
                                                             (it["entityType"] as? String) != "INVENTORY_BATCH"
                                                     }
                                                     .mapNotNull { it["id"] as? String }
@@ -1300,7 +1300,7 @@ class CloudSyncWorker(
                                             if (existingRemoteDocumentIds.size > 1) {
                                                 android.util.Log.w(
                                                     "CloudSyncWorker",
-                                                    "Duplicate remote inventory documents for globalId=$canonicalGlobalId " +
+                                                    "Duplicate remote inventory documents for globalId=$inventoryGlobalId " +
                                                         "in branch ${inProgressRecord.branchId}; reusing one branch-scoped parent inventory document and " +
                                                         "ignoring duplicates during inbound hydration."
                                                 )
