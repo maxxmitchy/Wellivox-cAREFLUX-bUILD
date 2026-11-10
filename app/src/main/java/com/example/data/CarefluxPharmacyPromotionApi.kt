@@ -42,7 +42,7 @@ class CarefluxPharmacyPromotionApi(
     )
 
     data class PromotionSubmission(
-        val canonicalProductId: String,
+        val inventoryItemGlobalId: String,
         val type: String,
         val headline: String,
         val title: String,
@@ -61,7 +61,7 @@ class CarefluxPharmacyPromotionApi(
     data class PromotionRecord(
         val id: String,
         val branchId: String,
-        val canonicalProductId: String,
+        val inventoryItemGlobalId: String,
         val title: String,
         val headline: String,
         val status: String,
@@ -75,7 +75,7 @@ class CarefluxPharmacyPromotionApi(
         val id: String,
         val pharmacyId: String,
         val branchId: String,
-        val canonicalProductId: String,
+        val inventoryItemGlobalId: String,
         val title: String,
         val headline: String,
         val description: String,
@@ -181,14 +181,12 @@ class CarefluxPharmacyPromotionApi(
 
     suspend fun submit(branchId: String, submission: PromotionSubmission, idempotencyKey: String = UUID.randomUUID().toString()): String {
         val body = JSONObject()
-            .put("canonicalProductId", submission.canonicalProductId)
             .put("type", submission.type)
             .put("headline", submission.headline)
             .put("title", submission.title)
             .put("description", submission.description)
             .put("badgeLabel", submission.badgeLabel)
             .put("ctaLabel", submission.ctaLabel)
-            .put("destination", submission.destination)
             .put("imagePath", submission.imagePath)
             .put("theme", submission.theme)
             .put("startsAt", submission.startsAt)
@@ -208,7 +206,7 @@ class CarefluxPharmacyPromotionApi(
                 val item = items.optJSONObject(i) ?: continue
                 add(PromotionRecord(
                     id = item.optString("id"), branchId = item.optString("branchId"),
-                    canonicalProductId = item.optString("canonicalProductId"), title = item.optString("title"),
+                    inventoryItemGlobalId = item.optString("inventoryItemGlobalId"), title = item.optString("title"),
                     headline = item.optString("headline"), status = item.optString("status"),
                     submittedAt = item.optString("submittedAt").takeIf(String::isNotBlank),
                     startsAt = item.optString("startsAt").takeIf(String::isNotBlank),
@@ -228,7 +226,7 @@ class CarefluxPharmacyPromotionApi(
                 val item = items.optJSONObject(i) ?: continue
                 add(ReviewPromotion(
                     id = item.optString("id"), pharmacyId = item.optString("pharmacyId"),
-                    branchId = item.optString("branchId"), canonicalProductId = item.optString("canonicalProductId"),
+                    branchId = item.optString("branchId"), inventoryItemGlobalId = item.optString("inventoryItemGlobalId"),
                     title = item.optString("title"), headline = item.optString("headline"),
                     description = item.optString("description"), imageUrl = item.optString("imageUrl"),
                     status = item.optString("status"), submittedAt = item.optString("submittedAt").takeIf(String::isNotBlank),
