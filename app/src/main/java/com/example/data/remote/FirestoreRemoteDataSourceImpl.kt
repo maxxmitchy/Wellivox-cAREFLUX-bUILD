@@ -3148,6 +3148,7 @@ class FirestoreRemoteDataSourceImpl(
                 "audit_logs",
                 "admin_audit_logs"
             )
+            val failures = mutableListOf<String>()
             for (colName in collections) {
                 try {
                     val snapshot = fs.collection(colName).get().await()
@@ -3155,14 +3156,27 @@ class FirestoreRemoteDataSourceImpl(
                         try {
                             doc.reference.delete().await()
                         } catch (e: Exception) {
-                            android.util.Log.w("FirestoreRemote", "Failed to delete doc ${doc.id} in $colName: ${e.message}")
+                            val detail = "$colName/${doc.id}: ${e.localizedMessage ?: "delete failed"}"
+                            failures += detail
+                            android.util.Log.w("FirestoreRemote", "Failed to delete $detail", e)
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.w("FirestoreRemote", "Error querying collection $colName for wipe: ${e.message}")
+                    val detail = "$colName query: ${e.localizedMessage ?: "query failed"}"
+                    failures += detail
+                    android.util.Log.w("FirestoreRemote", "Error querying $detail", e)
                 }
             }
-            Result.success(Unit)
+
+            if (failures.isNotEmpty()) {
+                Result.failure(
+                    IllegalStateException(
+                        "Firestore wipe incomplete: ${failures.size} operation(s) failed. First failure: ${failures.first()}"
+                    )
+                )
+            } else {
+                Result.success(Unit)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
