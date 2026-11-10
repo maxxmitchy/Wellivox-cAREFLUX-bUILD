@@ -86,6 +86,8 @@ fun PharmacyPromotionsScreen(viewModel: PharmacyViewModel) {
     }
 
     LaunchedEffect(branchId) {
+        inventoryItemGlobalId = ""
+        inventoryPickerExpanded = false
         if (branchId.isNotBlank()) viewModel.loadPharmacyPromotionContext()
     }
 
