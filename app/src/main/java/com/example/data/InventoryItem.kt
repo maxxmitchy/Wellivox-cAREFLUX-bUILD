@@ -32,7 +32,7 @@ data class InventoryItem(
     val lastReconciledAt: Long = 0L,
     val branchId: String = "",
     val originatingUserUid: String = "",
-    /** Stable link to the Careflux global canonical_products record. */
+    /** Optional master-catalogue link; not the branch inventory or marketplace listing identity. */
     val canonicalProductId: String = ""
 ) {
     val isLowStock: Boolean
