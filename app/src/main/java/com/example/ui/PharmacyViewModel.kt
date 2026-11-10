@@ -1048,6 +1048,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    val hasPendingPharmacyPromotionAttempt: Boolean
+        get() = pendingPromotionAttempt != null
+
+    fun retryPendingPharmacyPromotion(onResult: (Boolean, String) -> Unit) {
+        val attempt = pendingPromotionAttempt
+        if (attempt == null) {
+            onResult(false, "There is no saved promotion submission to retry.")
+            return
+        }
+        submitPharmacyPromotion(
+            attempt.uri, attempt.fileName, attempt.contentType, attempt.submission, onResult
+        )
+    }
+
     private val _pharmacyPromotionContext = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?>(null)
     val pharmacyPromotionContext: StateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?> = _pharmacyPromotionContext.asStateFlow()
 
