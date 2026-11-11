@@ -563,7 +563,7 @@ class BatchSyncEndToEndRegressionTest {
             minRequiredStock = 5,
             category = "Antacid",
             branchId = "BRANCH_TEST",
-            originatingUserUid = "USER_01"
+            originatingUserUid = "USER_01",
             globalId = "ITEM_GLOBAL_OMEP_001",
         )
         dao.insertInventoryItem(item)
@@ -791,7 +791,7 @@ class BatchSyncEndToEndRegressionTest {
             minRequiredStock = 5,
             category = "Analgesic",
             branchId = "BRANCH_TEST_G",
-            originatingUserUid = "USER_G"
+            originatingUserUid = "USER_G",
             globalId = "ITEM_GLOBAL_PARA_001",
         )
         dao.insertInventoryItem(item)
@@ -943,7 +943,7 @@ class BatchSyncEndToEndRegressionTest {
             minRequiredStock = 5,
             category = "Antidiabetic",
             branchId = "BRANCH_TEST_J",
-            originatingUserUid = "USER_J"
+            originatingUserUid = "USER_J",
             globalId = "ITEM_GLOBAL_MET_001",
         )
         dao.insertInventoryItem(item)
@@ -1018,7 +1018,7 @@ class BatchSyncEndToEndRegressionTest {
             minRequiredStock = 5,
             category = "Cardiovascular",
             branchId = "BRANCH_TEST_K",
-            originatingUserUid = "USER_K"
+            originatingUserUid = "USER_K",
             globalId = "ITEM_GLOBAL_AML_001",
         )
         dao.insertInventoryItem(item)
