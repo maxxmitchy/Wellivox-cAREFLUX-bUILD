@@ -2593,7 +2593,13 @@ class CloudSyncWorker(
                             taskType = taskType,
                             dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
                             inventoryBatchId = resolvedInventoryBatchId,
-                            inventoryBatchGlobalId = remoteInventoryBatchGlobalId
+                            inventoryBatchGlobalId = remoteInventoryBatchGlobalId,
+                            patientGlobalId = (doc["patientGlobalId"] as? String)?.trim()?.takeIf { it.isNotBlank() },
+                            patientId = (doc["patientGlobalId"] as? String)?.trim()?.takeIf { it.isNotBlank() }?.let { patientGlobalId ->
+                                dao.getCustomerByGlobalId(patientGlobalId)
+                                    ?.takeIf { it.branchId == docBranchId && it.globalId == patientGlobalId }
+                                    ?.id
+                            }
                         )
 
                         if (localTask == null) {
