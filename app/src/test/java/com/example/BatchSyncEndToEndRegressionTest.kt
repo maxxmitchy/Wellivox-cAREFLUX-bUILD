@@ -1132,4 +1132,45 @@ class BatchSyncEndToEndRegressionTest {
         assertEquals(3L, hydrated.version)
     }
 
+    @Test
+    fun testRemoteBatchWithoutStableParentGlobalIdIsRejected() = runBlocking {
+        val branchId = "BRANCH_TEST"
+        val parentGlobalId = "ITEM_GLOBAL_NO_NUMERIC_FALLBACK"
+        val parent = InventoryItem(
+            id = 0,
+            globalId = parentGlobalId,
+            name = "Amoxicillin",
+            dosage = "500mg",
+            stockQuantity = 10,
+            minRequiredStock = 2,
+            category = "Antibiotic",
+            branchId = branchId,
+            originatingUserUid = "USER_01"
+        )
+        val localParentId = dao.insertInventoryItem(parent).toInt()
+        val remoteBatch = InventoryBatch(
+            id = 0,
+            inventoryItemId = localParentId,
+            inventoryItemGlobalId = "",
+            batchNumber = "LEGACY-NO-PARENT-ID",
+            stockQuantity = 5,
+            expiryDate = System.currentTimeMillis() + 86_400_000L,
+            branchId = branchId,
+            originatingUserUid = "USER_01",
+            globalId = "BATCH_GLOBAL_NO_PARENT_ID"
+        )
+
+        val failure = runCatching {
+            dao.executeRemoteBatchIngestionTransaction(remoteBatch)
+        }.exceptionOrNull()
+
+        assertNotNull(
+            "Remote batch without a stable parent identity must not fall back to a numeric Room ID",
+            failure
+        )
+        assertNull(
+            dao.getBatchByBranchAndGlobalId(branchId, remoteBatch.globalId)
+        )
+    }
+
 }
