@@ -621,7 +621,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             supplier = "Pfizer",
             unitForm = "Tablet",
             branchId = branchId,
-            originatingUserUid = userUid
+            originatingUserUid = userUid,
             globalId = "ITEM_GLOBAL_CIPRO_10",
         )
         dao.insertInventoryItem(localItem)
@@ -1099,7 +1099,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             supplier = "GSK",
             unitForm = "Tablet",
             branchId = branchA,
-            originatingUserUid = userUid
+            originatingUserUid = userUid,
             globalId = "ITEM_GLOBAL_82",
         )
         dao.insertInventoryItem(itemA)
@@ -1274,7 +1274,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             supplier = "GSK",
             unitForm = "Tablet",
             branchId = branchA,
-            originatingUserUid = userUid
+            originatingUserUid = userUid,
             globalId = "ITEM_GLOBAL_85",
         )
         val itemB = InventoryItem(
@@ -1290,7 +1290,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             supplier = "GSK",
             unitForm = "Tablet",
             branchId = branchB,
-            originatingUserUid = userUid
+            originatingUserUid = userUid,
             globalId = "ITEM_GLOBAL_86",
         )
         dao.insertInventoryItem(itemA)
