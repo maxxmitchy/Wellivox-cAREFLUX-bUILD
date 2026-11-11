@@ -5102,7 +5102,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         taskType: String? = null,
         dueTimestamp: Long? = null,
         inventoryBatchId: Int? = null,
-        inventoryBatchGlobalId: String? = null
+        inventoryBatchGlobalId: String? = null,
+        patientGlobalId: String? = null
     ): kotlinx.coroutines.Job {
         return viewModelScope.launch {
             val localId = (100000..999999).random()
@@ -5132,6 +5133,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         return@launch
                     }
                 }
+            }
+            val resolvedPatient = patientGlobalId?.trim()?.takeIf { it.isNotBlank() }?.let { globalId ->
+                repository.getCustomerByGlobalId(globalId)?.takeIf { it.branchId == branchId && it.globalId == globalId }
+                    ?: run {
+                        android.util.Log.e("PharmacyViewModel", "Cannot add patient-linked task: patient does not belong to active branch or is not available. Failing closed.")
+                        return@launch
+                    }
             }
             val effectiveTaskType = taskType ?: if (category == "Stock Transfer") "STOCK_TRANSFER" else "GENERAL"
 
@@ -5188,7 +5196,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "taskType" to effectiveTaskType,
                 "dueTimestamp" to (dueTimestamp ?: 0L),
                 "inventoryBatchId" to (inventoryBatchId ?: 0),
-                "inventoryBatchGlobalId" to (inventoryBatchGlobalId ?: "")
+                "inventoryBatchGlobalId" to (inventoryBatchGlobalId ?: ""),\n                "patientGlobalId" to (resolvedPatient?.globalId ?: "")
             )
             val outbox = com.example.data.sync.SyncOutboxRecord(
                 branchId = branchId,
