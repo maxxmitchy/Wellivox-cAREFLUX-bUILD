@@ -110,7 +110,8 @@ fun PatientWorkspaceScreen(
     LaunchedEffect(targetCustomerQuery, customers) {
         if (!targetCustomerQuery.isNullOrBlank()) {
             val match = customers.firstOrNull {
-                it.id.toString() == targetCustomerQuery ||
+                it.globalId == targetCustomerQuery ||
+                    it.id.toString() == targetCustomerQuery ||
                     it.name.equals(targetCustomerQuery, ignoreCase = true) ||
                     it.name.contains(targetCustomerQuery, ignoreCase = true) ||
                     it.phoneNumber.contains(targetCustomerQuery, ignoreCase = true)
