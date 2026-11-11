@@ -41,6 +41,8 @@ import java.util.Locale
 @Composable
 fun OperationsAuditsView(
     tasks: List<OperationTask>,
+    customers: List<com.example.data.Customer> = emptyList(),
+    onNavigateToPatient: ((com.example.data.Customer) -> Unit)? = null,
     currentUserId: String?,
     isManager: Boolean,
     lastColdChainTemp: Float?,
@@ -346,8 +348,13 @@ fun OperationsAuditsView(
             }
         } else {
             items(verificationTasks, key = { it.id }) { task ->
+                val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
+                    customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId && it.branchId == task.branchId }.singleOrNull()
+                }
                 CarefluxTaskCard(
                     task = task,
+                    patient = linkedPatient,
+                    onPatientClick = onNavigateToPatient,
                     currentUserId = currentUserId,
                     isUserSupervisor = isManager,
                     isBranchAssigned = isBranchAssigned,
