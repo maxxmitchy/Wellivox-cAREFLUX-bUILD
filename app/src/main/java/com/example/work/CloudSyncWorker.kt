@@ -1379,8 +1379,9 @@ class CloudSyncWorker(
                                                 "local batch parent is missing or belongs to another branch"
                                             parentItem.globalId.isBlank() ->
                                                 "local batch parent has no stable global identity"
-                                            localBatch.inventoryItemGlobalId.isNotBlank() &&
-                                                localBatch.inventoryItemGlobalId != parentItem.globalId ->
+                                            localBatch.inventoryItemGlobalId.isBlank() ->
+                                                "persisted batch has no stable parent global identity"
+                                            localBatch.inventoryItemGlobalId != parentItem.globalId ->
                                                 "persisted batch parent global identity does not match its parent"
                                             payloadParentGlobalId.isNotBlank() &&
                                                 payloadParentGlobalId != parentItem.globalId ->
