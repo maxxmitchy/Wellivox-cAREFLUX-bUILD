@@ -622,6 +622,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             unitForm = "Tablet",
             branchId = branchId,
             originatingUserUid = userUid
+            globalId = "ITEM_GLOBAL_CIPRO_10",
         )
         dao.insertInventoryItem(localItem)
 
@@ -629,6 +630,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         val batch1Doc = mapOf(
             "id" to 101,
             "inventoryItemId" to 10,
+            "inventoryItemGlobalId" to "ITEM_GLOBAL_CIPRO_10",
             "batchNumber" to "BATCH-CIPRO-A",
             "stockQuantity" to 30,
             "expiryDate" to 1800000000000L,
@@ -643,6 +645,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         val batch2Doc = mapOf(
             "id" to 102,
             "inventoryItemId" to 10,
+            "inventoryItemGlobalId" to "ITEM_GLOBAL_CIPRO_10",
             "batchNumber" to "BATCH-CIPRO-B",
             "stockQuantity" to 25,
             "expiryDate" to 1850000000000L,
@@ -1097,6 +1100,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             unitForm = "Tablet",
             branchId = branchA,
             originatingUserUid = userUid
+            globalId = "ITEM_GLOBAL_82",
         )
         dao.insertInventoryItem(itemA)
 
@@ -1116,6 +1120,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         // Remote batch has same globalId and item, but updated batchNumber and stock
         val remoteDoc = mapOf(
             "inventoryItemId" to 82,
+            "inventoryItemGlobalId" to "ITEM_GLOBAL_82",
             "batchNumber" to "BATCH-NEW",
             "stockQuantity" to 60,
             "expiryDate" to 1800000000000L,
@@ -1270,6 +1275,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             unitForm = "Tablet",
             branchId = branchA,
             originatingUserUid = userUid
+            globalId = "ITEM_GLOBAL_85",
         )
         val itemB = InventoryItem(
             id = 86,
@@ -1285,6 +1291,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
             unitForm = "Tablet",
             branchId = branchB,
             originatingUserUid = userUid
+            globalId = "ITEM_GLOBAL_86",
         )
         dao.insertInventoryItem(itemA)
         dao.insertInventoryItem(itemB)
@@ -1317,6 +1324,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         // Remote batch for Branch B with same globalId
         val remoteDocB = mapOf(
             "inventoryItemId" to 86,
+            "inventoryItemGlobalId" to "ITEM_GLOBAL_86",
             "batchNumber" to "BATCH-86",
             "stockQuantity" to 50,
             "expiryDate" to 1800000000000L,
