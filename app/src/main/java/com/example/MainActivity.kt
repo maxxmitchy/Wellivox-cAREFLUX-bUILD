@@ -527,7 +527,6 @@ fun PharmacyRootScreen(
                 initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
                 initialTab == "branch_team" -> "branch_team"
                 initialTab == "inventory" -> "inventory"
-                initialTab == "inventory_identity_diagnostic" -> "inventory_identity_diagnostic"
                 initialTab == "cart" -> "cart"
                 initialTab == "customers" -> "customers"
                 initialTab == "triage" || initialTab == "pharmacy_triage" -> "pharmacy_triage"
