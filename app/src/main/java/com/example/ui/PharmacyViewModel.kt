@@ -5176,7 +5176,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 taskType = effectiveTaskType,
                 dueTimestamp = dueTimestamp,
                 inventoryBatchId = inventoryBatchId,
-                inventoryBatchGlobalId = inventoryBatchGlobalId
+                inventoryBatchGlobalId = inventoryBatchGlobalId,
+                patientId = resolvedPatient?.id,
+                patientGlobalId = resolvedPatient?.globalId
             )
             val map = mapOf(
                 "id" to localId,
@@ -5372,7 +5374,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "taskType" to (task.taskType ?: ""),
             "dueTimestamp" to (task.dueTimestamp ?: 0L),
             "inventoryBatchId" to (task.inventoryBatchId ?: 0),
-            "inventoryBatchGlobalId" to (task.inventoryBatchGlobalId ?: "")
+            "inventoryBatchGlobalId" to (task.inventoryBatchGlobalId ?: ""),
+            "patientGlobalId" to (task.patientGlobalId ?: "")
         )
         val outbox = com.example.data.sync.SyncOutboxRecord(
             branchId = task.branchId,
