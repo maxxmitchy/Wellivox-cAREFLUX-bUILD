@@ -98,6 +98,8 @@ import java.util.Locale
 fun CarefluxTaskCard(
     task: OperationTask,
     inventoryItem: InventoryItem? = null,
+    patientName: String? = null,
+    onPatientClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     currentUserId: String? = null,
     isHighlighted: Boolean = false,
@@ -429,42 +431,58 @@ fun CarefluxTaskCard(
                             .testTag("${testTag}_summary"),
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        task.verificationCustomerName
-                            ?.trim()
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { patientName ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
-                                        .padding(horizontal = 9.dp, vertical = 6.dp)
-                                        .testTag("${testTag}_patient_context"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                ) {
+                        if (!task.patientGlobalId.isNullOrBlank() || !task.verificationCustomerName.isNullOrBlank()) {
+                            val linkedPatientName = patientName?.trim()?.takeIf { it.isNotBlank() }
+                            val hasStablePatientLink = !task.patientGlobalId.isNullOrBlank()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
+                                    .then(
+                                        if (hasStablePatientLink && linkedPatientName != null && onPatientClick != null) {
+                                            Modifier.clickable(onClick = onPatientClick)
+                                        } else Modifier
+                                    )
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                                    .testTag("${testTag}_patient_context"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = "Patient",
+                                    tint = CarefluxTheme.colors.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (hasStablePatientLink) "Patient" else "Unlinked note",
+                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                                Text(
+                                    text = when {
+                                        linkedPatientName != null -> linkedPatientName
+                                        hasStablePatientLink -> "Patient syncing"
+                                        else -> task.verificationCustomerName.orEmpty().trim()
+                                    },
+                                    style = CarefluxTheme.typography.bodySecondary.copy(fontSize = 11.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CarefluxTheme.colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (hasStablePatientLink && linkedPatientName != null && onPatientClick != null) {
                                     Icon(
-                                        imageVector = Icons.Filled.Person,
-                                        contentDescription = "Patient",
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = "Open patient profile",
                                         tint = CarefluxTheme.colors.primary,
                                         modifier = Modifier.size(15.dp)
                                     )
-                                    Text(
-                                        text = "Patient",
-                                        style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
-                                        color = CarefluxTheme.colors.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = patientName,
-                                        style = CarefluxTheme.typography.bodySecondary.copy(fontSize = 11.sp),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = CarefluxTheme.colors.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
                                 }
                             }
+                        }
 
                         if (task.description.isNotBlank()) {
                             Text(
