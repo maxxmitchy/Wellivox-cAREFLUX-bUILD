@@ -2629,7 +2629,8 @@ class CloudSyncWorker(
                                 remoteApprovedAt > localApprovedAt -> true
                                 remoteVerifiedAt > localVerifiedAt -> true
                                 !localTask.isCompleted && (remoteAssignedToName != localTask.assignedToName) -> true
-                                remoteTask.inventoryItemGlobalId != localTask.inventoryItemGlobalId -> true\n                                remoteTask.patientGlobalId != localTask.patientGlobalId -> true
+                                remoteTask.inventoryItemGlobalId != localTask.inventoryItemGlobalId -> true
+                                remoteTask.patientGlobalId != localTask.patientGlobalId -> true
                                 remoteTask.patientId != localTask.patientId -> true
                                 remoteTask.inventoryItemId != localTask.inventoryItemId -> true
                                 else -> false
@@ -2643,7 +2644,9 @@ class CloudSyncWorker(
                                     inventoryItemId = if (!remoteTask.inventoryItemGlobalId.isNullOrBlank()) remoteTask.inventoryItemId else remoteTask.inventoryItemId ?: localTask.inventoryItemId,
                                     inventoryItemGlobalId = remoteTask.inventoryItemGlobalId ?: localTask.inventoryItemGlobalId,
                                     inventoryBatchId = remoteTask.inventoryBatchId ?: localTask.inventoryBatchId,
-                                    inventoryBatchGlobalId = remoteTask.inventoryBatchGlobalId ?: localTask.inventoryBatchGlobalId,\n                                    patientGlobalId = remoteTask.patientGlobalId ?: localTask.patientGlobalId,\n                                    patientId = remoteTask.patientId ?: localTask.patientId,
+                                    inventoryBatchGlobalId = remoteTask.inventoryBatchGlobalId ?: localTask.inventoryBatchGlobalId,
+                                    patientGlobalId = remoteTask.patientGlobalId ?: localTask.patientGlobalId,
+                                    patientId = remoteTask.patientId ?: localTask.patientId,
                                     assignedToUid = remoteAssignedToUid
                                 )
                                 dao.insertOperationTask(mergedTask)
