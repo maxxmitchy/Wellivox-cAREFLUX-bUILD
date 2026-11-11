@@ -18,7 +18,8 @@ import androidx.room.PrimaryKey
         Index(value = ["inventoryBatchId"]),
         Index(value = ["inventoryBatchGlobalId"]),
         Index(value = ["taskGlobalId"]),
-        Index(value = ["inventoryItemGlobalId"])
+        Index(value = ["inventoryItemGlobalId"]),
+        Index(value = ["patientGlobalId"])
     ]
 )
 data class OperationTask(
@@ -49,6 +50,9 @@ data class OperationTask(
     val inventoryBatchGlobalId: String? = null,
     /** Device-independent inventory identity; inventoryItemId remains a local Room join key. */
     val inventoryItemGlobalId: String? = null,
+    /** Stable patient identity shared across installations; patientId remains a local Room join key. */
+    val patientId: Int? = null,
+    val patientGlobalId: String? = null,
     /** Stable task identity shared across installations; id remains a local Room key. */
     @ColumnInfo(defaultValue = "''")
     val taskGlobalId: String = ""
