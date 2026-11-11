@@ -135,55 +135,6 @@ fun InventoryIdentityDiagnosticScreen(onBack: () -> Unit) {
                                     appendLine("    stable_global_id_lookup_matches_local_parent: ${parentByStableId != null && parentByLocalId?.globalId == parentByStableId.globalId}")
                                 }
                             }
-                            /*
-                             * All reads above are local Room SELECTs. No write or sync is triggered.
-                             */
-                            /* old single-batch report intentionally replaced by the candidate report */
-                            /*
-                            val parentByLocalId = dao.getInventoryItemByIdAndBranch(batch.inventoryItemId, batch.branchId)
-                            val parentByStableId = batch.inventoryItemGlobalId.trim()
-                                .takeIf { it.isNotEmpty() }
-                                ?.let { dao.getInventoryItemByGlobalIdAndBranch(it, batch.branchId) }
-
-                            buildString {
-                                appendLine("status: COMPLETE")
-                                appendLine("lookup: ${if (batch.globalId == TARGET_BATCH_GLOBAL_ID) "exact_batch_globalId" else "branch_and_batchNumber_fallback"}")
-                                appendLine("batch.globalId: ${batch.globalId}")
-                                appendLine("batch.batchNumber: ${batch.batchNumber}")
-                                appendLine("batch.branchId: ${batch.branchId}")
-                                appendLine("batch.localId: ${batch.id}")
-                                appendLine("batch.inventoryItemId: ${batch.inventoryItemId}")
-                                appendLine("batch.inventoryItemGlobalId: ${batch.inventoryItemGlobalId}")
-                                appendLine("batch.status: ${batch.status}")
-                                appendLine()
-                                appendLine("parent_by_local_id:")
-                                if (parentByLocalId == null) appendLine("  NOT_FOUND") else {
-                                    appendLine("  id: ${parentByLocalId.id}")
-                                    appendLine("  globalId: ${parentByLocalId.globalId}")
-                                    appendLine("  name: ${parentByLocalId.name}")
-                                    appendLine("  brand: ${parentByLocalId.brand}")
-                                    appendLine("  canonicalProductId: ${parentByLocalId.canonicalProductId}")
-                                    appendLine("  branchId: ${parentByLocalId.branchId}")
-                                }
-                                appendLine()
-                                appendLine("parent_by_batch_inventoryItemGlobalId:")
-                                if (parentByStableId == null) {
-                                    appendLine(if (batch.inventoryItemGlobalId.isBlank()) "  NOT_AVAILABLE_BLANK_BATCH_GLOBAL_ID" else "  NOT_FOUND")
-                                } else {
-                                    appendLine("  id: ${parentByStableId.id}")
-                                    appendLine("  globalId: ${parentByStableId.globalId}")
-                                    appendLine("  name: ${parentByStableId.name}")
-                                    appendLine("  brand: ${parentByStableId.brand}")
-                                    appendLine("  canonicalProductId: ${parentByStableId.canonicalProductId}")
-                                    appendLine("  branchId: ${parentByStableId.branchId}")
-                                }
-                                appendLine()
-                                appendLine("identity_checks:")
-                                appendLine("  batch_and_local_parent_branch_match: ${parentByLocalId?.branchId == batch.branchId}")
-                                appendLine("  batch_global_parent_matches_local_parent: ${parentByLocalId != null && batch.inventoryItemGlobalId.isNotBlank() && batch.inventoryItemGlobalId == parentByLocalId.globalId}")
-                                appendLine("  stable_global_id_lookup_matches_local_parent: ${parentByStableId != null && parentByLocalId?.globalId == parentByStableId.globalId}")
-                            }
-                            */
                         }.getOrElse { error ->
                             "status: ERROR\nmessage: ${error.message ?: error::class.java.simpleName}"
                         }
