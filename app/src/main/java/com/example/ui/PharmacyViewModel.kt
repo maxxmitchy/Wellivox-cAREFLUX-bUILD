@@ -5196,7 +5196,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "taskType" to effectiveTaskType,
                 "dueTimestamp" to (dueTimestamp ?: 0L),
                 "inventoryBatchId" to (inventoryBatchId ?: 0),
-                "inventoryBatchGlobalId" to (inventoryBatchGlobalId ?: ""),\n                "patientGlobalId" to (resolvedPatient?.globalId ?: "")
+                "inventoryBatchGlobalId" to (inventoryBatchGlobalId ?: ""),
+                "patientGlobalId" to (resolvedPatient?.globalId ?: "")
             )
             val outbox = com.example.data.sync.SyncOutboxRecord(
                 branchId = branchId,
