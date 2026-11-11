@@ -31,7 +31,7 @@ private fun normalizeInventoryOutboxRecord(
     }
     payload.put("id", item.id)
     payload.put("globalId", item.globalId)
-    payload.put("remoteDocumentId", "${item.branchId}_${item.id}")
+    payload.put("remoteDocumentId", inventoryRemoteDocumentId(item.branchId, item.globalId))
     payload.put("branchId", item.branchId)
     payload.put("originatingUserUid", item.originatingUserUid)
     // canonicalProductId is optional catalogue metadata, not marketplace identity.
