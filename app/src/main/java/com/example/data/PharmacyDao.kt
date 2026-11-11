@@ -4864,7 +4864,8 @@ interface PharmacyDao {
             "Source Rescue batch branch does not match source inventory"
         }
         require(sourceItem.globalId.isNotBlank() &&
-            sourceBatch.inventoryItemGlobalId == sourceItem.globalId
+            (sourceBatch.inventoryItemGlobalId.isBlank() ||
+                sourceBatch.inventoryItemGlobalId == sourceItem.globalId)
         ) {
             "Source Rescue batch parent global identity does not match source inventory"
         }
@@ -4872,7 +4873,8 @@ interface PharmacyDao {
             "Destination Rescue batch is attached to the wrong inventory item"
         }
         require(recipientItem.globalId.isNotBlank() &&
-            recipientBatch.inventoryItemGlobalId == recipientItem.globalId
+            (recipientBatch.inventoryItemGlobalId.isBlank() ||
+                recipientBatch.inventoryItemGlobalId == recipientItem.globalId)
         ) {
             "Destination Rescue batch parent global identity does not match destination inventory"
         }
@@ -4962,8 +4964,14 @@ interface PharmacyDao {
             "Stale recipient Rescue inventory state; handoff was not committed"
         }
 
+        // The destination product was resolved by stable branch + global identity
+        // above. Bind a legacy blank batch parent to that exact item before insert;
+        // never overwrite a conflicting nonblank parent identity.
+        val recipientBatchToPersist = recipientBatch.copy(
+            inventoryItemGlobalId = recipientItem.globalId
+        )
         val persistedRecipientBatchId = if (recipientBatch.id == 0) {
-            insertInventoryBatch(recipientBatch).toInt()
+            insertInventoryBatch(recipientBatchToPersist).toInt()
         } else {
             recipientBatch.id
         }
