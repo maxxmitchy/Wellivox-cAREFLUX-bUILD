@@ -5135,9 +5135,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             val resolvedPatient = patientGlobalId?.trim()?.takeIf { it.isNotBlank() }?.let { globalId ->
-                repository.getCustomerByGlobalId(globalId)?.takeIf { it.branchId == branchId && it.globalId == globalId }
+                // Resolve through the branch-membership relation, not Customer.branchId:
+                // a canonical patient can be linked to multiple branches while retaining
+                // one originating branch on the customer row.
+                repository.getCustomersForBranchDirect(branchId)
+                    .filter { it.globalId == globalId }
+                    .singleOrNull()
                     ?: run {
-                        android.util.Log.e("PharmacyViewModel", "Cannot add patient-linked task: patient does not belong to active branch or is not available. Failing closed.")
+                        android.util.Log.e("PharmacyViewModel", "Cannot add patient-linked task: patient is not uniquely available in the active branch. Failing closed.")
                         return@launch
                     }
             }
