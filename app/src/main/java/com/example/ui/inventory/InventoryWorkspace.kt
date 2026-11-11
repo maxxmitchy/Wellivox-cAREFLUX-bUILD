@@ -79,7 +79,6 @@ fun InventoryWorkspace(
     cartQuantityByItemId: Map<Int, Int> = emptyMap(),
     onEditMedicine: (InventoryItem) -> Unit,
     onDeleteMedicine: (InventoryItem, String) -> Unit,
-    onOpenIdentityDiagnostic: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -280,10 +279,6 @@ fun InventoryWorkspace(
                             DropdownMenuItem(
                                 text = { Text("Ingredients") },
                                 onClick = { showIngredientIntelligence = true; showMoreMenu = false }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Inventory identity diagnostic") },
-                                onClick = { showMoreMenu = false; onOpenIdentityDiagnostic() }
                             )
                         }
                     }
