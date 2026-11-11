@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.PharmacyDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 private const val TARGET_BATCH_GLOBAL_ID = "8ee12f78-951c-4096-946e-b0aa72851437"
@@ -65,19 +66,80 @@ fun InventoryIdentityDiagnosticScreen(onBack: () -> Unit) {
                     report = withContext(Dispatchers.IO) {
                         runCatching {
                             val dao = PharmacyDatabase.getDatabase(context).pharmacyDao()
-                            val batch = dao.getBatchByGlobalId(TARGET_BATCH_GLOBAL_ID)
-                                ?: dao.getBatchesForBranchDirect(TARGET_BRANCH_ID)
-                                    .firstOrNull { it.batchNumber.equals(TARGET_BATCH_NUMBER, ignoreCase = true) }
+                            // Search the entire local Room batch table, not only the
+                            // historically affected branch. The active APK may be signed
+                            // into another branch or the batch may have moved branches.
+                            val allLocalBatches = dao.getAllInventoryBatches().first()
+                            val exactGlobalMatches = allLocalBatches.filter {
+                                it.globalId.trim() == TARGET_BATCH_GLOBAL_ID
+                            }
+                            val batchNumberMatches = allLocalBatches.filter {
+                                it.batchNumber.trim().equals(TARGET_BATCH_NUMBER, ignoreCase = true)
+                            }
+                            val candidates = if (exactGlobalMatches.isNotEmpty()) exactGlobalMatches else batchNumberMatches
 
-                            if (batch == null) {
+                            if (candidates.isEmpty()) {
                                 return@runCatching buildString {
-                                    appendLine("status: BATCH_NOT_FOUND")
-                                    appendLine("branchId: $TARGET_BRANCH_ID")
-                                    appendLine("batchGlobalId searched: $TARGET_BATCH_GLOBAL_ID")
-                                    appendLine("batchNumber searched: $TARGET_BATCH_NUMBER")
+                                    appendLine("status: NOT_FOUND_ANYWHERE_IN_LOCAL_ROOM")
+                                    appendLine("searchedBatchGlobalId: $TARGET_BATCH_GLOBAL_ID")
+                                    appendLine("searchedBatchNumber: $TARGET_BATCH_NUMBER")
+                                    appendLine("historicalBranchId: $TARGET_BRANCH_ID")
+                                    appendLine("localBatchRowsScanned: ${allLocalBatches.size}")
+                                    appendLine("The target batch is not present in this installation's local inventory_batches table.")
                                 }
                             }
 
+                            buildString {
+                                appendLine("status: FOUND_LOCAL_CANDIDATE")
+                                appendLine("matchMode: ${if (exactGlobalMatches.isNotEmpty()) "exact_batch_globalId" else "batch_number_only_check_globalId"}")
+                                appendLine("localBatchRowsScanned: ${allLocalBatches.size}")
+                                appendLine("candidateCount: ${candidates.size}")
+                                candidates.forEachIndexed { index, batch ->
+                                    val parentByLocalId = dao.getInventoryItemByIdAndBranch(batch.inventoryItemId, batch.branchId)
+                                    val parentByStableId = batch.inventoryItemGlobalId.trim()
+                                        .takeIf { it.isNotEmpty() }
+                                        ?.let { dao.getInventoryItemByGlobalIdAndBranch(it, batch.branchId) }
+
+                                    appendLine()
+                                    appendLine("candidate[${index + 1}]:")
+                                    appendLine("  batch.globalId: ${batch.globalId}")
+                                    appendLine("  batch.batchNumber: ${batch.batchNumber}")
+                                    appendLine("  batch.branchId: ${batch.branchId}")
+                                    appendLine("  batch.localId: ${batch.id}")
+                                    appendLine("  batch.inventoryItemId: ${batch.inventoryItemId}")
+                                    appendLine("  batch.inventoryItemGlobalId: ${batch.inventoryItemGlobalId}")
+                                    appendLine("  batch.status: ${batch.status}")
+                                    appendLine("  parent_by_local_id:")
+                                    if (parentByLocalId == null) appendLine("    NOT_FOUND") else {
+                                        appendLine("    id: ${parentByLocalId.id}")
+                                        appendLine("    globalId: ${parentByLocalId.globalId}")
+                                        appendLine("    name: ${parentByLocalId.name}")
+                                        appendLine("    brand: ${parentByLocalId.brand}")
+                                        appendLine("    canonicalProductId: ${parentByLocalId.canonicalProductId}")
+                                        appendLine("    branchId: ${parentByLocalId.branchId}")
+                                    }
+                                    appendLine("  parent_by_batch_inventoryItemGlobalId:")
+                                    if (parentByStableId == null) {
+                                        appendLine(if (batch.inventoryItemGlobalId.isBlank()) "    NOT_AVAILABLE_BLANK_BATCH_GLOBAL_ID" else "    NOT_FOUND")
+                                    } else {
+                                        appendLine("    id: ${parentByStableId.id}")
+                                        appendLine("    globalId: ${parentByStableId.globalId}")
+                                        appendLine("    name: ${parentByStableId.name}")
+                                        appendLine("    brand: ${parentByStableId.brand}")
+                                        appendLine("    canonicalProductId: ${parentByStableId.canonicalProductId}")
+                                        appendLine("    branchId: ${parentByStableId.branchId}")
+                                    }
+                                    appendLine("  checks:")
+                                    appendLine("    batch_parent_branch_match: ${parentByLocalId?.branchId == batch.branchId}")
+                                    appendLine("    batch_global_parent_matches_local_parent: ${parentByLocalId != null && batch.inventoryItemGlobalId.isNotBlank() && batch.inventoryItemGlobalId == parentByLocalId.globalId}")
+                                    appendLine("    stable_global_id_lookup_matches_local_parent: ${parentByStableId != null && parentByLocalId?.globalId == parentByStableId.globalId}")
+                                }
+                            }
+                            /*
+                             * All reads above are local Room SELECTs. No write or sync is triggered.
+                             */
+                            /* old single-batch report intentionally replaced by the candidate report */
+                            /*
                             val parentByLocalId = dao.getInventoryItemByIdAndBranch(batch.inventoryItemId, batch.branchId)
                             val parentByStableId = batch.inventoryItemGlobalId.trim()
                                 .takeIf { it.isNotEmpty() }
@@ -121,6 +183,7 @@ fun InventoryIdentityDiagnosticScreen(onBack: () -> Unit) {
                                 appendLine("  batch_global_parent_matches_local_parent: ${parentByLocalId != null && batch.inventoryItemGlobalId.isNotBlank() && batch.inventoryItemGlobalId == parentByLocalId.globalId}")
                                 appendLine("  stable_global_id_lookup_matches_local_parent: ${parentByStableId != null && parentByLocalId?.globalId == parentByStableId.globalId}")
                             }
+                            */
                         }.getOrElse { error ->
                             "status: ERROR\nmessage: ${error.message ?: error::class.java.simpleName}"
                         }
