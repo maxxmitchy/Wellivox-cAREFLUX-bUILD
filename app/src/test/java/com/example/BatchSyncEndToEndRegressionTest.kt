@@ -572,6 +572,7 @@ class BatchSyncEndToEndRegressionTest {
         val localBatch = InventoryBatch(
             id = 0,
             inventoryItemId = 50,
+            inventoryItemGlobalId = "ITEM_GLOBAL_OMEP_001",
             batchNumber = "OMEP-001",
             stockQuantity = 20,
             expiryDate = now + 864000000L,
@@ -799,6 +800,7 @@ class BatchSyncEndToEndRegressionTest {
         val localBatch = InventoryBatch(
             id = 0,
             inventoryItemId = 70,
+            inventoryItemGlobalId = "ITEM_GLOBAL_PARA_001",
             batchNumber = "PARA-G1",
             stockQuantity = 30,
             expiryDate = now + 864000000L,
@@ -950,6 +952,7 @@ class BatchSyncEndToEndRegressionTest {
         val localBatch = InventoryBatch(
             id = 0,
             inventoryItemId = 100,
+            inventoryItemGlobalId = "ITEM_GLOBAL_MET_001",
             batchNumber = "MET-J1",
             stockQuantity = 50,
             expiryDate = now + 864000000L,
@@ -1024,6 +1027,7 @@ class BatchSyncEndToEndRegressionTest {
         val localBatch = InventoryBatch(
             id = 0,
             inventoryItemId = 101,
+            inventoryItemGlobalId = "ITEM_GLOBAL_AML_001",
             batchNumber = "AML-K1",
             stockQuantity = 50,
             expiryDate = now + 864000000L,
