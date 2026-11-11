@@ -52,7 +52,7 @@ class CloudSyncWorkerInventoryPayloadTest {
         assertEquals(42, payload["id"])
         assertEquals(42, payload["inventoryItemId"])
         assertEquals("inventory-global-42", payload["globalId"])
-        assertEquals("branch-7_42", payload["remoteDocumentId"])
+        assertEquals("branch-7_inventory-global-42", payload["remoteDocumentId"])
         assertEquals("Paracetamol 500mg", payload["name"])
         assertEquals("500mg", payload["dosage"])
         assertEquals(18, payload["stockQuantity"])
