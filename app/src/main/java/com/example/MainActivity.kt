@@ -1234,6 +1234,11 @@ fun PharmacyRootScreen(
                             if (!subTab.isNullOrBlank()) {
                                 activeSubTab = subTab
                             }
+                        },
+                        onNavigateToPatient = { patient ->
+                            targetCustomerQuery = patient.globalId
+                            activeTab = "customers"
+                            activeSubTab = "patients"
                         }
                     )
                     "ai_tasks", "branch_team" -> com.example.ui.BranchTeamTab(
