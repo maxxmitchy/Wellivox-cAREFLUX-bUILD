@@ -1045,12 +1045,14 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                 category = "Antibiotic",
                 branchId = "branch-alpha",
                 originatingUserUid = "user-uid-001"
+                globalId = "ITEM_GLOBAL_AMOX_201",
             )
             repository.insertInventoryItem(item)
 
             val incomingBatch = InventoryBatch(
                 id = 0,
                 inventoryItemId = 201,
+                inventoryItemGlobalId = "ITEM_GLOBAL_AMOX_201",
                 batchNumber = "REMOTE-AMX-01",
                 stockQuantity = 75,
                 expiryDate = now + 500000000L,
@@ -2359,6 +2361,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                 category = "Antibiotic",
                 branchId = "branch-alpha",
                 originatingUserUid = "user-uid-001"
+                globalId = "ITEM_GLOBAL_AMOX_8001",
             )
             repository.insertInventoryItem(item)
 
@@ -2386,6 +2389,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             val syncBatch = InventoryBatch(
                 id = 80012,
                 inventoryItemId = 8001,
+                inventoryItemGlobalId = "ITEM_GLOBAL_AMOX_8001",
                 batchNumber = "AMOX-ACTIVE-01",
                 stockQuantity = 30,
                 expiryDate = now + 1000000L,
