@@ -808,9 +808,19 @@ fun OperationsTaskQueueView(
                     }
                 }
 
+                val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
+                    customers.filter {
+                        !task.patientGlobalId.isNullOrBlank() &&
+                            it.globalId == task.patientGlobalId &&
+                            it.branchId == task.branchId
+                    }.singleOrNull()
+                }
+
                 CarefluxTaskCard(
                     task = task,
                     inventoryItem = linkedInventoryItem,
+                    patient = linkedPatient,
+                    onPatientClick = onNavigateToPatient,
                     currentUserId = currentUserId,
                     isHighlighted = isTargeted,
                     isUnassigned = task.assignedToUid.isNullOrBlank() &&
