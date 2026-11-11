@@ -2630,6 +2630,7 @@ class CloudSyncWorker(
                                 remoteVerifiedAt > localVerifiedAt -> true
                                 !localTask.isCompleted && (remoteAssignedToName != localTask.assignedToName) -> true
                                 remoteTask.inventoryItemGlobalId != localTask.inventoryItemGlobalId -> true\n                                remoteTask.patientGlobalId != localTask.patientGlobalId -> true
+                                remoteTask.patientId != localTask.patientId -> true
                                 remoteTask.inventoryItemId != localTask.inventoryItemId -> true
                                 else -> false
                             }
