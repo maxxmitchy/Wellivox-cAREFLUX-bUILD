@@ -497,7 +497,6 @@ fun PharmacyRootScreen(
         initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
         initialTab == "branch_team" -> "branch_team"
         initialTab == "inventory" -> "inventory"
-        initialTab == "inventory_identity_diagnostic" -> "inventory_identity_diagnostic"
         initialTab == "cart" -> "cart"
         initialTab == "customers" -> "customers"
         initialTab == "triage" || initialTab == "pharmacy_triage" -> "pharmacy_triage"
@@ -1194,10 +1193,6 @@ fun PharmacyRootScreen(
                         cartQuantityByItemId = cartItems.associate { it.inventoryItem.id to it.quantity },
                         onEditMedicine = { selectedMedForEdit = it },
                         onDeleteMedicine = { item, reason -> viewModel.deleteInventory(item, reason) },
-                        onOpenIdentityDiagnostic = { activeTab = "inventory_identity_diagnostic" }
-                    )
-                    "inventory_identity_diagnostic" -> com.example.ui.inventory.InventoryIdentityDiagnosticScreen(
-                        onBack = { activeTab = "inventory" }
                     )
                     "volumes" -> VolumesTabContent(
                         volumes = volumes,
