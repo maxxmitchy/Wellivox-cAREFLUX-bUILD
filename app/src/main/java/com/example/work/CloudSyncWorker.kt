@@ -1396,10 +1396,9 @@ class CloudSyncWorker(
                                         } else {
                                             val resolvedBatch = localBatch!!
                                             val resolvedParent = parentItem!!
-                                            // The local Room parent ID is installation-specific. The stable
-                                            // parent global ID is authoritative; a blank legacy value may be
-                                            // safely hydrated from the exact local parent, but a nonblank
-                                            // mismatch above is never overwritten.
+                                            // The local Room parent ID is installation-specific. Only the
+                                            // persisted stable parent global ID can authorize this upload;
+                                            // blank or conflicting legacy relationships fail closed above.
                                             batchPayload["id"] = resolvedBatch.id
                                             batchPayload["inventoryItemId"] = resolvedBatch.inventoryItemId
                                             batchPayload["inventoryItemGlobalId"] = resolvedParent.globalId
