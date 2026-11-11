@@ -425,6 +425,67 @@ fun CarefluxTaskCard(
                     }
                 }
 
+                // Give staff enough context to understand the assignment without
+                // opening the expanded audit/details section.
+                if (!task.isInventoryWorkflowTask && !isExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 7.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("${testTag}_summary"),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (task.description.isNotBlank()) {
+                            Text(
+                                text = task.description.trim(),
+                                style = CarefluxTheme.typography.bodySecondary.copy(
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                ),
+                                color = CarefluxTheme.colors.onSurface,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("${testTag}_description_preview")
+                            )
+                        } else {
+                            Text(
+                                text = "No additional instructions have been provided.",
+                                style = CarefluxTheme.typography.helperText,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Created ${sdf.format(Date(task.createdAt))}",
+                                style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            task.dueTimestamp?.takeIf { it > 0L }?.let { dueAt ->
+                                Text(
+                                    text = "Due ${sdf.format(Date(dueAt))}",
+                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
+                                    color = if (dueAt < System.currentTimeMillis()) CarefluxTheme.colors.taskOverdue else CarefluxTheme.colors.onSurfaceVariant,
+                                    fontWeight = if (dueAt < System.currentTimeMillis()) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("${testTag}_due_preview")
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Branch Lineage Fail-Closed Notice
                 if (!isBranchValid) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
