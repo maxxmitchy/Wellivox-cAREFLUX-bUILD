@@ -30,6 +30,8 @@ import com.example.ui.theme.CarefluxTheme
 @Composable
 fun OperationsMyWorkView(
     tasks: List<OperationTask>,
+    customers: List<com.example.data.Customer> = emptyList(),
+    onNavigateToPatient: ((com.example.data.Customer) -> Unit)? = null,
     activeStaffName: String,
     currentUserId: String?,
     isManager: Boolean,
@@ -184,8 +186,13 @@ fun OperationsMyWorkView(
             }
         } else {
             items(filteredTasks, key = { it.id }) { task ->
+                val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
+                    customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId && it.branchId == task.branchId }.singleOrNull()
+                }
                 CarefluxTaskCard(
                     task = task,
+                    patient = linkedPatient,
+                    onPatientClick = onNavigateToPatient,
                     currentUserId = currentUserId,
                     isUserSupervisor = isManager,
                     isBranchAssigned = isBranchAssigned,
