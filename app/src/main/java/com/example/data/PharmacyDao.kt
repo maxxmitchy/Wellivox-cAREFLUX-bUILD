@@ -2778,22 +2778,20 @@ interface PharmacyDao {
             throw IllegalArgumentException("Remote batch originatingUserUid cannot be blank")
         }
 
-        val parentByGlobalId = incomingBatch.inventoryItemGlobalId
-            .takeIf { it.isNotBlank() }
-            ?.let { getInventoryItemByGlobalIdAndBranch(it, incomingBatch.branchId) }
-
-        val parentByLegacyId = if (parentByGlobalId == null && incomingBatch.inventoryItemId > 0) {
-            getInventoryItemById(incomingBatch.inventoryItemId)
-                ?.takeIf { it.branchId == incomingBatch.branchId }
-        } else {
-            null
+        if (incomingBatch.inventoryItemGlobalId.isBlank()) {
+            throw IllegalArgumentException(
+                "Remote batch ${incomingBatch.globalId} has no stable parent global identity; " +
+                    "numeric Room IDs are device-local and cannot establish a cross-device parent"
+            )
         }
 
-        val parentItem = parentByGlobalId ?: parentByLegacyId
-            ?: throw IllegalArgumentException(
-                "Parent inventory item cannot be resolved for remote batch ${incomingBatch.globalId}; " +
-                    "parentGlobalId=${incomingBatch.inventoryItemGlobalId}, legacyId=${incomingBatch.inventoryItemId}"
-            )
+        val parentItem = getInventoryItemByGlobalIdAndBranch(
+            incomingBatch.inventoryItemGlobalId,
+            incomingBatch.branchId
+        ) ?: throw IllegalArgumentException(
+            "Parent inventory item cannot be resolved for remote batch ${incomingBatch.globalId}; " +
+                "parentGlobalId=${incomingBatch.inventoryItemGlobalId}"
+        )
 
         if (incomingBatch.inventoryItemGlobalId.isNotBlank() &&
             parentItem.globalId != incomingBatch.inventoryItemGlobalId
@@ -4865,8 +4863,18 @@ interface PharmacyDao {
         require(sourceBatch.branchId == sourceItem.branchId) {
             "Source Rescue batch branch does not match source inventory"
         }
+        require(sourceItem.globalId.isNotBlank() &&
+            sourceBatch.inventoryItemGlobalId == sourceItem.globalId
+        ) {
+            "Source Rescue batch parent global identity does not match source inventory"
+        }
         require(recipientBatch.inventoryItemId == recipientItem.id) {
             "Destination Rescue batch is attached to the wrong inventory item"
+        }
+        require(recipientItem.globalId.isNotBlank() &&
+            recipientBatch.inventoryItemGlobalId == recipientItem.globalId
+        ) {
+            "Destination Rescue batch parent global identity does not match destination inventory"
         }
         require(recipientBatch.branchId == recipientItem.branchId) {
             "Destination Rescue batch branch does not match destination inventory"
