@@ -48,13 +48,15 @@ fun OperationsWorkspace(
     highlightTaskId: Long? = null,
     targetTaskId: Long? = highlightTaskId,
     onClearDeepLink: (() -> Unit)? = null,
-    onNavigateToTab: ((String, String?) -> Unit)? = null
+    onNavigateToTab: ((String, String?) -> Unit)? = null,
+    onNavigateToPatient: ((com.example.data.Customer) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val sharedPrefs = remember { context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE) }
 
     // State collections
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
+    val customers by viewModel.customers.collectAsStateWithLifecycle()
     val customerOrderInbox by viewModel.customerOrderInbox.collectAsStateWithLifecycle()
     val customerOrderInboxError by viewModel.customerOrderInboxError.collectAsStateWithLifecycle()
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
@@ -426,6 +428,8 @@ fun OperationsWorkspace(
                 OperationsSubTab.OVERVIEW -> {
                     OperationsOverviewView(
                         tasks = operationTasks,
+                        customers = customers,
+                        onNavigateToPatient = onNavigateToPatient,
                         activeStaffName = activeStaffName,
                         currentUserId = currentUserId,
                         isManager = isManager,
@@ -459,6 +463,8 @@ fun OperationsWorkspace(
                 OperationsSubTab.MY_WORK -> {
                     OperationsMyWorkView(
                         tasks = operationTasks,
+                        customers = customers,
+                        onNavigateToPatient = onNavigateToPatient,
                         activeStaffName = activeStaffName,
                         currentUserId = currentUserId,
                         isManager = isManager,
@@ -477,6 +483,8 @@ fun OperationsWorkspace(
                     OperationsTaskQueueView(
                         tasks = operationTasks,
                         inventoryItems = totalInventory,
+                        customers = customers,
+                        onNavigateToPatient = onNavigateToPatient,
                         activeStaffName = activeStaffName,
                         currentUserId = currentUserId,
                         isManager = isManager,
@@ -526,6 +534,8 @@ fun OperationsWorkspace(
                 OperationsSubTab.AUDITS -> {
                     OperationsAuditsView(
                         tasks = operationTasks,
+                        customers = customers,
+                        onNavigateToPatient = onNavigateToPatient,
                         currentUserId = currentUserId,
                         isManager = isManager,
                         lastColdChainTemp = lastLoggedFridgeTemp,
