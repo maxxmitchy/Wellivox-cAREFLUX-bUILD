@@ -811,8 +811,7 @@ fun OperationsTaskQueueView(
                 val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
                     customers.filter {
                         !task.patientGlobalId.isNullOrBlank() &&
-                            it.globalId == task.patientGlobalId &&
-                            it.branchId == task.branchId
+                            it.globalId == task.patientGlobalId
                     }.singleOrNull()
                 }
 
