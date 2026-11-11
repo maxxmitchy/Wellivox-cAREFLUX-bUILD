@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
 import com.example.data.InventoryItem
+import com.example.data.Customer
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.CarefluxTaskCard
 import com.example.ui.components.operations.OperationTaskState
@@ -50,6 +51,8 @@ import com.example.ui.theme.TealPrimary
 fun OperationsTaskQueueView(
     tasks: List<OperationTask>,
     inventoryItems: List<InventoryItem> = emptyList(),
+    customers: List<Customer> = emptyList(),
+    onNavigateToPatient: ((Customer) -> Unit)? = null,
     activeStaffName: String,
     currentUserId: String?,
     isManager: Boolean,
@@ -334,6 +337,9 @@ fun OperationsTaskQueueView(
                             var selectedAssigneeUid by remember { mutableStateOf("") }
                             var customInstructions by remember { mutableStateOf("") }
                             var urgencyLevel by remember { mutableStateOf("Medium") }
+                            var selectedPatient by remember { mutableStateOf<Customer?>(null) }
+                            var patientSearch by remember { mutableStateOf("") }
+                            var patientPickerExpanded by remember { mutableStateOf(false) }
 
                             var catDropdownExp by remember { mutableStateOf(false) }
                             var templateDropdownExp by remember { mutableStateOf(false) }
@@ -484,6 +490,85 @@ fun OperationsTaskQueueView(
                                     }
                                 }
 
+                                // Optional canonical patient relationship. The ViewModel
+                                // revalidates the stable ID against the active branch before saving.
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    if (selectedPatient == null) {
+                                        Box {
+                                            OutlinedTextField(
+                                                value = patientSearch,
+                                                onValueChange = {
+                                                    patientSearch = it
+                                                    patientPickerExpanded = true
+                                                },
+                                                label = { Text("Link patient (optional)") },
+                                                placeholder = { Text("Search patient name or phone", fontSize = 12.sp) },
+                                                singleLine = true,
+                                                modifier = Modifier.fillMaxWidth().testTag("task_patient_search"),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = CarefluxTheme.colors.primary,
+                                                    unfocusedBorderColor = CarefluxTheme.colors.outlineVariant
+                                                )
+                                            )
+                                            DropdownMenu(
+                                                expanded = patientPickerExpanded && patientSearch.isNotBlank(),
+                                                onDismissRequest = { patientPickerExpanded = false },
+                                                modifier = Modifier.heightIn(max = 280.dp)
+                                            ) {
+                                                customers.asSequence()
+                                                    .filter { patient ->
+                                                        patient.name.contains(patientSearch.trim(), ignoreCase = true) ||
+                                                            patient.phoneNumber.contains(patientSearch.trim(), ignoreCase = true)
+                                                    }
+                                                    .take(8)
+                                                    .forEach { patient ->
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Column {
+                                                                    Text(patient.name, fontSize = 13.sp)
+                                                                    if (patient.phoneNumber.isNotBlank()) {
+                                                                        Text(patient.phoneNumber, fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                                                                    }
+                                                                }
+                                                            },
+                                                            onClick = {
+                                                                selectedPatient = patient
+                                                                patientSearch = ""
+                                                                patientPickerExpanded = false
+                                                            }
+                                                        )
+                                                    }
+                                            }
+                                        }
+                                    } else {
+                                        Surface(
+                                            color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.45f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.fillMaxWidth().testTag("task_selected_patient")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Default.Person, contentDescription = null, tint = CarefluxTheme.colors.primary)
+                                                Spacer(Modifier.width(8.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(selectedPatient!!.name, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                                    if (selectedPatient!!.phoneNumber.isNotBlank()) {
+                                                        Text(selectedPatient!!.phoneNumber, fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                                                    }
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        selectedPatient = null
+                                                        patientSearch = ""
+                                                    }
+                                                ) { Text("Remove", fontSize = 11.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // Urgency Picker
                                 Box {
                                     OutlinedButton(
@@ -544,11 +629,14 @@ fun OperationsTaskQueueView(
                                             urgency = urgencyLevel,
                                             category = selectedCategory,
                                             assignedToName = selectedAssigneeName,
-                                            assignedToUid = selectedAssigneeUid
+                                            assignedToUid = selectedAssigneeUid,
+                                            patientGlobalId = selectedPatient?.globalId
                                         )
                                         Toast.makeText(context, "Task assigned in real-time!", Toast.LENGTH_SHORT).show()
                                         selectedTemplate = "Select Task Theme Action"
                                         customInstructions = ""
+                                        selectedPatient = null
+                                        patientSearch = ""
                                         showCreatorForm = false
                                     },
                                     modifier = Modifier.align(Alignment.End).testTag("btn_dispatch_task"),
