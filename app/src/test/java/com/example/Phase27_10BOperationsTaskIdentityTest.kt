@@ -1071,6 +1071,107 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertEquals("dueTimestamp must match item expiryDate", item.expiryDate, migratedTask.dueTimestamp)
     }
     @Test
+    fun patientLinkedTask_persistsStableAndLocalPatientIdentityAndOutboxPayload() = runBlocking {
+        val dao = database.pharmacyDao()
+        val patientGlobalId = "PATIENT_GLOBAL_TASK_LINK"
+        val patientId = dao.insertCustomer(
+            Customer(
+                globalId = patientGlobalId,
+                name = "Amina Okafor",
+                phoneNumber = "+2348000000100",
+                branchId = "ORIGIN_BRANCH"
+            )
+        ).toInt()
+        // The patient is shared with MAIN_BRANCH even though the canonical customer
+        // row originated elsewhere. Branch membership, not origin branch, is authoritative.
+        dao.insertCustomerBranch(
+            CustomerBranch(
+                customerId = patientId,
+                branchId = "MAIN_BRANCH",
+                originatingUserUid = "TEST_USER_UID"
+            )
+        )
+
+        viewModel.addOperationTask(
+            title = "Patient adherence follow-up",
+            description = "Contact patient and document adherence.",
+            urgency = "Medium",
+            category = "Patient Engagement",
+            patientGlobalId = patientGlobalId
+        )
+
+        val tasks = waitUntilTasksDispatched { list -> list.any { it.title == "Patient adherence follow-up" } }
+        val task = tasks.single { it.title == "Patient adherence follow-up" }
+        assertEquals("Task must retain the installation-local patient join key", patientId, task.patientId)
+        assertEquals("Task must retain the stable patient identity", patientGlobalId, task.patientGlobalId)
+
+        val outbox = dao.getPendingOutboxRecords(0L).single {
+            it.entityType == "TASK" && it.entityId == task.id.toString()
+        }
+        assertEquals(
+            "Task creation payload must carry the stable patient identity",
+            patientGlobalId,
+            org.json.JSONObject(outbox.payloadJson).optString("patientGlobalId")
+        )
+
+        viewModel.claimOperationTask(task, "Test Pharmacist")
+        for (i in 0 until 50) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(20)
+        }
+        val updatedOutbox = dao.getPendingOutboxRecords(0L).last {
+            it.entityType == "TASK" && it.entityId == task.id.toString()
+        }
+        assertEquals(
+            "Task updates must preserve the stable patient identity",
+            patientGlobalId,
+            org.json.JSONObject(updatedOutbox.payloadJson).optString("patientGlobalId")
+        )
+    }
+
+    @Test
+    fun patientLinkedTask_failsClosedWhenPatientIsNotMemberOfActiveBranch() = runBlocking {
+        val dao = database.pharmacyDao()
+        val patientGlobalId = "PATIENT_WRONG_BRANCH"
+        val patientId = dao.insertCustomer(
+            Customer(
+                globalId = patientGlobalId,
+                name = "Wrong Branch Patient",
+                phoneNumber = "+2348000000200",
+                branchId = "OTHER_BRANCH"
+            )
+        ).toInt()
+        dao.insertCustomerBranch(
+            CustomerBranch(
+                customerId = patientId,
+                branchId = "OTHER_BRANCH",
+                originatingUserUid = "TEST_USER_UID"
+            )
+        )
+
+        viewModel.addOperationTask(
+            title = "Must not be created",
+            description = "Cross-branch patient link attempt.",
+            urgency = "High",
+            category = "Patient Engagement",
+            patientGlobalId = patientGlobalId
+        )
+        kotlinx.coroutines.delay(250)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "Task creation must fail closed when patient is not linked to the active branch",
+            dao.getAllOperationTasks().first().any { it.title == "Must not be created" }
+        )
+        assertFalse(
+            "Rejected cross-branch patient links must not enqueue task payloads",
+            dao.getPendingOutboxRecords(0L).any {
+                it.entityType == "TASK" && org.json.JSONObject(it.payloadJson).optString("title") == "Must not be created"
+            }
+        )
+    }
+
+    @Test
     fun taskGlobalIdLookup_isIndependentOfInstallationLocalNumericId() = runBlocking {
         val dao = database.pharmacyDao()
         val globalId = "TASK_GLOBAL_COLLISION_TEST"
