@@ -8,6 +8,7 @@ import com.example.data.InventoryExpiryRules
 import com.example.data.PharmacyDatabase
 import com.example.data.PharmacyRepository
 import com.example.data.SupplierMapper
+import com.example.data.inventoryRemoteDocumentId
 import kotlinx.coroutines.flow.firstOrNull
 import java.util.UUID
 
@@ -23,7 +24,7 @@ internal fun enrichInventoryPayloadFromRoom(
     put("id", item.id)
     put("inventoryItemId", item.id)
     put("globalId", item.globalId)
-    put("remoteDocumentId", "${item.branchId}_${item.id}")
+    put("remoteDocumentId", inventoryRemoteDocumentId(item.branchId, item.globalId))
     put("branchId", item.branchId)
     put("name", item.name)
     put("dosage", item.dosage)
@@ -1235,6 +1236,7 @@ class CloudSyncWorker(
                                         }
 
                                         val inventoryGlobalId = (inventoryPayload["globalId"] as? String)
+                                            ?.trim()
                                             ?.takeIf { it.isNotBlank() }
 
                                         val imageNormalizationResult = if (inventoryGlobalId != null) {
@@ -1244,12 +1246,12 @@ class CloudSyncWorker(
                                                 globalId = inventoryGlobalId,
                                                 storage = imageStorage
                                             )
-                                        } else if (InventoryImageSync.isLocalUri(inventoryPayload["imageUri"] as? String)) {
-                                            kotlin.Result.failure(
-                                                IllegalStateException("Inventory image requires a stable inventory globalId before upload")
-                                            )
                                         } else {
-                                            kotlin.Result.success(Unit)
+                                            kotlin.Result.failure(
+                                                IllegalStateException(
+                                                    "Inventory sync requires a stable inventory globalId; refusing a Room-ID-based Firestore document key"
+                                                )
+                                            )
                                         }
 
                                         if (imageNormalizationResult.isFailure) {
@@ -1287,10 +1289,13 @@ class CloudSyncWorker(
                                                 emptyList()
                                             }
 
-                                            val expectedRemoteDocumentId =
-                                                (inventoryPayload["remoteDocumentId"] as? String)
-                                                    ?.takeIf { it.isNotBlank() }
-                                                    ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
+                                            // Always derive a new document key from stable identity.
+                                            // If a legacy document already exists for this globalId,
+                                            // the lookup above reuses that actual key instead.
+                                            val expectedRemoteDocumentId = inventoryRemoteDocumentId(
+                                                inProgressRecord.branchId,
+                                                requireNotNull(inventoryGlobalId)
+                                            )
 
                                             // Older versions could publish the same branch inventory
                                             // identity through more than one document key. Do not let
@@ -1314,6 +1319,10 @@ class CloudSyncWorker(
                                                 existingRemoteDocumentIds.isNotEmpty() -> existingRemoteDocumentIds.sorted().first()
                                                 else -> expectedRemoteDocumentId
                                             }
+
+                                            // Persist the actual key selected above. This also repairs
+                                            // stale numeric remoteDocumentId values on the next write.
+                                            inventoryPayload["remoteDocumentId"] = docId
 
                                             val lastUpdated = (inventoryPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
                                             uploadResult = if (lastUpdated > 0L) {
