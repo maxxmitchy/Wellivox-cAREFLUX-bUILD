@@ -419,42 +419,69 @@ fun CarefluxTaskCard(
                         )
                     }
                 }
-                if (!task.isInventoryWorkflowTask && !isOverdue) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
-                    }
-                }
-
-                // Give staff enough context to understand the assignment without
-                // opening the expanded audit/details section.
+                // Compact task context: patient identity (when present), short
+                // instructions, and schedule stay visible without expanding the card.
                 if (!task.isInventoryWorkflowTask && !isExpanded) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 7.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(top = 8.dp)
                             .testTag("${testTag}_summary"),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
+                        task.verificationCustomerName
+                            ?.trim()
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { patientName ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
+                                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                                        .testTag("${testTag}_patient_context"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = "Patient",
+                                        tint = CarefluxTheme.colors.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Patient",
+                                        style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
+                                        color = CarefluxTheme.colors.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = patientName,
+                                        style = CarefluxTheme.typography.bodySecondary.copy(fontSize = 11.sp),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CarefluxTheme.colors.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
                         if (task.description.isNotBlank()) {
                             Text(
                                 text = task.description.trim(),
                                 style = CarefluxTheme.typography.bodySecondary.copy(
-                                    fontSize = 11.sp,
-                                    lineHeight = 15.sp
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp
                                 ),
                                 color = CarefluxTheme.colors.onSurface,
-                                maxLines = 3,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("${testTag}_description_preview")
-                            )
-                        } else {
-                            Text(
-                                text = "No additional instructions have been provided.",
-                                style = CarefluxTheme.typography.helperText,
-                                color = CarefluxTheme.colors.onSurfaceVariant
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.28f))
+                                    .padding(horizontal = 9.dp, vertical = 7.dp)
+                                    .testTag("${testTag}_description_preview")
                             )
                         }
 
@@ -464,7 +491,7 @@ fun CarefluxTaskCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Created ${sdf.format(Date(task.createdAt))}",
+                                text = "Created: ${sdf.format(Date(task.createdAt))}",
                                 style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 maxLines = 1,
@@ -473,7 +500,7 @@ fun CarefluxTaskCard(
                             )
                             task.dueTimestamp?.takeIf { it > 0L }?.let { dueAt ->
                                 Text(
-                                    text = "Due ${sdf.format(Date(dueAt))}",
+                                    text = "Due: ${sdf.format(Date(dueAt))}",
                                     style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
                                     color = if (dueAt < System.currentTimeMillis()) CarefluxTheme.colors.taskOverdue else CarefluxTheme.colors.onSurfaceVariant,
                                     fontWeight = if (dueAt < System.currentTimeMillis()) FontWeight.SemiBold else FontWeight.Normal,
