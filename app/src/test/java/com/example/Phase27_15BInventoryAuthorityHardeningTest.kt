@@ -1044,7 +1044,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                 minRequiredStock = 15,
                 category = "Antibiotic",
                 branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001"
+                originatingUserUid = "user-uid-001",
                 globalId = "ITEM_GLOBAL_AMOX_201",
             )
             repository.insertInventoryItem(item)
@@ -2360,7 +2360,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                 minRequiredStock = 10,
                 category = "Antibiotic",
                 branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001"
+                originatingUserUid = "user-uid-001",
                 globalId = "ITEM_GLOBAL_AMOX_8001",
             )
             repository.insertInventoryItem(item)
