@@ -103,6 +103,7 @@ class RescueHandoffCoordinator(
         val recipientBatch = InventoryBatch(
             id = 0,
             inventoryItemId = recipientItem.id,
+            inventoryItemGlobalId = recipientItem.globalId,
             batchNumber = sourceBatch.batchNumber,
             expiryDate = sourceBatch.expiryDate,
             stockQuantity = listing.quantity,
