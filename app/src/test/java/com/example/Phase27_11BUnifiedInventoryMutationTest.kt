@@ -166,7 +166,7 @@ class Phase27_11BUnifiedInventoryMutationTest {
 
         assertEquals(persisted!!.id, payload.getInt("id"))
         assertEquals(persisted.globalId, payload.getString("globalId"))
-        assertEquals("${item.branchId}_${persisted.id}", payload.getString("remoteDocumentId"))
+        assertEquals("${item.branchId}_${persisted.globalId}", payload.getString("remoteDocumentId"))
         assertEquals(canonicalId, payload.getString("canonicalProductId"))
         assertEquals(persisted.globalId, syncedOutbox.entityId)
     }
