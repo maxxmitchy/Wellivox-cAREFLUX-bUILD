@@ -2596,8 +2596,11 @@ class CloudSyncWorker(
                             inventoryBatchGlobalId = remoteInventoryBatchGlobalId,
                             patientGlobalId = (doc["patientGlobalId"] as? String)?.trim()?.takeIf { it.isNotBlank() },
                             patientId = (doc["patientGlobalId"] as? String)?.trim()?.takeIf { it.isNotBlank() }?.let { patientGlobalId ->
-                                dao.getCustomerByGlobalId(patientGlobalId)
-                                    ?.takeIf { it.branchId == docBranchId && it.globalId == patientGlobalId }
+                                // Resolve through the local branch-membership join. A canonical
+                                // customer may originate in another branch but be shared here.
+                                dao.getCustomersForBranchDirect(docBranchId)
+                                    .filter { it.globalId == patientGlobalId }
+                                    .singleOrNull()
                                     ?.id
                             }
                         )
