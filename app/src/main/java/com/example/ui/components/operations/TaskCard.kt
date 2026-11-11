@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
+import com.example.data.Customer
 import com.example.data.InventoryItem
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
@@ -98,8 +99,8 @@ import java.util.Locale
 fun CarefluxTaskCard(
     task: OperationTask,
     inventoryItem: InventoryItem? = null,
-    patientName: String? = null,
-    onPatientClick: (() -> Unit)? = null,
+    patient: Customer? = null,
+    onPatientClick: ((Customer) -> Unit)? = null,
     modifier: Modifier = Modifier,
     currentUserId: String? = null,
     isHighlighted: Boolean = false,
@@ -432,7 +433,7 @@ fun CarefluxTaskCard(
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         if (!task.patientGlobalId.isNullOrBlank() || !task.verificationCustomerName.isNullOrBlank()) {
-                            val linkedPatientName = patientName?.trim()?.takeIf { it.isNotBlank() }
+                            val linkedPatientName = patient?.name?.trim()?.takeIf { it.isNotBlank() }
                             val hasStablePatientLink = !task.patientGlobalId.isNullOrBlank()
                             Row(
                                 modifier = Modifier
@@ -440,8 +441,8 @@ fun CarefluxTaskCard(
                                     .clip(RoundedCornerShape(7.dp))
                                     .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
                                     .then(
-                                        if (hasStablePatientLink && linkedPatientName != null && onPatientClick != null) {
-                                            Modifier.clickable(onClick = onPatientClick)
+                                        if (hasStablePatientLink && linkedPatientName != null && onPatientClick != null && patient != null) {
+                                            Modifier.clickable { onPatientClick(patient) }
                                         } else Modifier
                                     )
                                     .padding(horizontal = 9.dp, vertical = 6.dp)
