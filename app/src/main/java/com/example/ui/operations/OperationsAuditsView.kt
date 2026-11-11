@@ -349,7 +349,7 @@ fun OperationsAuditsView(
         } else {
             items(verificationTasks, key = { it.id }) { task ->
                 val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
-                    customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId && it.branchId == task.branchId }.singleOrNull()
+                    customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId }.singleOrNull()
                 }
                 CarefluxTaskCard(
                     task = task,
