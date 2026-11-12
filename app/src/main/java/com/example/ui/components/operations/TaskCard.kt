@@ -929,33 +929,32 @@ fun CarefluxTaskCard(
                             modifier = Modifier.padding(bottom = CarefluxTheme.spacing.sm)
                         )
 
-                        // Immutable verification snapshot: never derive historical figures from live stock.
+                        // Compact immutable verification snapshot; never derive historical values from live stock.
                         if (task.verifiedCountedQuantity != null) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = CarefluxTheme.spacing.sm),
-                                verticalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.xs)
+                                    .padding(bottom = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = "PHYSICAL COUNT VERIFIED",
-                                    style = CarefluxTheme.typography.metadata,
+                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 11.sp),
                                     fontWeight = FontWeight.SemiBold,
                                     color = CarefluxTheme.colors.success
                                 )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        .padding(vertical = 1.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Original: ${task.verifiedSystemQuantity?.toString() ?: "—"}", style = CarefluxTheme.typography.bodySecondary)
-                                    Text("Verified: ${task.verifiedCountedQuantity}", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
+                                    Text("Original: ${task.verifiedSystemQuantity?.toString() ?: "—"}", style = CarefluxTheme.typography.helperText.copy(fontSize = 10.sp, lineHeight = 13.sp))
+                                    Text("Verified: ${task.verifiedCountedQuantity}", style = CarefluxTheme.typography.helperText.copy(fontSize = 10.sp, lineHeight = 13.sp), fontWeight = FontWeight.SemiBold)
                                     Text(
                                         "Variance: ${task.verifiedStockVariance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"}",
-                                        style = CarefluxTheme.typography.bodySecondary,
+                                        style = CarefluxTheme.typography.helperText.copy(fontSize = 10.sp, lineHeight = 13.sp),
                                         color = CarefluxTheme.colors.success,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -975,7 +974,7 @@ fun CarefluxTaskCard(
                                 text = task.description,
                                 style = CarefluxTheme.typography.body,
                                 color = CarefluxTheme.colors.onSurface,
-                                modifier = Modifier.padding(bottom = CarefluxTheme.spacing.sm)
+                                modifier = Modifier.padding(bottom = 4.dp)
                             )
                         }
 
@@ -1430,7 +1429,7 @@ private fun TimelineRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
