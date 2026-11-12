@@ -1178,7 +1178,7 @@ fun OperationsManagerApprovalDialog(
         Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp),
             shape = RoundedCornerShape(16.dp),
-            color = Color.White,
+            color = CarefluxTheme.colors.surface,
             tonalElevation = 0.dp
         ) {
             Column {
@@ -1189,13 +1189,13 @@ fun OperationsManagerApprovalDialog(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(
                             modifier = Modifier.size(44.dp).clip(CircleShape)
-                                .background(Color(0xFFC9F5EB)),
+                                .background(CarefluxTheme.colors.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.VerifiedUser,
                                 contentDescription = null,
-                                tint = Color(0xFF128F83),
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -1204,12 +1204,12 @@ fun OperationsManagerApprovalDialog(
                                 text = if (showReject) "Return for correction" else "Manager sign-off",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF17212B)
+                                color = CarefluxTheme.colors.onSurface
                             )
                             Text(
                                 text = if (showReject) "Provide a reason for returning this task" else "Review the verification before approving",
                                 fontSize = 12.sp,
-                                color = Color(0xFF64748B)
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
                     }
@@ -1220,31 +1220,31 @@ fun OperationsManagerApprovalDialog(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,
-                            color = Color(0xFF64748B)
+                            color = CarefluxTheme.colors.onSurfaceVariant
                         )
                         Text(
                             text = task.title,
                             fontSize = 15.sp,
                             lineHeight = 21.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF17212B)
+                            color = CarefluxTheme.colors.onSurface
                         )
                         Text(
                             text = task.description.substringAfter(" | instructions: ", task.description).take(140),
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
-                            color = Color(0xFF64748B),
+                            color = CarefluxTheme.colors.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    HorizontalDivider(color = Color(0xFFDCE3E8))
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
 
                     if (showReject) {
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             Text("REASON FOR REJECTION", fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                color = Color(0xFF64748B))
+                                color = CarefluxTheme.colors.onSurfaceVariant)
                             val rejectionReasons = listOf("Count requires rechecking", "Batch discrepancy", "Insufficient evidence", "Other")
                             rejectionReasons.chunked(2).forEach { reasonRow ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1275,7 +1275,7 @@ fun OperationsManagerApprovalDialog(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp,
-                                color = Color(0xFF64748B)
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
                             if (isEditingNote) {
                                 OutlinedTextField(
@@ -1289,15 +1289,15 @@ fun OperationsManagerApprovalDialog(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFDCE3E8))
+                                    color = CarefluxTheme.colors.surface,
+                                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                                 ) {
                                     Text(
                                         text = approvalNotes,
                                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
                                         fontSize = 12.sp,
                                         lineHeight = 18.sp,
-                                        color = Color(0xFF17212B)
+                                        color = CarefluxTheme.colors.onSurface
                                     )
                                 }
                             }
@@ -1306,18 +1306,18 @@ fun OperationsManagerApprovalDialog(
                                 modifier = Modifier.align(Alignment.End).clickable { isEditingNote = !isEditingNote }.padding(vertical = 2.dp),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF128F83)
+                                color = CarefluxTheme.colors.primary
                             )
                         }
                         Text(
                             text = "Your decision will be recorded in the task audit trail.",
                             fontSize = 11.sp,
-                            color = Color(0xFF64748B)
+                            color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFFDCE3E8))
+                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -1327,8 +1327,8 @@ fun OperationsManagerApprovalDialog(
                         ManagerDecisionButton(
                             text = "Back",
                             modifier = Modifier.weight(1f),
-                            container = Color(0xFFF0F2F4),
-                            content = Color(0xFF17212B),
+                            container = CarefluxTheme.colors.surfaceVariant,
+                            content = CarefluxTheme.colors.onSurface,
                             enabled = !isSaving
                         ) {
                             showReject = false
@@ -1338,8 +1338,8 @@ fun OperationsManagerApprovalDialog(
                         ManagerDecisionButton(
                             text = if (isSaving) "Returning…" else "Confirm rejection",
                             modifier = Modifier.weight(1.4f),
-                            container = Color(0xFFB83E43),
-                            content = Color.White,
+                            container = CarefluxTheme.colors.error,
+                            content = CarefluxTheme.colors.onError,
                             enabled = !isSaving && selectedRejectionReason != null
                         ) {
                             isSaving = true
@@ -1357,22 +1357,22 @@ fun OperationsManagerApprovalDialog(
                         ManagerDecisionButton(
                             text = "Reject",
                             modifier = Modifier.weight(1f),
-                            container = Color(0xFFFFEEEE),
-                            content = Color(0xFFB83E43),
+                            container = CarefluxTheme.colors.errorContainer,
+                            content = CarefluxTheme.colors.error,
                             enabled = !isSaving
                         ) { showReject = true }
                         ManagerDecisionButton(
                             text = "Cancel",
                             modifier = Modifier.weight(1f),
-                            container = Color(0xFFF0F2F4),
-                            content = Color(0xFF64748B),
+                            container = CarefluxTheme.colors.surfaceVariant,
+                            content = CarefluxTheme.colors.onSurfaceVariant,
                             enabled = !isSaving
                         ) { onDismiss() }
                         ManagerDecisionButton(
                             text = if (isSaving) "Saving…" else "Approve",
                             modifier = Modifier.weight(1f),
-                            container = Color(0xFF128F83),
-                            content = Color.White,
+                            container = CarefluxTheme.colors.primary,
+                            content = CarefluxTheme.colors.onPrimary,
                             enabled = !isSaving && (!isInventoryVerification || counted != null)
                         ) {
                             isSaving = true
