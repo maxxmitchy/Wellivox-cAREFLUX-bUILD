@@ -13,6 +13,7 @@ import com.example.ui.home.calculateRefillsDueTodayCount
 import com.example.ui.home.calculateTodaySalesCount
 import com.example.ui.home.deriveFallbackConnectivityState
 import com.example.ui.home.deriveMyWorkTasks
+import com.example.ui.home.resolveHomeTaskInventoryItem
 import com.example.ui.home.deriveQualifyingExceptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -331,6 +332,124 @@ class PharmacyHomeScreenCertificationTest {
     // =========================================================================
     // SECTION 4: MY WORK CERTIFICATION
     // =========================================================================
+
+    @Test
+    fun myWork_resolvesLinkedInventoryByGlobalIdentityWithinTheSameBranch() {
+        val task = OperationTask(
+            id = 701,
+            title = "Verify low stock",
+            description = "Count the physical stock",
+            urgency = "HIGH",
+            category = "Inventory",
+            branchId = "branch-a",
+            inventoryItemId = 11,
+            inventoryItemGlobalId = "inventory-global-a",
+            taskType = "LOW_STOCK_VERIFICATION"
+        )
+        val correctItem = InventoryItem(
+            id = 99,
+            name = "Metformin",
+            dosage = "500mg",
+            stockQuantity = 4,
+            minRequiredStock = 10,
+            category = "Antidiabetic",
+            unitForm = "Tablet",
+            brand = "Example brand",
+            globalId = "inventory-global-a",
+            branchId = "branch-a"
+        )
+        val wrongBranchItem = correctItem.copy(
+            id = 11,
+            name = "Wrong branch product",
+            globalId = "inventory-global-a",
+            branchId = "branch-b"
+        )
+        val localIdCollision = correctItem.copy(
+            id = 11,
+            name = "Local ID collision",
+            globalId = "different-global-id",
+            branchId = "branch-a"
+        )
+
+        val resolved = resolveHomeTaskInventoryItem(
+            task,
+            listOf(wrongBranchItem, localIdCollision, correctItem)
+        )
+
+        assertEquals("inventory-global-a", resolved?.globalId)
+        assertEquals("Metformin", resolved?.name)
+        assertEquals(4, resolved?.stockQuantity)
+        assertEquals(10, resolved?.minRequiredStock)
+    }
+
+    @Test
+    fun myWork_usesLocalInventoryIdOnlyWhenGlobalIdentityIsMissing() {
+        val task = OperationTask(
+            id = 702,
+            title = "Verify stock count",
+            description = "Count stock",
+            urgency = "HIGH",
+            category = "Inventory",
+            branchId = "branch-a",
+            inventoryItemId = 22,
+            inventoryItemGlobalId = null,
+            taskType = "CYCLE_COUNT"
+        )
+        val item = InventoryItem(
+            id = 22,
+            name = "Amoxicillin",
+            dosage = "500mg",
+            stockQuantity = 8,
+            minRequiredStock = 12,
+            category = "Antibiotic",
+            branchId = "branch-a"
+        )
+
+        assertEquals(item, resolveHomeTaskInventoryItem(task, listOf(item)))
+    }
+
+    @Test
+    fun myWork_doesNotGuessWhenGlobalInventoryIdentityIsAmbiguousOrUnresolved() {
+        val task = OperationTask(
+            id = 703,
+            title = "Verify low stock",
+            description = "Count stock",
+            urgency = "HIGH",
+            category = "Inventory",
+            branchId = "branch-a",
+            inventoryItemId = 31,
+            inventoryItemGlobalId = "missing-global-id",
+            taskType = "LOW_STOCK_VERIFICATION"
+        )
+        val localIdMatch = InventoryItem(
+            id = 31,
+            name = "Do not use local ID fallback",
+            dosage = "1 unit",
+            stockQuantity = 1,
+            minRequiredStock = 5,
+            category = "Other",
+            globalId = "different-global-id",
+            branchId = "branch-a"
+        )
+        val duplicateGlobalMatch = localIdMatch.copy(
+            id = 32,
+            name = "Duplicate global match",
+            globalId = "missing-global-id"
+        )
+        val duplicateGlobalMatch2 = duplicateGlobalMatch.copy(id = 33)
+
+        assertEquals(
+            null,
+            resolveHomeTaskInventoryItem(task, listOf(localIdMatch))
+        )
+        assertEquals(
+            null,
+            resolveHomeTaskInventoryItem(
+                task,
+                listOf(duplicateGlobalMatch, duplicateGlobalMatch2)
+            )
+        )
+    }
 
     @Test
     fun myWork_includesIncompleteTasksAssignedToCurrentUser() {
