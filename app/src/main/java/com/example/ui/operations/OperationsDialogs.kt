@@ -1178,8 +1178,8 @@ fun OperationsManagerApprovalDialog(
         Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp),
             shape = RoundedCornerShape(16.dp),
-            color = CarefluxTheme.colors.surface,
-            tonalElevation = 2.dp
+            color = Color.White,
+            tonalElevation = 0.dp
         ) {
             Column {
                 Column(
@@ -1189,13 +1189,13 @@ fun OperationsManagerApprovalDialog(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(
                             modifier = Modifier.size(44.dp).clip(CircleShape)
-                                .background(CarefluxTheme.colors.primaryContainer),
+                                .background(Color(0xFFC9F5EB)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.VerifiedUser,
                                 contentDescription = null,
-                                tint = CarefluxTheme.colors.primary,
+                                tint = Color(0xFF128F83),
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -1204,12 +1204,12 @@ fun OperationsManagerApprovalDialog(
                                 text = if (showReject) "Return for correction" else "Manager sign-off",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = CarefluxTheme.colors.onSurface
+                                color = Color(0xFF17212B)
                             )
                             Text(
                                 text = if (showReject) "Provide a reason for returning this task" else "Review the verification before approving",
                                 fontSize = 12.sp,
-                                color = CarefluxTheme.colors.onSurfaceVariant
+                                color = Color(0xFF64748B)
                             )
                         }
                     }
@@ -1220,14 +1220,14 @@ fun OperationsManagerApprovalDialog(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant
+                            color = Color(0xFF17212B)Variant
                         )
                         Text(
                             text = task.title,
                             fontSize = 15.sp,
                             lineHeight = 21.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.onSurface
+                            color = Color(0xFF17212B)
                         )
                         Text(
                             text = task.description.substringAfter(" | instructions: ", task.description).take(140),
@@ -1239,7 +1239,7 @@ fun OperationsManagerApprovalDialog(
                         )
                     }
 
-                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
+                    HorizontalDivider(color = Color(0xFFDCE3E8))
 
                     if (showReject) {
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1289,7 +1289,7 @@ fun OperationsManagerApprovalDialog(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = CarefluxTheme.colors.surface,
+                                    color = Color.White,
                                     border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                                 ) {
                                     Text(
@@ -1327,7 +1327,7 @@ fun OperationsManagerApprovalDialog(
                         ManagerDecisionButton(
                             text = "Back",
                             modifier = Modifier.weight(1f),
-                            container = CarefluxTheme.colors.surfaceVariant,
+                            container = Color(0xFFF0F2F4),
                             content = CarefluxTheme.colors.onSurface,
                             enabled = !isSaving
                         ) {
@@ -1338,8 +1338,8 @@ fun OperationsManagerApprovalDialog(
                         ManagerDecisionButton(
                             text = if (isSaving) "Returning…" else "Confirm rejection",
                             modifier = Modifier.weight(1.4f),
-                            container = CarefluxTheme.colors.error,
-                            content = CarefluxTheme.colors.onError,
+                            container = Color(0xFFB83E43),
+                            content = Color.White,
                             enabled = !isSaving && selectedRejectionReason != null
                         ) {
                             isSaving = true
@@ -1357,7 +1357,7 @@ fun OperationsManagerApprovalDialog(
                         ManagerDecisionButton(
                             text = "Reject",
                             modifier = Modifier.weight(1f),
-                            container = CarefluxTheme.colors.errorContainer,
+                            container = Color(0xFFFFEEEE),
                             content = CarefluxTheme.colors.error,
                             enabled = !isSaving
                         ) { showReject = true }
@@ -1372,7 +1372,7 @@ fun OperationsManagerApprovalDialog(
                             text = if (isSaving) "Saving…" else "Approve",
                             modifier = Modifier.weight(1f),
                             container = CarefluxTheme.colors.primary,
-                            content = CarefluxTheme.colors.onPrimary,
+                            content = Color.White,
                             enabled = !isSaving && (!isInventoryVerification || counted != null)
                         ) {
                             isSaving = true
