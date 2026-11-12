@@ -1534,7 +1534,12 @@ private fun TimelineRow(
             color = CarefluxTheme.colors.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
             softWrap = true,
-            modifier = Modifier.widthIn@Composable
+            modifier = Modifier.widthIn(max = 76.dp)
+        )
+    }
+}
+
+@Composable
 private fun ManagerApprovalReviewCard(
     task: OperationTask,
     inventoryItem: InventoryItem?,
@@ -1543,16 +1548,19 @@ private fun ManagerApprovalReviewCard(
     canAct: Boolean,
     onApprove: ((OperationTask) -> Unit)?,
     onReject: ((OperationTask) -> Unit)?,
-    testTag: String,
+    testTag: String
 ) {
     val sdf = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
     val productSubtitle = listOfNotNull(
         inventoryItem?.name?.takeIf { it.isNotBlank() },
         inventoryItem?.dosage?.takeIf { it.isNotBlank() },
         inventoryItem?.unitForm?.takeIf { it.isNotBlank() }
-    ).distinct().joinToString(" · ").ifBlank { task.description.substringBefore(" | instructions: ").take(120) }
+    ).distinct().joinToString(" · ").ifBlank {
+        task.description.substringBefore(" | instructions: ").take(120)
+    }
     val minimumStock = inventoryItem?.minRequiredStock
-    val belowMinimum = inventoryItem != null && task.verifiedCountedQuantity!! < inventoryItem.minRequiredStock
+    val belowMinimum = inventoryItem != null &&
+        (task.verifiedCountedQuantity ?: Int.MAX_VALUE) < inventoryItem.minRequiredStock
     val variance = task.verifiedStockVariance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"
     val verifiedAt = task.verifiedAt?.let { sdf.format(Date(it)) } ?: "Verification recorded"
 
@@ -1564,14 +1572,9 @@ private fun ManagerApprovalReviewCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp)) {
-            // The manager-review card uses a deliberate text-led header.
-            // Expansion is offered by the single review action below.
-
-
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = task.title,
@@ -1583,7 +1586,6 @@ private fun ManagerApprovalReviewCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                // Priority and verification state are intentionally omitted from this manager-review card.
             }
             if (productSubtitle.isNotBlank()) {
                 Text(
@@ -1611,7 +1613,8 @@ private fun ManagerApprovalReviewCard(
                     color = CarefluxTheme.colors.success)
                 Text(
                     "${task.verifiedBy ?: "Staff"} · ${task.verifiedAt?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "—"}",
-                    fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant
+                    fontSize = 11.sp,
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
 
@@ -1642,60 +1645,78 @@ private fun ManagerApprovalReviewCard(
                     if (belowMinimum) {
                         Surface(color = CarefluxTheme.colors.warningContainer, shape = RoundedCornerShape(50)) {
                             Text("Below minimum", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onWarningContainer)
+                                fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                color = CarefluxTheme.colors.onWarningContainer)
                         }
                     }
                 }
                 if (!task.verificationNotes.isNullOrBlank()) {
                     Text("VERIFICATION NOTE", modifier = Modifier.padding(top = 13.dp),
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurfaceVariant)
                     Text(task.verificationNotes.orEmpty(), modifier = Modifier.padding(top = 6.dp),
                         fontSize = 12.sp, lineHeight = 17.sp, fontStyle = FontStyle.Italic,
                         color = CarefluxTheme.colors.onSurface)
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp), color = CarefluxTheme.colors.outlineVariant)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Audit trail", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp),
+                    color = CarefluxTheme.colors.outlineVariant)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Audit trail", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurface)
                     Text("3 events", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                 }
                 Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ManagerAuditRow("Created", SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(task.createdAt)), "System")
+                    ManagerAuditRow("Created",
+                        SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(task.createdAt)), "System")
                     if (!task.assignedToName.isNullOrBlank()) {
-                        ManagerAuditRow("Assigned", task.assignedToName.orEmpty(), SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(task.createdAt)))
+                        ManagerAuditRow("Assigned", task.assignedToName.orEmpty(),
+                            SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(task.createdAt)))
                     }
-                    ManagerAuditRow("Verified", task.verifiedBy ?: "Staff", task.verifiedAt?.let { SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(it)) } ?: verifiedAt)
+                    ManagerAuditRow("Verified", task.verifiedBy ?: "Staff",
+                        task.verifiedAt?.let { SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(it)) } ?: verifiedAt)
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp), color = CarefluxTheme.colors.outlineVariant)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp),
+                    color = CarefluxTheme.colors.outlineVariant)
                 Text(
                     "Collapse details",
-                    modifier = Modifier.align(Alignment.End).clickable { onExpandedChange(false) }.padding(vertical = 3.dp),
+                    modifier = Modifier.align(Alignment.End).clickable { onExpandedChange(false) }
+                        .padding(vertical = 3.dp),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (onReject != null) {
                         Box(
-                            Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).clip(RoundedCornerShape(9.dp))
+                            Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(CarefluxTheme.colors.errorContainer)
                                 .clickable(enabled = canAct) { onReject(task) }
                                 .testTag("${testTag}_reject_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Reject", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
+                            Text("Reject", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.error)
                         }
                     }
                     if (onApprove != null) {
                         Box(
-                            Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).clip(RoundedCornerShape(9.dp))
+                            Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(CarefluxTheme.colors.primary)
                                 .clickable(enabled = canAct) { onApprove(task) }
                                 .testTag("${testTag}_approve_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Approve", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onPrimary)
+                            Text("Approve", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.onPrimary)
                         }
                     }
                 }
@@ -1712,11 +1733,6 @@ private fun ManagerApprovalReviewCard(
                     color = CarefluxTheme.colors.primary,
                     textAlign = TextAlign.Center
                 )
-            }
-        }
-    }
-}
-              }
             }
         }
     }
