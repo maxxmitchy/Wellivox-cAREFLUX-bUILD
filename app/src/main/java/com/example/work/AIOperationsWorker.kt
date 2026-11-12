@@ -172,78 +172,76 @@ class AIOperationsWorker(
             )
         }
 
-        // Branch-scoped outstanding-task alert lifecycle. Room is the source of truth;
-        // SharedPreferences only records this device's last dispatch times.
+        // Send one notification per outstanding task on each signed-in branch device.
+        // Unclaimed tasks ask staff to claim; claimed tasks prompt verification/reconciliation.
         val unclaimedTasks = tasks
             .filter { com.example.util.OperationsTaskNotificationPolicy.isUnclaimed(it, branchId) }
+            .sortedBy { it.createdAt }
+        val claimedTasks = tasks
+            .filter { com.example.util.OperationsTaskNotificationPolicy.isClaimedAndAwaitingWork(it, branchId) }
             .sortedBy { it.createdAt }
         val taskIdentity: (com.example.data.OperationTask) -> String = { task ->
             task.taskGlobalId.takeIf { it.isNotBlank() } ?: "legacy-${task.id}"
         }
-        val currentUnclaimedIds = unclaimedTasks.map(taskIdentity).toMutableSet()
-        val previousUnclaimedIds = prefs.getStringSet("ops_unclaimed_ids_$branchId", mutableSetOf<String>())
-            ?.toSet() ?: emptySet()
-        val newlyUnclaimedTasks = unclaimedTasks.filter { taskIdentity(it) !in previousUnclaimedIds }
-        val pendingTaskUrgency = if (unclaimedTasks.any {
-                it.urgency.equals("Critical", true) || it.urgency.equals("High", true)
-            }) com.example.util.NotificationUrgency.CRITICAL
-            else com.example.util.NotificationUrgency.STANDARD
 
-        if (newlyUnclaimedTasks.isNotEmpty()) {
-            val firstTask = newlyUnclaimedTasks.first()
-            val additional = (newlyUnclaimedTasks.size - 1).coerceAtLeast(0)
-            val title = if (newlyUnclaimedTasks.size == 1) {
-                "New task requires attention"
-            } else {
-                "${newlyUnclaimedTasks.size} new operational tasks"
-            }
-            val preview = newlyUnclaimedTasks.take(3).joinToString("; ") { it.title }
-            val content = buildString {
-                append(preview)
-                if (additional > 2) append("; and ${additional - 2} more")
-                append(". Open Operations to claim responsibility.")
-            }
-            val dedupKey = "unclaimed_new_${branchId}_${newlyUnclaimedTasks.map(taskIdentity).sorted().joinToString("_").hashCode()}"
-            persistTaskNotification(title, content, pendingTaskUrgency, dedupKey)
-            showNotification(
-                context, title, content,
-                targetTab = "operations",
-                targetSubTab = "task_queue",
-                urgency = pendingTaskUrgency,
-                targetBranchId = branchId,
-                targetTaskId = firstTask.id.toLong(),
-                dedupKey = dedupKey
-            )
-        } else if (unclaimedTasks.isNotEmpty()) {
-            val oldest = unclaimedTasks.first()
-            val reminderKey = "ops_unclaimed_last_reminder_$branchId"
-            val lastReminderAt = prefs.getLong(reminderKey, oldest.createdAt)
-            if (com.example.util.OperationsTaskNotificationPolicy.shouldSendReminder(
-                    oldestCreatedAt = oldest.createdAt,
-                    lastReminderAt = lastReminderAt,
-                    now = now
-                )
-            ) {
-                val firstTask = unclaimedTasks.first()
-                val content = "${unclaimedTasks.size} task(s) remain unclaimed. Oldest: ${oldest.title}. Open Operations to take responsibility."
-                val reminderTitle = "Outstanding tasks need attention (${unclaimedTasks.size})"
-                val reminderDedupKey = "unclaimed_reminder_${branchId}_${now / (15L * 60 * 1000)}"
-                persistTaskNotification(reminderTitle, content, pendingTaskUrgency, reminderDedupKey)
-                showNotification(
-                    context,
-                    reminderTitle,
-                    content,
-                    targetTab = "operations",
-                    targetSubTab = "task_queue",
-                    urgency = pendingTaskUrgency,
-                    targetBranchId = branchId,
-                    targetTaskId = firstTask.id.toLong(),
-                    dedupKey = reminderDedupKey
-                )
-                prefs.edit().putLong(reminderKey, now).apply()
-            }
+        if (com.example.util.OperationsTaskNotificationPolicy.isWithinOperationalHours(now)) {
+            (unclaimedTasks.map { it to false } + claimedTasks.map { it to true })
+                .sortedBy { it.first.createdAt }
+                .forEach { (task, isClaimed) ->
+                    val identity = taskIdentity(task)
+                    val assignee = task.assignedToName?.takeIf { it.isNotBlank() } ?: "a branch colleague"
+                    val state = if (isClaimed) "verify_${task.assignedToUid}" else "claim"
+                    val reminderKey = "ops_task_last_notified_${branchId}_${identity}_${state}"
+                    val lastNotifiedAt = prefs.getLong(reminderKey, 0L)
+                    val interval = if (isClaimed) {
+                        com.example.util.OperationsTaskNotificationPolicy.CLAIMED_TASK_REMINDER_INTERVAL_MS
+                    } else {
+                        com.example.util.OperationsTaskNotificationPolicy.REMINDER_INTERVAL_MS
+                    }
+                    if (com.example.util.OperationsTaskNotificationPolicy.shouldNotifyTask(
+                            createdAt = task.createdAt,
+                            lastNotifiedAt = lastNotifiedAt,
+                            now = now,
+                            reminderIntervalMs = interval
+                        )
+                    ) {
+                        val title = if (isClaimed) {
+                            "Verification needed: ${task.title}"
+                        } else {
+                            "Unclaimed task: ${task.title}"
+                        }
+                        val content = if (isClaimed) {
+                            "Assigned to $assignee. Verify the task and reconcile the recorded findings in Operations."
+                        } else {
+                            "This task is available for a branch member to claim. Open Operations and take responsibility."
+                        }
+                        val urgency = if (
+                            task.urgency.equals("Critical", true) || task.urgency.equals("High", true)
+                        ) com.example.util.NotificationUrgency.CRITICAL
+                        else com.example.util.NotificationUrgency.STANDARD
+                        val dedupKey = "ops_task_${branchId}_${identity}_${state}_${now / interval}"
+                        val dispatched = showNotification(
+                            context = context,
+                            title = title,
+                            content = content,
+                            targetTab = "operations",
+                            targetSubTab = "task_queue",
+                            urgency = urgency,
+                            targetBranchId = branchId,
+                            targetTaskId = task.id.toLong(),
+                            dedupKey = dedupKey,
+                            bypassPeakRushWindow = true
+                        )
+                        if (dispatched) prefs.edit().putLong(reminderKey, now).apply()
+                    }
+                }
         }
-        if (unclaimedTasks.isNotEmpty()) {
+
+        // Keep the manager-only escalation as a secondary exception alert, not the
+        // primary way staff learn about tasks.
+        if (unclaimedTasks.isNotEmpty() &&
+            com.example.util.OperationsTaskNotificationPolicy.isWithinOperationalHours(now)
+        ) {
             val oldest = unclaimedTasks.first()
             val escalationKey = "ops_unclaimed_last_escalation_$branchId"
             val lastEscalationAt = prefs.getLong(escalationKey, 0L)
@@ -253,42 +251,34 @@ class AIOperationsWorker(
                 now = now
             )
             if (escalationDue) {
-                val firstTask = unclaimedTasks.first()
-                val escalationTitle = "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)"
-                val escalationContent = "The oldest outstanding task is '${oldest.title}'. No staff member has claimed responsibility after 30 minutes."
-                val escalationDedupKey = "unclaimed_escalation_${branchId}_${now / (15L * 60 * 1000)}"
                 val currentRole = authoritativeRole.orEmpty()
                 val isManagerDevice = currentRole.equals("Branch Manager", true) ||
                     currentRole.equals("Manager", true) ||
                     currentRole.equals("Admin", true)
                 if (isManagerDevice) {
+                    val escalationTitle = "Manager escalation: ${unclaimedTasks.size} unclaimed task(s)"
+                    val escalationContent = "The oldest outstanding task is '${oldest.title}'. No staff member has claimed responsibility after 30 minutes."
+                    val escalationDedupKey = "unclaimed_escalation_${branchId}_${now / (15L * 60 * 1000)}"
                     persistTaskNotification(
                         escalationTitle, escalationContent,
                         com.example.util.NotificationUrgency.CRITICAL,
                         escalationDedupKey
                     )
+                    val dispatched = showNotification(
+                        context,
+                        escalationTitle,
+                        escalationContent,
+                        targetTab = "operations",
+                        targetSubTab = "task_queue",
+                        urgency = com.example.util.NotificationUrgency.CRITICAL,
+                        targetRole = "Manager",
+                        targetBranchId = branchId,
+                        targetTaskId = oldest.id.toLong(),
+                        dedupKey = escalationDedupKey
+                    )
+                    if (dispatched) prefs.edit().putLong(escalationKey, now).apply()
                 }
-                showNotification(
-                    context,
-                    escalationTitle,
-                    escalationContent,
-                    targetTab = "operations",
-                    targetSubTab = "task_queue",
-                    urgency = com.example.util.NotificationUrgency.CRITICAL,
-                    targetRole = "Manager",
-                    targetBranchId = branchId,
-                    targetTaskId = firstTask.id.toLong(),
-                    dedupKey = escalationDedupKey
-                )
-                if (isManagerDevice) prefs.edit().putLong(escalationKey, now).apply()
             }
-        }
-        prefs.edit().putStringSet("ops_unclaimed_ids_$branchId", currentUnclaimedIds).apply()
-        if (unclaimedTasks.isEmpty()) {
-            prefs.edit()
-                .remove("ops_unclaimed_last_reminder_$branchId")
-                .remove("ops_unclaimed_last_escalation_$branchId")
-                .apply()
         }
 
         fun matchingBatches(item: com.example.data.InventoryItem): List<com.example.data.InventoryBatch> =
@@ -746,7 +736,8 @@ class AIOperationsWorker(
         targetRole: String? = null,
         targetBranchId: String? = null,
         targetTaskId: Long? = null,
-        dedupKey: String? = null
+        dedupKey: String? = null,
+        bypassPeakRushWindow: Boolean = false
     ): Boolean {
         return com.example.util.SmartNotificationDispatcher.dispatchNotification(
             context = context,
@@ -759,7 +750,8 @@ class AIOperationsWorker(
             targetSubTab = targetSubTab,
             targetTaskId = targetTaskId,
             targetCustomerName = targetCustomerName,
-            dedupKey = dedupKey
+            dedupKey = dedupKey,
+            bypassPeakRushWindow = bypassPeakRushWindow
         )
     }
 }
