@@ -36,6 +36,9 @@ import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.CarefluxTheme
 import com.example.ui.theme.TealPrimary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Compliance Verification Dialog for Operations tasks:
@@ -1158,7 +1161,8 @@ fun OperationsManagerApprovalDialog(
     }
     var approvalNotes by remember(task.id) { mutableStateOf(defaultApprovalNote) }
     var isEditingNote by remember { mutableStateOf(false) }
-    var rejectionReason by remember { mutableStateOf("") }
+    var selectedRejectionReason by remember { mutableStateOf<String?>(null) }
+    var rejectionExplanation by remember { mutableStateOf("") }
     var showReject by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -1196,24 +1200,36 @@ fun OperationsManagerApprovalDialog(
                             Text("Verified physical count unavailable. Approval is blocked.", fontSize = 10.sp, color = AppThemeManager.warningRed)
                         }
                         task.verifiedBy?.let { Text("Verified by $it", fontSize = 9.sp, color = AppThemeManager.slateTextMedium) }
+                        task.verifiedAt?.let { timestamp ->
+                            val verifiedAtLabel = remember(timestamp) {
+                                SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(timestamp))
+                            }
+                            Text("Verified at $verifiedAtLabel", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
+                        }
                     }
                 }
                 if (showReject) {
                     Text("REASON FOR REJECTION", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("Count requires rechecking", "Batch discrepancy", "Insufficient evidence").forEach { reason ->
-                            FilterChip(
-                                selected = rejectionReason == reason,
-                                onClick = { rejectionReason = reason },
-                                label = { Text(reason, fontSize = 9.sp, maxLines = 1) },
-                                modifier = Modifier.weight(1f).heightIn(min = 32.dp)
-                            )
+                    val rejectionReasons = listOf("Count requires rechecking", "Batch discrepancy", "Insufficient evidence", "Other")
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        rejectionReasons.chunked(2).forEach { reasonRow ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                reasonRow.forEach { reason ->
+                                    FilterChip(
+                                        selected = selectedRejectionReason == reason,
+                                        onClick = { selectedRejectionReason = reason },
+                                        label = { Text(reason, fontSize = 9.sp, maxLines = 1) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 32.dp)
+                                    )
+                                }
+                                if (reasonRow.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                     OutlinedTextField(
-                        value = rejectionReason,
-                        onValueChange = { rejectionReason = it },
-                        placeholder = { Text("Explain what needs correction...", fontSize = 11.sp) },
+                        value = rejectionExplanation,
+                        onValueChange = { rejectionExplanation = it },
+                        placeholder = { Text("Optional: explain what needs correction...", fontSize = 11.sp) },
                         minLines = 2, maxLines = 3,
                         modifier = Modifier.fillMaxWidth().testTag("manager_rejection_reason_input")
                     )
@@ -1247,10 +1263,14 @@ fun OperationsManagerApprovalDialog(
         confirmButton = {
             if (showReject) {
                 TextButton(
-                    enabled = !isSaving && rejectionReason.trim().length >= 5,
+                    enabled = !isSaving && selectedRejectionReason != null,
                     onClick = {
                         isSaving = true
-                        viewModel.rejectOperationTaskApproval(task, rejectionReason.trim()) { success, msg ->
+                        val completeReason = buildString {
+                            append(selectedRejectionReason.orEmpty())
+                            if (rejectionExplanation.isNotBlank()) append(": ${rejectionExplanation.trim()}")
+                        }
+                        viewModel.rejectOperationTaskApproval(task, completeReason) { success, msg ->
                             isSaving = false
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             if (success) onDismiss()
@@ -1280,7 +1300,7 @@ fun OperationsManagerApprovalDialog(
                 if (!showReject) TextButton(onClick = { showReject = true }, enabled = !isSaving) {
                     Text("Reject", color = AppThemeManager.warningRed, fontSize = 12.sp)
                 }
-                TextButton(onClick = { if (showReject) { showReject = false; rejectionReason = "" } else onDismiss() }, enabled = !isSaving) {
+                TextButton(onClick = { if (showReject) { showReject = false; selectedRejectionReason = null; rejectionExplanation = "" } else onDismiss() }, enabled = !isSaving) {
                     Text(if (showReject) "Back" else "Cancel", fontSize = 12.sp)
                 }
             }
