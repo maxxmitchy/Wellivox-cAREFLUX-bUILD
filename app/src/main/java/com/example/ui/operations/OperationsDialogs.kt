@@ -1171,30 +1171,31 @@ fun OperationsManagerApprovalDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 1.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(if (showReject) "TASK TO RETURN" else "TASK TO APPROVE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                     Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(task.description.substringAfter(" | instructions: ", task.description).take(140), fontSize = 10.sp, color = AppThemeManager.slateTextMedium, maxLines = 2)
                 }
                 if (isInventoryVerification) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AppThemeManager.secondary.copy(alpha = 0.12f), RoundedCornerShape(7.dp))
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("VERIFICATION RESULT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                            if (counted != null) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Original: ${original?.toString() ?: "—"}", fontSize = 11.sp)
-                                    Text("Verified: $counted", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Variance: ${variance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            } else {
-                                Text("Verified physical count unavailable. Approval is blocked.", fontSize = 11.sp, color = AppThemeManager.warningRed)
+                        Text("VERIFICATION RESULT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                        if (counted != null) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Original: ${original?.toString() ?: "—"}", fontSize = 10.sp)
+                                Text("Verified: $counted", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Variance: ${variance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"}", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                             }
-                            task.verifiedBy?.let { Text("Verified by $it", fontSize = 10.sp, color = AppThemeManager.slateTextMedium) }
+                        } else {
+                            Text("Verified physical count unavailable. Approval is blocked.", fontSize = 10.sp, color = AppThemeManager.warningRed)
                         }
+                        task.verifiedBy?.let { Text("Verified by $it", fontSize = 9.sp, color = AppThemeManager.slateTextMedium) }
                     }
                 }
                 if (showReject) {
@@ -1217,10 +1218,10 @@ fun OperationsManagerApprovalDialog(
                         modifier = Modifier.fillMaxWidth().testTag("manager_rejection_reason_input")
                     )
                 } else {
-                    Text("Review the physical count and reconciliation before signing off.", fontSize = 10.sp, color = AppThemeManager.slateTextMedium)
+                    Text("Review the physical count and reconciliation before signing off.", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
                     Column(
-                        modifier = Modifier.fillMaxWidth().border(1.dp, AppThemeManager.unfocusedTextFieldBorder, RoundedCornerShape(8.dp)).padding(9.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                        modifier = Modifier.fillMaxWidth().border(1.dp, AppThemeManager.unfocusedTextFieldBorder, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("APPROVAL NOTE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
@@ -1236,10 +1237,10 @@ fun OperationsManagerApprovalDialog(
                                 modifier = Modifier.fillMaxWidth().testTag("manager_approval_notes_input")
                             )
                         } else {
-                            Text(approvalNotes, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text(approvalNotes, fontSize = 9.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
-                    Text("Your decision will be recorded in the task audit trail.", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
+                    Text("Decision recorded in task audit trail.", fontSize = 8.sp, color = AppThemeManager.slateTextMedium)
                 }
             }
         },
