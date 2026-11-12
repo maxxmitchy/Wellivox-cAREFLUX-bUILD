@@ -5367,6 +5367,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "assignedToUid" to (task.assignedToUid ?: ""),
             "verifiedBy" to (task.verifiedBy ?: ""),
             "verificationNotes" to (task.verificationNotes ?: ""),
+            "verifiedCountedQuantity" to (task.verifiedCountedQuantity ?: -1),
+            "verifiedSystemQuantity" to (task.verifiedSystemQuantity ?: -1),
+            "verifiedStockVariance" to (task.verifiedStockVariance ?: 0),
             "verificationChannel" to (task.verificationChannel ?: ""),
             "verificationCustomerName" to (task.verificationCustomerName ?: ""),
             "verifiedAt" to (task.verifiedAt ?: 0L),
@@ -5424,13 +5427,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val now = System.currentTimeMillis()
+            val verificationCount = countedQuantity
+            val preReconciliationStock = if (task.isInventoryWorkflowTask && countedQuantity != null) {
+                val linkedItem = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
+                    repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
+                } ?: task.inventoryItemId?.let { repository.pharmacyDao.getInventoryItemById(it) }
+                linkedItem?.takeIf { it.branchId == task.branchId }?.stockQuantity
+            } else null
             val updated = task.copy(
                 isCompleted = true,
                 verifiedBy = updaterName,
                 verificationNotes = notes.trim(),
                 verificationChannel = channel,
                 verificationCustomerName = patientName.trim(),
-                verifiedAt = now
+                verifiedAt = now,
+                verifiedCountedQuantity = verificationCount,
+                verifiedSystemQuantity = preReconciliationStock,
+                verifiedStockVariance = if (verificationCount != null && preReconciliationStock != null) verificationCount - preReconciliationStock else null
             )
 
             var taskCommittedInRecon = false
@@ -5518,6 +5531,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             "assignedToUid" to (updated.assignedToUid ?: ""),
                             "verifiedBy" to (updated.verifiedBy ?: ""),
                             "verificationNotes" to (updated.verificationNotes ?: ""),
+                            "verifiedCountedQuantity" to (updated.verifiedCountedQuantity ?: -1),
+                            "verifiedSystemQuantity" to (updated.verifiedSystemQuantity ?: -1),
+                            "verifiedStockVariance" to (updated.verifiedStockVariance ?: 0),
                             "verificationChannel" to (updated.verificationChannel ?: ""),
                             "verificationCustomerName" to (updated.verificationCustomerName ?: ""),
                             "verifiedAt" to (updated.verifiedAt ?: 0L),
@@ -5612,6 +5628,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
         if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
             onFinished(false, "Cannot approve task: legacy unresolved task requires branch migration first. Failing closed.")
+            return
+        }
+        if (task.isInventoryWorkflowTask && task.taskType != "QUARANTINE_ACTION" && task.verifiedCountedQuantity == null) {
+            onFinished(false, "Cannot approve task: the verified physical count snapshot is missing. Return the task for re-verification.")
             return
         }
         if (task.isInventoryWorkflowTask && !task.isCompleted) {
