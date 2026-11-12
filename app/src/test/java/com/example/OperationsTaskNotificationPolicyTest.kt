@@ -83,4 +83,56 @@ class OperationsTaskNotificationPolicyTest {
             )
         )
     }
+    @Test
+    fun claimedOpenTasksAreEligibleForVerificationReminders() {
+        assertTrue(
+            OperationsTaskNotificationPolicy.isClaimedAndAwaitingWork(
+                task(assignedToName = "Carl Terrel", assignedToUid = "staff-uid"),
+                branch
+            )
+        )
+        assertFalse(
+            OperationsTaskNotificationPolicy.isClaimedAndAwaitingWork(
+                task(assignedToName = "Carl Terrel", assignedToUid = "staff-uid", isCompleted = true),
+                branch
+            )
+        )
+        assertFalse(
+            OperationsTaskNotificationPolicy.isClaimedAndAwaitingWork(
+                task(branchId = "branch-b", assignedToName = "Carl Terrel", assignedToUid = "staff-uid"),
+                branch
+            )
+        )
+        assertFalse(
+            OperationsTaskNotificationPolicy.isClaimedAndAwaitingWork(
+                task(assignedToName = "Unassigned"),
+                branch
+            )
+        )
+    }
+
+    @Test
+    fun taskNotificationsAreImmediateThenRespectTheirConfiguredReminderInterval() {
+        assertTrue(OperationsTaskNotificationPolicy.shouldNotifyTask(createdAt, 0L, createdAt))
+        val lastSent = createdAt + 5L * 60 * 1000
+        val interval = OperationsTaskNotificationPolicy.CLAIMED_TASK_REMINDER_INTERVAL_MS
+        assertFalse(OperationsTaskNotificationPolicy.shouldNotifyTask(createdAt, lastSent, lastSent + interval - 1, interval))
+        assertTrue(OperationsTaskNotificationPolicy.shouldNotifyTask(createdAt, lastSent, lastSent + interval, interval))
+        assertFalse(OperationsTaskNotificationPolicy.shouldNotifyTask(createdAt, 0L, createdAt - 1L))
+    }
+
+    @Test
+    fun operationalNotificationsAreLimitedToSevenAmThroughNineFiftyNinePm() {
+        fun time(hour: Int, minute: Int): Long =
+            java.util.Calendar.getInstance().apply {
+                set(2026, java.util.Calendar.NOVEMBER, 12, hour, minute, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+
+        assertFalse(OperationsTaskNotificationPolicy.isWithinOperationalHours(time(6, 59)))
+        assertTrue(OperationsTaskNotificationPolicy.isWithinOperationalHours(time(7, 0)))
+        assertTrue(OperationsTaskNotificationPolicy.isWithinOperationalHours(time(21, 59)))
+        assertFalse(OperationsTaskNotificationPolicy.isWithinOperationalHours(time(22, 0)))
+    }
+
 }
