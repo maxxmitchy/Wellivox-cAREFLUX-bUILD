@@ -1573,8 +1573,8 @@ private fun ManagerApprovalReviewCard(
                 Text(
                     text = task.title,
                     modifier = Modifier.weight(1f),
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CarefluxTheme.colors.onSurface,
                     maxLines = 2,
@@ -1585,8 +1585,8 @@ private fun ManagerApprovalReviewCard(
                 Text(
                     productSubtitle,
                     modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
                     color = CarefluxTheme.colors.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -1603,11 +1603,11 @@ private fun ManagerApprovalReviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("PHYSICAL COUNT VERIFIED", fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                Text("PHYSICAL COUNT VERIFIED", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                     color = CarefluxTheme.colors.success)
                 Text(
                     "${task.verifiedBy ?: "Staff"} · ${task.verifiedAt?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "—"}",
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
@@ -1620,11 +1620,11 @@ private fun ManagerApprovalReviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Original: ${task.verifiedSystemQuantity?.toString() ?: "—"}", fontSize = 11.sp,
+                Text("Original: ${task.verifiedSystemQuantity?.toString() ?: "—"}", fontSize = 12.sp,
                     color = CarefluxTheme.colors.onSurface)
-                Text("Verified: ${task.verifiedCountedQuantity}", fontSize = 11.sp,
+                Text("Verified: ${task.verifiedCountedQuantity}", fontSize = 12.sp,
                     color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.SemiBold)
-                Text("Variance: $variance", fontSize = 11.sp,
+                Text("Variance: $variance", fontSize = 12.sp,
                     color = CarefluxTheme.colors.success, fontWeight = FontWeight.Bold)
             }
 
@@ -1635,7 +1635,7 @@ private fun ManagerApprovalReviewCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Minimum stock: $minimumStock units",
-                            fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                            fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                         if (belowMinimum) {
                             Surface(color = CarefluxTheme.colors.warningContainer, shape = RoundedCornerShape(50)) {
                                 Text("Below minimum", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -1647,10 +1647,10 @@ private fun ManagerApprovalReviewCard(
                 }
                 if (!task.verificationNotes.isNullOrBlank()) {
                     Text("VERIFICATION NOTE", modifier = Modifier.padding(top = 13.dp),
-                        fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                         color = CarefluxTheme.colors.onSurfaceVariant)
                     Text(task.verificationNotes.orEmpty(), modifier = Modifier.padding(top = 4.dp),
-                        fontSize = 11.sp, lineHeight = 15.sp, fontStyle = FontStyle.Normal,
+                        fontSize = 12.sp, lineHeight = 17.sp, fontStyle = FontStyle.Normal,
                         color = CarefluxTheme.colors.onSurface)
                 }
 
@@ -1667,7 +1667,7 @@ private fun ManagerApprovalReviewCard(
                                 .testTag("${testTag}_reject_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Reject", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            Text("Reject", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 color = CarefluxTheme.colors.error)
                         }
                     }
@@ -1680,7 +1680,7 @@ private fun ManagerApprovalReviewCard(
                                 .testTag("${testTag}_approve_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Approve", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            Text("Approve", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 color = CarefluxTheme.colors.onPrimary)
                         }
                     }
