@@ -1706,14 +1706,14 @@ private fun ManagerApprovalReviewCard(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp), color = CarefluxTheme.colors.outlineVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Audit trail", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
-                    Text("Lifecycle", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text("3 events", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                 }
                 Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ManagerAuditRow("Created", sdf.format(Date(task.createdAt)), "System")
+                    ManagerAuditRow("Created", SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(task.createdAt)), "System")
                     if (!task.assignedToName.isNullOrBlank()) {
-                        ManagerAuditRow("Assigned", task.assignedToName.orEmpty(), sdf.format(Date(task.createdAt)))
+                        ManagerAuditRow("Assigned", task.assignedToName.orEmpty(), SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(task.createdAt)))
                     }
-                    ManagerAuditRow("Verified", task.verifiedBy ?: "Staff", task.verifiedAt?.let { sdf.format(Date(it)) } ?: verifiedAt)
+                    ManagerAuditRow("Verified", task.verifiedBy ?: "Staff", task.verifiedAt?.let { SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(it)) } ?: verifiedAt)
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp), color = CarefluxTheme.colors.outlineVariant)
