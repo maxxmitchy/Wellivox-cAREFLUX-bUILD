@@ -9,6 +9,27 @@ import com.example.data.OperationTask
 object OperationsTaskNotificationPolicy {
     const val REMINDER_INTERVAL_MS = 15L * 60 * 1000
     const val ESCALATION_AFTER_MS = 30L * 60 * 1000
+    const val CLAIMED_TASK_REMINDER_INTERVAL_MS = 30L * 60 * 1000
+
+    fun isClaimedAndAwaitingWork(task: OperationTask, branchId: String): Boolean =
+        branchId.isNotBlank() && task.branchId == branchId && !task.isCompleted &&
+            !task.assignedToUid.isNullOrBlank()
+
+    fun isWithinOperationalHours(now: Long): Boolean {
+        val hour = java.util.Calendar.getInstance().apply { timeInMillis = now }
+            .get(java.util.Calendar.HOUR_OF_DAY)
+        return hour in 7..21
+    }
+
+    fun shouldNotifyTask(
+        createdAt: Long,
+        lastNotifiedAt: Long,
+        now: Long,
+        reminderIntervalMs: Long = REMINDER_INTERVAL_MS
+    ): Boolean {
+        if (now < createdAt) return false
+        return lastNotifiedAt <= 0L || now - lastNotifiedAt >= reminderIntervalMs
+    }
 
     fun isUnclaimed(task: OperationTask, branchId: String): Boolean {
         if (branchId.isBlank() || task.branchId != branchId || task.isCompleted) return false
