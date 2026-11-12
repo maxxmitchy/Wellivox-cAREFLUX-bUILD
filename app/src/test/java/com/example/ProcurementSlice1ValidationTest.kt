@@ -682,6 +682,18 @@ class ProcurementSlice1ValidationTest {
         assertFalse(orderedPo.canTransitionTo(PurchaseOrder.STATUS_SUBMITTED))
         assertFalse(orderedPo.canTransitionTo(PurchaseOrder.STATUS_APPROVED))
 
+        // Confirm Room has committed the line before mounting the lifecycle-aware UI.
+        // waitForIdle() alone does not wait for an asynchronous Room Flow emission.
+        val persistedLine = runBlocking {
+            dao.getPurchaseOrderLinesByPoIdFlow(orderedPoId).first { lines ->
+                lines.any { it.id == lineId }
+            }
+        }
+        assertTrue(
+            "The ordered purchase order must expose its persisted line for receiving",
+            persistedLine.any { it.id == lineId && it.quantityReceived < it.quantityOrdered }
+        )
+
         composeTestRule.setContent {
             MyApplicationTheme {
                 PurchaseOrderDetailSheet(
@@ -691,6 +703,19 @@ class ProcurementSlice1ValidationTest {
                 )
             }
         }
+
+        // The composable collects the Room Flow asynchronously. Pump Robolectric's
+        // main looper while waiting for the receive action to enter the semantics tree.
+        val receiveTag = "receive_line_button_$lineId"
+        val receiveDeadline = System.currentTimeMillis() + 10_000L
+        while (
+            composeTestRule.onAllNodesWithTag(receiveTag).fetchSemanticsNodes().isEmpty() &&
+            System.currentTimeMillis() < receiveDeadline
+        ) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(20L)
+        }
+        ShadowLooper.idleMainLooper()
         composeTestRule.waitForIdle()
 
         // Approve and Dispatch must NOT be visible on an already ordered PO
@@ -698,10 +723,10 @@ class ProcurementSlice1ValidationTest {
         composeTestRule.onNodeWithTag("dispatch_po_button").assertDoesNotExist()
 
         // Receiving capability is exposed on the unreceived line item
-        composeTestRule.onNodeWithTag("receive_line_button_$lineId").assertExists().assertHasClickAction()
+        composeTestRule.onNodeWithTag(receiveTag).assertExists().assertHasClickAction()
 
         // Clicking receive opens Goods Receipt intake dialog
-        composeTestRule.onNodeWithTag("receive_line_button_$lineId").performClick()
+        composeTestRule.onNodeWithTag(receiveTag).performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Receive Goods Intake").assertExists().assertIsDisplayed()
