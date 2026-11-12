@@ -156,7 +156,6 @@ fun CarefluxTaskCard(
     ) {
         Column {
             val isOverdue = effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
-            val isAwaitingApproval = effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL
 
             // Notification Highlight Banner (if targeted by smart notification)
             if (isHighlighted) {
