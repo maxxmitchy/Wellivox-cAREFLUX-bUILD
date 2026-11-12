@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
@@ -151,7 +152,6 @@ fun CarefluxTaskCard(
             onApprove = onApproveClick,
             onReject = onRejectClick,
             testTag = testTag,
-            isOverdue = isOverdueForManagerCard(task, effectiveState, status)
         )
         return
     }
@@ -1534,13 +1534,7 @@ private fun TimelineRow(
             color = CarefluxTheme.colors.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
             softWrap = true,
-            modifier = Modifier.widthIn(min = 76.dp, max = 104.dp)
-        )
-    }
-}
-
-
-@Composable
+            modifier = Modifier.widthIn@Composable
 private fun ManagerApprovalReviewCard(
     task: OperationTask,
     inventoryItem: InventoryItem?,
@@ -1550,12 +1544,8 @@ private fun ManagerApprovalReviewCard(
     onApprove: ((OperationTask) -> Unit)?,
     onReject: ((OperationTask) -> Unit)?,
     testTag: String,
-    isOverdue: Boolean
 ) {
     val sdf = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
-    val overdueDays = task.dueTimestamp?.takeIf { it > 0L }?.let {
-        ((System.currentTimeMillis() - it).coerceAtLeast(0L) / 86_400_000L).toInt().coerceAtLeast(1)
-    } ?: 1
     val productSubtitle = listOfNotNull(
         inventoryItem?.name?.takeIf { it.isNotBlank() },
         inventoryItem?.dosage?.takeIf { it.isNotBlank() },
@@ -1565,8 +1555,6 @@ private fun ManagerApprovalReviewCard(
     val belowMinimum = inventoryItem != null && task.verifiedCountedQuantity!! < inventoryItem.minRequiredStock
     val variance = task.verifiedStockVariance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"
     val verifiedAt = task.verifiedAt?.let { sdf.format(Date(it)) } ?: "Verification recorded"
-    val managerStatusBg = CarefluxTheme.colors.warningContainer
-    val managerStatusText = CarefluxTheme.colors.onWarningContainer
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag(testTag),
@@ -1576,39 +1564,9 @@ private fun ManagerApprovalReviewCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (isOverdue) {
-                        Surface(color = CarefluxTheme.colors.taskOverdue.copy(alpha = 0.12f), shape = RoundedCornerShape(50)) {
-                            Text("$overdueDays d Overdue", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.taskOverdue)
-                        }
-                    }
-                    Surface(color = CarefluxTheme.colors.successContainer, shape = RoundedCornerShape(50)) {
-                        Text("Verified", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.success)
-                    }
-                }
-                Box(
-                    modifier = Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = if (isExpanded) "Collapse details" else "View details") {
-                            onExpandedChange(!isExpanded)
-                        }.testTag("${testTag}_expand_toggle"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (isExpanded) "Collapse details" else "View details",
-                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            // The manager-review card uses a deliberate text-led header.
+            // Expansion is offered by the single review action below.
+
 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
@@ -1625,15 +1583,7 @@ private fun ManagerApprovalReviewCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Surface(color = CarefluxTheme.colors.warningContainer, shape = RoundedCornerShape(50)) {
-                    Text(
-                        text = task.urgency.uppercase(),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CarefluxTheme.colors.onWarningContainer
-                    )
-                }
+                // Priority and verification state are intentionally omitted from this manager-review card.
             }
             if (productSubtitle.isNotBlank()) {
                 Text(
@@ -1718,14 +1668,13 @@ private fun ManagerApprovalReviewCard(
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp), color = CarefluxTheme.colors.outlineVariant)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = managerStatusBg, shape = RoundedCornerShape(50)) {
-                        Text("Manager review required", modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                            fontSize = 10.sp, fontWeight = FontWeight.Bold, color = managerStatusText)
-                    }
-                    Text("Collapse details ↑", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.clickable { onExpandedChange(false) })
-                }
+                Text(
+                    "Collapse details",
+                    modifier = Modifier.align(Alignment.End).clickable { onExpandedChange(false) }.padding(vertical = 3.dp),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (onReject != null) {
                         Box(
@@ -1751,19 +1700,23 @@ private fun ManagerApprovalReviewCard(
                     }
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(color = managerStatusBg, shape = RoundedCornerShape(50)) {
-                        Text("Manager review required", modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                            fontSize = 10.sp, fontWeight = FontWeight.Bold, color = managerStatusText)
-                    }
-                    Text("View details ↓", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                        color = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.clickable { onExpandedChange(true) })
-                }
+                Text(
+                    "Click to review and approve",
+                    modifier = Modifier.fillMaxWidth().padding(top = 13.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable { onExpandedChange(true) }
+                        .padding(vertical = 7.dp)
+                        .testTag("${testTag}_review_expand"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CarefluxTheme.colors.primary,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+              }
             }
         }
     }
@@ -1777,13 +1730,4 @@ private fun ManagerAuditRow(label: String, detail: String, timestamp: String) {
             fontSize = 11.sp, color = CarefluxTheme.colors.onSurface)
         Text(timestamp, fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
     }
-}
-
-private fun isOverdueForManagerCard(
-    task: OperationTask,
-    effectiveState: OperationTaskState,
-    status: TaskStatusType
-): Boolean {
-    val deadlinePassed = task.dueTimestamp?.let { it > 0L && it < System.currentTimeMillis() } == true
-    return deadlinePassed || effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
 }
