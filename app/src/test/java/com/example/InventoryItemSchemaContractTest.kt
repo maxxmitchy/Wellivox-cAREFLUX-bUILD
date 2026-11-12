@@ -84,9 +84,8 @@ class InventoryItemSchemaContractTest {
         currentDb.close()
 
         // Rewind the schema to a realistic v71 shape before lowering user_version.
-        // This test starts from a fresh current-schema database, so the columns and indexes
-        // introduced by 74->75 must be removed or that migration would run against a
-        // schema that already contains its additions.
+        // This test starts from a fresh current-schema database, so every column and index
+        // introduced after v71 must be removed before replaying the migration chain.
         val rawDb = SQLiteDatabase.openDatabase(
             context.getDatabasePath(dbName).path,
             null,
@@ -102,6 +101,11 @@ class InventoryItemSchemaContractTest {
         rawDb.execSQL("DROP INDEX IF EXISTS `index_operations_tasks_patientGlobalId`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `patientId`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `patientGlobalId`")
+        // 78->79 adds the verification snapshot columns. Remove them from the v71 fixture
+        // so MIGRATION_78_79 can add them exactly once during the upgrade.
+        rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedCountedQuantity`")
+        rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedSystemQuantity`")
+        rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedStockVariance`")
         rawDb.version = 71
         rawDb.close()
 
@@ -119,7 +123,8 @@ class InventoryItemSchemaContractTest {
                 PharmacyDatabase.MIGRATION_74_75,
                 PharmacyDatabase.MIGRATION_75_76,
                 PharmacyDatabase.MIGRATION_76_77,
-                PharmacyDatabase.MIGRATION_77_78
+                PharmacyDatabase.MIGRATION_77_78,
+                PharmacyDatabase.MIGRATION_78_79
             )
             .allowMainThreadQueries()
             .build()
