@@ -142,7 +142,7 @@ fun CarefluxTaskCard(
             .clip(RoundedCornerShape(14.dp))
             // A notification target is already identified by its teal banner.
             // Keep only a quiet outline instead of the heavier status-colored frame.
-.border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(14.dp))
+            .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(14.dp))
             .testTag(testTag),
         colors = CardDefaults.cardColors(
             containerColor = when {
