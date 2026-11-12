@@ -929,6 +929,40 @@ fun CarefluxTaskCard(
                             modifier = Modifier.padding(bottom = CarefluxTheme.spacing.sm)
                         )
 
+                        // Immutable verification snapshot: never derive historical figures from live stock.
+                        if (task.verifiedCountedQuantity != null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = CarefluxTheme.spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.xs)
+                            ) {
+                                Text(
+                                    text = "PHYSICAL COUNT VERIFIED",
+                                    style = CarefluxTheme.typography.metadata,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CarefluxTheme.colors.success
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Original: ${task.verifiedSystemQuantity?.toString() ?: "—"}", style = CarefluxTheme.typography.bodySecondary)
+                                    Text("Verified: ${task.verifiedCountedQuantity}", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "Variance: ${task.verifiedStockVariance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"}",
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.success,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
                         // Work instructions
                         if (!task.description.isNullOrEmpty()) {
                             Text(
