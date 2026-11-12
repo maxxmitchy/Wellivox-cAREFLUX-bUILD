@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.InventoryItem
 import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxGhostButton
@@ -563,8 +564,17 @@ fun PharmacyHomeContent(
                 key = { "task_${it.id}" }
             ) { task ->
                 val isBeingClaimed = claimingTaskIds.contains(task.id)
+                val linkedInventoryItem = remember(
+                    task.inventoryItemGlobalId,
+                    task.inventoryItemId,
+                    task.branchId,
+                    inventoryItems
+                ) {
+                    resolveHomeTaskInventoryItem(task, inventoryItems)
+                }
                 CarefluxTaskCard(
                     task = task,
+                    inventoryItem = linkedInventoryItem,
                     currentUserId = currentUserId,
                     isUnassigned = task.assignedToUid.isNullOrEmpty(),
                     isTaskBeingClaimed = isBeingClaimed,
@@ -767,6 +777,32 @@ private fun OperationalPulseCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * Resolves a Home / My Work task's linked inventory item using the same
+ * branch-scoped stable-identity rules as the Operations Task Queue.
+ *
+ * Global identity is authoritative when present. Local Room ID is used only
+ * for legacy tasks without a global inventory identity. Ambiguous matches
+ * intentionally resolve to null rather than displaying the wrong product.
+ */
+fun resolveHomeTaskInventoryItem(
+    task: OperationTask,
+    inventoryItems: List<InventoryItem>
+): InventoryItem? {
+    val branchItems = inventoryItems.filter { it.branchId == task.branchId }
+    val globalId = task.inventoryItemGlobalId?.trim().orEmpty()
+    return if (globalId.isNotBlank()) {
+        branchItems.singleOrNull { it.globalId == globalId }
+    } else {
+        val localId = task.inventoryItemId
+        if (localId != null && localId > 0) {
+            branchItems.singleOrNull { it.id == localId }
+        } else {
+            null
         }
     }
 }
