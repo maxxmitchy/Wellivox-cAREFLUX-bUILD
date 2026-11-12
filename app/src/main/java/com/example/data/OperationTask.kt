@@ -32,6 +32,12 @@ data class OperationTask(
     val createdAt: Long = System.currentTimeMillis(),
     val verifiedBy: String? = null,
     val verificationNotes: String? = null,
+    /** Immutable physical count captured when inventory verification succeeds. */
+    val verifiedCountedQuantity: Int? = null,
+    /** System stock immediately before the verification reconciliation. */
+    val verifiedSystemQuantity: Int? = null,
+    /** Reconciliation delta captured at verification time. */
+    val verifiedStockVariance: Int? = null,
     val verificationChannel: String? = null,
     val verificationCustomerName: String? = null,
     val verifiedAt: Long? = null,
