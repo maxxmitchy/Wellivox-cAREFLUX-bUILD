@@ -143,6 +143,15 @@ fun CarefluxTaskCard(
             // A notification target is already identified by its teal banner.
             // Keep only a quiet outline instead of the heavier status-colored frame.
             .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(14.dp))
+            .then(
+                if (isUserSupervisor && task.isCompleted && task.requiresApproval && !task.isApproved) {
+                    Modifier.clickable(
+                        role = Role.Button,
+                        onClickLabel = if (isExpanded) "Collapse manager review" else "Expand manager review",
+                        onClick = { isExpanded = !isExpanded }
+                    )
+                } else Modifier
+            )
             .testTag(testTag),
         colors = CardDefaults.cardColors(
             containerColor = when {
@@ -734,6 +743,49 @@ fun CarefluxTaskCard(
                             .testTag("${testTag}_audit_block"),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // Manager approval cards retain the linked product identity even
+                        // after pharmacist verification has completed.
+                        if (isUserSupervisor && task.requiresApproval && task.isInventoryWorkflowTask) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                                    .testTag("${testTag}_manager_product_context"),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                val productName = inventoryItem?.name?.trim()?.takeIf { it.isNotBlank() }
+                                Text(
+                                    text = productName ?: task.title,
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CarefluxTheme.colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val productDetails = inventoryItem?.let {
+                                    listOf(it.dosage.trim(), it.unitForm.trim(), it.brand.trim())
+                                        .filter { value -> value.isNotBlank() }
+                                        .distinct()
+                                        .joinToString(" · ")
+                                }.orEmpty()
+                                if (productDetails.isNotBlank()) {
+                                    Text(productDetails, style = CarefluxTheme.typography.helperText, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                val minimum = inventoryItem?.minRequiredStock
+                                val verified = task.verifiedCountedQuantity
+                                Text(
+                                    text = if (minimum != null && verified != null) {
+                                        "Minimum stock: $minimum · ${if (verified < minimum) "Below minimum" else "At/above minimum"}"
+                                    } else {
+                                        "Minimum-stock context unavailable"
+                                    },
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = if (minimum != null && verified != null && verified < minimum) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
