@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.semantics.Role
 import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.isInventoryWorkflowTask
@@ -1166,146 +1170,242 @@ fun OperationsManagerApprovalDialog(
     var showReject by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
-                Text(if (showReject) "Reject Verification" else "Manager Sign-Off", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 1.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(if (showReject) "TASK TO RETURN" else "TASK TO APPROVE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                    Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(task.description.substringAfter(" | instructions: ", task.description).take(140), fontSize = 10.sp, color = AppThemeManager.slateTextMedium, maxLines = 2)
-                }
-                if (isInventoryVerification) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(AppThemeManager.secondary.copy(alpha = 0.12f), RoundedCornerShape(7.dp))
-                            .padding(horizontal = 9.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text("VERIFICATION RESULT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                        if (counted != null) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Original: ${original?.toString() ?: "—"}", fontSize = 10.sp)
-                                Text("Verified: $counted", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Variance: ${variance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"}", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                            }
-                        } else {
-                            Text("Verified physical count unavailable. Approval is blocked.", fontSize = 10.sp, color = AppThemeManager.warningRed)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 12.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = CarefluxTheme.colors.surface,
+            tonalElevation = 2.dp
+        ) {
+            Column {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+                    verticalArrangement = Arrangement.spacedBy(15.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(
+                            modifier = Modifier.size(44.dp).clip(CircleShape)
+                                .background(CarefluxTheme.colors.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VerifiedUser,
+                                contentDescription = null,
+                                tint = CarefluxTheme.colors.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
-                        task.verifiedBy?.let { Text("Verified by $it", fontSize = 9.sp, color = AppThemeManager.slateTextMedium) }
-                        task.verifiedAt?.let { timestamp ->
-                            val verifiedAtLabel = remember(timestamp) {
-                                SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(timestamp))
-                            }
-                            Text("Verified at $verifiedAtLabel", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (showReject) "Return for correction" else "Manager sign-off",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.onSurface
+                            )
+                            Text(
+                                text = if (showReject) "Provide a reason for returning this task" else "Review the verification before approving",
+                                fontSize = 12.sp,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
                         }
                     }
-                }
-                if (showReject) {
-                    Text("REASON FOR REJECTION", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
-                    val rejectionReasons = listOf("Count requires rechecking", "Batch discrepancy", "Insufficient evidence", "Other")
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        rejectionReasons.chunked(2).forEach { reasonRow ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                reasonRow.forEach { reason ->
-                                    FilterChip(
-                                        selected = selectedRejectionReason == reason,
-                                        onClick = { selectedRejectionReason = reason },
-                                        label = { Text(reason, fontSize = 9.sp, maxLines = 1) },
-                                        modifier = Modifier.weight(1f).heightIn(min = 32.dp)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (showReject) "TASK TO RETURN" else "TASK TO APPROVE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                        Text(
+                            text = task.title,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = task.description.substringAfter(" | instructions: ", task.description).take(140),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
+
+                    if (showReject) {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text("REASON FOR REJECTION", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.onSurfaceVariant)
+                            val rejectionReasons = listOf("Count requires rechecking", "Batch discrepancy", "Insufficient evidence", "Other")
+                            rejectionReasons.chunked(2).forEach { reasonRow ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                                    reasonRow.forEach { reason ->
+                                        FilterChip(
+                                            selected = selectedRejectionReason == reason,
+                                            onClick = { selectedRejectionReason = reason },
+                                            label = { Text(reason, fontSize = 11.sp, maxLines = 1) },
+                                            modifier = Modifier.weight(1f).heightIn(min = 36.dp)
+                                        )
+                                    }
+                                    if (reasonRow.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                            OutlinedTextField(
+                                value = rejectionExplanation,
+                                onValueChange = { rejectionExplanation = it },
+                                placeholder = { Text("Optional: explain what needs correction…", fontSize = 12.sp) },
+                                minLines = 2,
+                                maxLines = 3,
+                                modifier = Modifier.fillMaxWidth().testTag("manager_rejection_reason_input")
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "REVIEW NOTE",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                            if (isEditingNote) {
+                                OutlinedTextField(
+                                    value = approvalNotes,
+                                    onValueChange = { approvalNotes = it },
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    modifier = Modifier.fillMaxWidth().testTag("manager_approval_notes_input")
+                                )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = CarefluxTheme.colors.surface,
+                                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                                ) {
+                                    Text(
+                                        text = approvalNotes,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        color = CarefluxTheme.colors.onSurface
                                     )
                                 }
-                                if (reasonRow.size == 1) Spacer(Modifier.weight(1f))
                             }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = rejectionExplanation,
-                        onValueChange = { rejectionExplanation = it },
-                        placeholder = { Text("Optional: explain what needs correction...", fontSize = 11.sp) },
-                        minLines = 2, maxLines = 3,
-                        modifier = Modifier.fillMaxWidth().testTag("manager_rejection_reason_input")
-                    )
-                } else {
-                    Text("Review the physical count and reconciliation before signing off.", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
-                    Column(
-                        modifier = Modifier.fillMaxWidth().border(1.dp, AppThemeManager.unfocusedTextFieldBorder, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("APPROVAL NOTE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
-                            TextButton(onClick = { isEditingNote = !isEditingNote }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                                Text(if (isEditingNote) "Done" else "Edit", fontSize = 10.sp)
-                            }
-                        }
-                        if (isEditingNote) {
-                            OutlinedTextField(
-                                value = approvalNotes,
-                                onValueChange = { approvalNotes = it },
-                                minLines = 2, maxLines = 3,
-                                modifier = Modifier.fillMaxWidth().testTag("manager_approval_notes_input")
+                            Text(
+                                text = if (isEditingNote) "Done" else "Edit note",
+                                modifier = Modifier.align(Alignment.End).clickable { isEditingNote = !isEditingNote }.padding(vertical = 2.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CarefluxTheme.colors.primary
                             )
-                        } else {
-                            Text(approvalNotes, fontSize = 9.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
+                        Text(
+                            text = "Your decision will be recorded in the task audit trail.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
                     }
-                    Text("Decision recorded in task audit trail.", fontSize = 8.sp, color = AppThemeManager.slateTextMedium)
                 }
-            }
-        },
-        confirmButton = {
-            if (showReject) {
-                TextButton(
-                    enabled = !isSaving && selectedRejectionReason != null,
-                    onClick = {
-                        isSaving = true
-                        val completeReason = buildString {
-                            append(selectedRejectionReason.orEmpty())
-                            if (rejectionExplanation.isNotBlank()) append(": ${rejectionExplanation.trim()}")
-                        }
-                        viewModel.rejectOperationTaskApproval(task, completeReason) { success, msg ->
-                            isSaving = false
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            if (success) onDismiss()
-                        }
-                    }
-                ) { Text("Confirm rejection", color = AppThemeManager.warningRed, fontSize = 12.sp) }
-            } else {
-                Button(
-                    enabled = !isSaving && (!isInventoryVerification || counted != null),
-                    onClick = {
-                        isSaving = true
-                        viewModel.approveOperationTask(task, approvalNotes.trim()) { success, msg ->
-                            isSaving = false
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            if (success) onDismiss()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+
+                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isSaving) CircularProgressIndicator(Modifier.size(14.dp), color = Color.Black, strokeWidth = 2.dp)
-                    else Text("Approve", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                }
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (!showReject) TextButton(onClick = { showReject = true }, enabled = !isSaving) {
-                    Text("Reject", color = AppThemeManager.warningRed, fontSize = 12.sp)
-                }
-                TextButton(onClick = { if (showReject) { showReject = false; selectedRejectionReason = null; rejectionExplanation = "" } else onDismiss() }, enabled = !isSaving) {
-                    Text(if (showReject) "Back" else "Cancel", fontSize = 12.sp)
+                    if (showReject) {
+                        ManagerDecisionButton(
+                            text = "Back",
+                            modifier = Modifier.weight(1f),
+                            container = CarefluxTheme.colors.surfaceVariant,
+                            content = CarefluxTheme.colors.onSurface,
+                            enabled = !isSaving
+                        ) {
+                            showReject = false
+                            selectedRejectionReason = null
+                            rejectionExplanation = ""
+                        }
+                        ManagerDecisionButton(
+                            text = if (isSaving) "Returning…" else "Confirm rejection",
+                            modifier = Modifier.weight(1.4f),
+                            container = CarefluxTheme.colors.error,
+                            content = CarefluxTheme.colors.onError,
+                            enabled = !isSaving && selectedRejectionReason != null
+                        ) {
+                            isSaving = true
+                            val completeReason = buildString {
+                                append(selectedRejectionReason.orEmpty())
+                                if (rejectionExplanation.isNotBlank()) append(": ${rejectionExplanation.trim()}")
+                            }
+                            viewModel.rejectOperationTaskApproval(task, completeReason) { success, msg ->
+                                isSaving = false
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                if (success) onDismiss()
+                            }
+                        }
+                    } else {
+                        ManagerDecisionButton(
+                            text = "Reject",
+                            modifier = Modifier.weight(1f),
+                            container = CarefluxTheme.colors.errorContainer,
+                            content = CarefluxTheme.colors.error,
+                            enabled = !isSaving
+                        ) { showReject = true }
+                        ManagerDecisionButton(
+                            text = "Cancel",
+                            modifier = Modifier.weight(1f),
+                            container = CarefluxTheme.colors.surfaceVariant,
+                            content = CarefluxTheme.colors.onSurfaceVariant,
+                            enabled = !isSaving
+                        ) { onDismiss() }
+                        ManagerDecisionButton(
+                            text = if (isSaving) "Saving…" else "Approve",
+                            modifier = Modifier.weight(1f),
+                            container = CarefluxTheme.colors.primary,
+                            content = CarefluxTheme.colors.onPrimary,
+                            enabled = !isSaving && (!isInventoryVerification || counted != null)
+                        ) {
+                            isSaving = true
+                            viewModel.approveOperationTask(task, approvalNotes.trim()) { success, msg ->
+                                isSaving = false
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                if (success) onDismiss()
+                            }
+                        }
+                    }
                 }
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun ManagerDecisionButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    container: Color,
+    content: Color,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (enabled) container else container.copy(alpha = 0.45f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            color = if (enabled) content else content.copy(alpha = 0.55f))
+    }
 }
 
 /**
