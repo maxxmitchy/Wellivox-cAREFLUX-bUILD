@@ -438,12 +438,8 @@ class PharmacyHomeScreenCertificationTest {
         )
         val duplicateGlobalMatch2 = duplicateGlobalMatch.copy(id = 33)
 
-        assertEquals(
-            null,
-            resolveHomeTaskInventoryItem(task, listOf(localIdMatch))
-        )
-        assertEquals(
-            null,
+        assertNull(resolveHomeTaskInventoryItem(task, listOf(localIdMatch)))
+        assertNull(
             resolveHomeTaskInventoryItem(
                 task,
                 listOf(duplicateGlobalMatch, duplicateGlobalMatch2)
