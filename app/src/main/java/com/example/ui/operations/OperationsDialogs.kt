@@ -1220,7 +1220,7 @@ fun OperationsManagerApprovalDialog(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,
-                            color = Color(0xFF17212B)Variant
+                            color = Color(0xFF64748B)
                         )
                         Text(
                             text = task.title,
@@ -1233,7 +1233,7 @@ fun OperationsManagerApprovalDialog(
                             text = task.description.substringAfter(" | instructions: ", task.description).take(140),
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            color = Color(0xFF64748B),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1244,7 +1244,7 @@ fun OperationsManagerApprovalDialog(
                     if (showReject) {
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             Text("REASON FOR REJECTION", fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                color = CarefluxTheme.colors.onSurfaceVariant)
+                                color = Color(0xFF64748B))
                             val rejectionReasons = listOf("Count requires rechecking", "Batch discrepancy", "Insufficient evidence", "Other")
                             rejectionReasons.chunked(2).forEach { reasonRow ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1275,7 +1275,7 @@ fun OperationsManagerApprovalDialog(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp,
-                                color = CarefluxTheme.colors.onSurfaceVariant
+                                color = Color(0xFF64748B)
                             )
                             if (isEditingNote) {
                                 OutlinedTextField(
@@ -1290,14 +1290,14 @@ fun OperationsManagerApprovalDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
                                     color = Color.White,
-                                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                                    border = BorderStroke(1.dp, Color(0xFFDCE3E8))
                                 ) {
                                     Text(
                                         text = approvalNotes,
                                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
                                         fontSize = 12.sp,
                                         lineHeight = 18.sp,
-                                        color = CarefluxTheme.colors.onSurface
+                                        color = Color(0xFF17212B)
                                     )
                                 }
                             }
@@ -1306,18 +1306,18 @@ fun OperationsManagerApprovalDialog(
                                 modifier = Modifier.align(Alignment.End).clickable { isEditingNote = !isEditingNote }.padding(vertical = 2.dp),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = CarefluxTheme.colors.primary
+                                color = Color(0xFF128F83)
                             )
                         }
                         Text(
                             text = "Your decision will be recorded in the task audit trail.",
                             fontSize = 11.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant
+                            color = Color(0xFF64748B)
                         )
                     }
                 }
 
-                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
+                HorizontalDivider(color = Color(0xFFDCE3E8))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -1328,7 +1328,7 @@ fun OperationsManagerApprovalDialog(
                             text = "Back",
                             modifier = Modifier.weight(1f),
                             container = Color(0xFFF0F2F4),
-                            content = CarefluxTheme.colors.onSurface,
+                            content = Color(0xFF17212B),
                             enabled = !isSaving
                         ) {
                             showReject = false
@@ -1358,20 +1358,20 @@ fun OperationsManagerApprovalDialog(
                             text = "Reject",
                             modifier = Modifier.weight(1f),
                             container = Color(0xFFFFEEEE),
-                            content = CarefluxTheme.colors.error,
+                            content = Color(0xFFB83E43),
                             enabled = !isSaving
                         ) { showReject = true }
                         ManagerDecisionButton(
                             text = "Cancel",
                             modifier = Modifier.weight(1f),
-                            container = CarefluxTheme.colors.surfaceVariant,
-                            content = CarefluxTheme.colors.onSurfaceVariant,
+                            container = Color(0xFFF0F2F4),
+                            content = Color(0xFF64748B),
                             enabled = !isSaving
                         ) { onDismiss() }
                         ManagerDecisionButton(
                             text = if (isSaving) "Saving…" else "Approve",
                             modifier = Modifier.weight(1f),
-                            container = CarefluxTheme.colors.primary,
+                            container = Color(0xFF128F83),
                             content = Color.White,
                             enabled = !isSaving && (!isInventoryVerification || counted != null)
                         ) {
