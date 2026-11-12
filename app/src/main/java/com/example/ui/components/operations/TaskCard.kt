@@ -1782,4 +1782,7 @@ private fun isOverdueForManagerCard(
     task: OperationTask,
     effectiveState: OperationTaskState,
     status: TaskStatusType
-): Boolean = effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
+): Boolean {
+    val deadlinePassed = task.dueTimestamp?.let { it > 0L && it < System.currentTimeMillis() } == true
+    return deadlinePassed || effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
+}
