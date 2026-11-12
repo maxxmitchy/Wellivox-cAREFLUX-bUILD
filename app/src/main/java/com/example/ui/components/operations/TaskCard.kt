@@ -136,6 +136,25 @@ fun CarefluxTaskCard(
     val isAssignedToMe = !task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId
     val isBranchValid = isBranchAssigned && task.branchId.isNotBlank() && (currentBranchId.isNullOrBlank() || task.branchId == currentBranchId)
 
+    val isManagerReviewCard = isUserSupervisor &&
+        task.isCompleted && task.requiresApproval && !task.isApproved &&
+        task.verifiedCountedQuantity != null
+
+    if (isManagerReviewCard) {
+        ManagerApprovalReviewCard(
+            task = task,
+            inventoryItem = inventoryItem,
+            isExpanded = isExpanded,
+            onExpandedChange = { isExpanded = it },
+            canAct = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED,
+            onApprove = onApproveClick,
+            onReject = onRejectClick,
+            testTag = testTag,
+            isOverdue = isOverdueForManagerCard(task, effectiveState, status)
+        )
+        return
+    }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -1518,3 +1537,249 @@ private fun TimelineRow(
         )
     }
 }
+
+
+@Composable
+private fun ManagerApprovalReviewCard(
+    task: OperationTask,
+    inventoryItem: InventoryItem?,
+    isExpanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    canAct: Boolean,
+    onApprove: ((OperationTask) -> Unit)?,
+    onReject: ((OperationTask) -> Unit)?,
+    testTag: String,
+    isOverdue: Boolean
+) {
+    val sdf = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
+    val overdueDays = task.dueTimestamp?.takeIf { it > 0L }?.let {
+        ((System.currentTimeMillis() - it).coerceAtLeast(0L) / 86_400_000L).toInt().coerceAtLeast(1)
+    } ?: 1
+    val productSubtitle = listOfNotNull(
+        inventoryItem?.name?.takeIf { it.isNotBlank() },
+        inventoryItem?.dosage?.takeIf { it.isNotBlank() },
+        inventoryItem?.unitForm?.takeIf { it.isNotBlank() }
+    ).distinct().joinToString(" · ").ifBlank { task.description.substringBefore(" | instructions: ").take(120) }
+    val minimumStock = inventoryItem?.minRequiredStock
+    val belowMinimum = inventoryItem != null && task.verifiedCountedQuantity!! < inventoryItem.minRequiredStock
+    val variance = task.verifiedStockVariance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"
+    val verifiedAt = task.verifiedAt?.let { sdf.format(Date(it)) } ?: "Verification recorded"
+    val managerStatusBg = CarefluxTheme.colors.warningContainer
+    val managerStatusText = CarefluxTheme.colors.onWarningContainer
+
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag(testTag),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isOverdue) {
+                        Surface(color = CarefluxTheme.colors.taskOverdue.copy(alpha = 0.12f), shape = RoundedCornerShape(50)) {
+                            Text("$overdueDays d Overdue", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.taskOverdue)
+                        }
+                    }
+                    Surface(color = CarefluxTheme.colors.successContainer, shape = RoundedCornerShape(50)) {
+                        Text("Verified", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.success)
+                    }
+                }
+                Box(
+                    modifier = Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = if (isExpanded) "Collapse details" else "View details") {
+                            onExpandedChange(!isExpanded)
+                        }.testTag("${testTag}_expand_toggle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (isExpanded) "Collapse details" else "View details",
+                        tint = CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Surface(color = CarefluxTheme.colors.warningContainer, shape = RoundedCornerShape(50)) {
+                    Text(
+                        text = task.urgency.uppercase(),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onWarningContainer
+                    )
+                }
+            }
+            if (productSubtitle.isNotBlank()) {
+                Text(
+                    productSubtitle,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
+                color = CarefluxTheme.colors.outlineVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("PHYSICAL COUNT VERIFIED", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.success)
+                Text(
+                    "${task.verifiedBy ?: "Staff"} · ${task.verifiedAt?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "—"}",
+                    fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.72f))
+                    .padding(horizontal = 11.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Original: ${task.verifiedSystemQuantity?.toString() ?: "—"}", fontSize = 11.sp,
+                    color = CarefluxTheme.colors.onSurface)
+                Text("Verified: ${task.verifiedCountedQuantity}", fontSize = 11.sp,
+                    color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("Variance: $variance", fontSize = 11.sp,
+                    color = CarefluxTheme.colors.success, fontWeight = FontWeight.Bold)
+            }
+
+            if (isExpanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Minimum stock: ${minimumStock?.let { "$it units" } ?: "Unavailable"}",
+                        fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                    if (belowMinimum) {
+                        Surface(color = CarefluxTheme.colors.warningContainer, shape = RoundedCornerShape(50)) {
+                            Text("Below minimum", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onWarningContainer)
+                        }
+                    }
+                }
+                if (!task.verificationNotes.isNullOrBlank()) {
+                    Text("VERIFICATION NOTE", modifier = Modifier.padding(top = 13.dp),
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text(task.verificationNotes.orEmpty(), modifier = Modifier.padding(top = 6.dp),
+                        fontSize = 12.sp, lineHeight = 17.sp, fontStyle = FontStyle.Italic,
+                        color = CarefluxTheme.colors.onSurface)
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp), color = CarefluxTheme.colors.outlineVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Audit trail", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                    Text("Lifecycle", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                }
+                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ManagerAuditRow("Created", sdf.format(Date(task.createdAt)), "System")
+                    if (!task.assignedToName.isNullOrBlank()) {
+                        ManagerAuditRow("Assigned", task.assignedToName.orEmpty(), sdf.format(Date(task.createdAt)))
+                    }
+                    ManagerAuditRow("Verified", task.verifiedBy ?: "Staff", task.verifiedAt?.let { sdf.format(Date(it)) } ?: verifiedAt)
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 13.dp), color = CarefluxTheme.colors.outlineVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = managerStatusBg, shape = RoundedCornerShape(50)) {
+                        Text("Manager review required", modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, color = managerStatusText)
+                    }
+                    Text("Collapse details ↑", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.clickable { onExpandedChange(false) })
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (onReject != null) {
+                        Box(
+                            Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).clip(RoundedCornerShape(9.dp))
+                                .background(CarefluxTheme.colors.errorContainer)
+                                .clickable(enabled = canAct) { onReject(task) }
+                                .testTag("${testTag}_reject_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Reject", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
+                        }
+                    }
+                    if (onApprove != null) {
+                        Box(
+                            Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).clip(RoundedCornerShape(9.dp))
+                                .background(CarefluxTheme.colors.primary)
+                                .clickable(enabled = canAct) { onApprove(task) }
+                                .testTag("${testTag}_approve_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Approve", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onPrimary)
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(color = managerStatusBg, shape = RoundedCornerShape(50)) {
+                        Text("Manager review required", modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, color = managerStatusText)
+                    }
+                    Text("View details ↓", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.clickable { onExpandedChange(true) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManagerAuditRow(label: String, detail: String, timestamp: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(CarefluxTheme.colors.primary))
+        Text("$label · $detail", modifier = Modifier.weight(1f).padding(start = 9.dp),
+            fontSize = 11.sp, color = CarefluxTheme.colors.onSurface)
+        Text(timestamp, fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+    }
+}
+
+private fun isOverdueForManagerCard(
+    task: OperationTask,
+    effectiveState: OperationTaskState,
+    status: TaskStatusType
+): Boolean = effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
