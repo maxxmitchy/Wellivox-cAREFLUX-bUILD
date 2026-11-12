@@ -136,32 +136,13 @@ fun CarefluxTaskCard(
     val isAssignedToMe = !task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId
     val isBranchValid = isBranchAssigned && task.branchId.isNotBlank() && (currentBranchId.isNullOrBlank() || task.branchId == currentBranchId)
 
-    val cardBorderColor = when {
-        isHighlighted -> CarefluxTheme.colors.primary
-        effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE -> CarefluxTheme.colors.taskOverdueBorder
-        effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL -> CarefluxTheme.colors.taskAwaitingApprovalBorder
-        effectiveState == OperationTaskState.LEGACY_UNRESOLVED -> CarefluxTheme.colors.taskBlockedBorder
-        status == TaskStatusType.AWAITING_VERIFICATION -> CarefluxTheme.colors.taskAwaitingVerificationBorder
-        else -> CarefluxTheme.colors.outline
-    }
-
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             // A notification target is already identified by its teal banner.
             // Keep only a quiet outline instead of the heavier status-colored frame.
-            .then(
-                if (isHighlighted) {
-                    Modifier.border(
-                        0.75.dp,
-                        CarefluxTheme.colors.outlineVariant.copy(alpha = 0.45f),
-                        RoundedCornerShape(14.dp)
-                    )
-                } else {
-                    Modifier.border(1.dp, cardBorderColor, RoundedCornerShape(14.dp))
-                }
-            )
+.border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(14.dp))
             .testTag(testTag),
         colors = CardDefaults.cardColors(
             containerColor = when {
@@ -176,24 +157,6 @@ fun CarefluxTaskCard(
         Column {
             val isOverdue = effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
             val isAwaitingApproval = effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL
-
-            // Restore the compact semantic accent used by the original task-first card.
-            // Keep the accent aligned with the task lifecycle; priority remains in its badge.
-            val taskAccent = when {
-                task.isCompleted || effectiveState == OperationTaskState.RESOLVED -> CarefluxTheme.colors.taskResolvedBorder
-                isOverdue -> CarefluxTheme.colors.taskOverdueBorder
-                effectiveState == OperationTaskState.LEGACY_UNRESOLVED -> CarefluxTheme.colors.taskBlockedBorder
-                isAwaitingApproval -> CarefluxTheme.colors.taskAwaitingApprovalBorder
-                status == TaskStatusType.AWAITING_VERIFICATION -> CarefluxTheme.colors.taskAwaitingVerificationBorder
-                else -> CarefluxTheme.colors.primary
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isHighlighted) 4.dp else 3.dp)
-                    .background(if (isHighlighted) CarefluxTheme.colors.primary else taskAccent)
-                    .testTag("${testTag}_accent")
-            )
 
             // Notification Highlight Banner (if targeted by smart notification)
             if (isHighlighted) {
