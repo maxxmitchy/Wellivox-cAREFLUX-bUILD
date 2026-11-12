@@ -369,6 +369,58 @@ class AIOperationsWorker(
             }
             .sortedBy { if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity }
 
+        // Periodic product spotlights: rotate through genuinely stocked products and
+        // products with a known stock-out, rather than sending only a daily digest.
+        val inStockSpotlights = countableInventory.sortedBy { it.name.lowercase() }
+        val outOfStockSpotlights = inventory.filter { item ->
+            (hasBatchRecords(item) && saleableBatchQuantity(item) == 0) ||
+                (!hasBatchRecords(item) && item.stockQuantity <= 0 && item.isLowStock)
+        }.distinctBy { it.globalId.ifBlank { "local-${it.id}" } }.sortedBy { it.name.lowercase() }
+        val lastStockSpotlightAt = prefs.getLong("last_stock_spotlight_at_${branchId}", 0L)
+        val stockSpotlightIntervalMs = 60L * 60 * 1000
+        if (com.example.util.OperationsTaskNotificationPolicy.isWithinOperationalHours(now) &&
+            now - lastStockSpotlightAt >= stockSpotlightIntervalMs &&
+            (inStockSpotlights.isNotEmpty() || outOfStockSpotlights.isNotEmpty())
+        ) {
+            val preferredType = prefs.getString("next_stock_spotlight_type_${branchId}", "OUT")
+            val useOutOfStock = when {
+                preferredType == "IN" && inStockSpotlights.isEmpty() -> true
+                preferredType == "OUT" && outOfStockSpotlights.isEmpty() -> false
+                preferredType == "IN" -> false
+                else -> true
+            }
+            val candidates = if (useOutOfStock) outOfStockSpotlights else inStockSpotlights
+            val indexKey = if (useOutOfStock) "stock_spotlight_out_index_${branchId}" else "stock_spotlight_in_index_${branchId}"
+            val index = (prefs.getInt(indexKey, -1) + 1) % candidates.size
+            val item = candidates[index]
+            val quantity = if (hasBatchRecords(item)) saleableBatchQuantity(item) else item.stockQuantity.coerceAtLeast(0)
+            val title = if (useOutOfStock) "Out of stock: ${item.name}" else "In stock: ${item.name}"
+            val dosage = item.dosage.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            val content = if (useOutOfStock) {
+                "${item.name}$dosage currently has no saleable stock. Review availability and arrange replenishment."
+            } else {
+                "${item.name}$dosage has $quantity units available. Minimum stock: ${item.minRequiredStock}. Open inventory to review."
+            }
+            val dispatched = showNotification(
+                context = context,
+                title = title,
+                content = content,
+                targetTab = "inventory",
+                targetSubTab = "stock",
+                urgency = com.example.util.NotificationUrgency.STANDARD,
+                targetBranchId = branchId,
+                dedupKey = "stock_spotlight_${branchId}_${if (useOutOfStock) "out" else "in"}_${item.globalId.ifBlank { item.id.toString() }}",
+                bypassPeakRushWindow = true
+            )
+            if (dispatched) {
+                prefs.edit()
+                    .putLong("last_stock_spotlight_at_${branchId}", now)
+                    .putInt(indexKey, index)
+                    .putString("next_stock_spotlight_type_${branchId}", if (useOutOfStock) "IN" else "OUT")
+                    .apply()
+            }
+        }
+
         // Compute today's start timestamp
         val startOfDayCal = Calendar.getInstance().apply {
             timeInMillis = now
