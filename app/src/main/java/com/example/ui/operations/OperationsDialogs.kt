@@ -1145,189 +1145,142 @@ fun OperationsManagerApprovalDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var approvalNotes by remember { mutableStateOf("") }
-    var isSavingApproval by remember { mutableStateOf(false) }
-    val approvalNoteSuggestions = remember {
-        listOf(
-            "Records match" to "Verified records match. Approved.",
-            "Stock count verified" to "Physical stock count verified.",
-            "Discrepancies resolved" to "Discrepancies reviewed and resolved.",
-            "Documentation checked" to "Documentation checked and complete.",
-            "Follow-up recorded" to "Approved; follow-up action recorded."
-        )
+    val isInventoryVerification = task.isInventoryWorkflowTask && task.taskType != "QUARANTINE_ACTION"
+    val counted = task.verifiedCountedQuantity
+    val original = task.verifiedSystemQuantity
+    val variance = task.verifiedStockVariance
+    val defaultApprovalNote = remember(task.id, counted, original, variance) {
+        if (isInventoryVerification && counted != null) {
+            "Physical count of $counted units reviewed against the original record of ${original ?: "unavailable"} units. Reconciliation reviewed and approved."
+        } else {
+            "Verification records reviewed and approved."
+        }
     }
+    var approvalNotes by remember(task.id) { mutableStateOf(defaultApprovalNote) }
+    var isEditingNote by remember { mutableStateOf(false) }
+    var rejectionReason by remember { mutableStateOf("") }
+    var showReject by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = { if (!isSavingApproval) onDismiss() },
+        onDismissRequest = { if (!isSaving) onDismiss() },
         title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.VerifiedUser,
-                    contentDescription = null,
-                    tint = TealPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = "Manager Sign-Off",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
+                Text(if (showReject) "Reject Verification" else "Manager Sign-Off", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             }
         },
         text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.padding(top = 8.dp)
-            ) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.2f)),
-                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(text = "TASK TO APPROVE", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(text = task.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val instructionsText = if (task.description.startsWith("Assignee:")) {
-                            task.description.substringAfter(" | instructions: ")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (showReject) "TASK TO RETURN" else "TASK TO APPROVE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                    Text(task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(task.description.substringAfter(" | instructions: ", task.description).take(140), fontSize = 10.sp, color = AppThemeManager.slateTextMedium, maxLines = 2)
+                }
+                if (isInventoryVerification) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("VERIFICATION RESULT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                            if (counted != null) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Original: ${original?.toString() ?: "—"}", fontSize = 11.sp)
+                                    Text("Verified: $counted", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Variance: ${variance?.let { if (it > 0) "+$it" else it.toString() } ?: "—"}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                Text("Verified physical count unavailable. Approval is blocked.", fontSize = 11.sp, color = AppThemeManager.warningRed)
+                            }
+                            task.verifiedBy?.let { Text("Verified by $it", fontSize = 10.sp, color = AppThemeManager.slateTextMedium) }
+                        }
+                    }
+                }
+                if (showReject) {
+                    Text("REASON FOR REJECTION", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("Count requires rechecking", "Batch discrepancy", "Insufficient evidence").forEach { reason ->
+                            FilterChip(
+                                selected = rejectionReason == reason,
+                                onClick = { rejectionReason = reason },
+                                label = { Text(reason, fontSize = 9.sp, maxLines = 1) },
+                                modifier = Modifier.weight(1f).heightIn(min = 32.dp)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = rejectionReason,
+                        onValueChange = { rejectionReason = it },
+                        placeholder = { Text("Explain what needs correction...", fontSize = 11.sp) },
+                        minLines = 2, maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("manager_rejection_reason_input")
+                    )
+                } else {
+                    Text("Review the physical count and reconciliation before signing off.", fontSize = 10.sp, color = AppThemeManager.slateTextMedium)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().border(1.dp, AppThemeManager.unfocusedTextFieldBorder, RoundedCornerShape(8.dp)).padding(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("APPROVAL NOTE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
+                            TextButton(onClick = { isEditingNote = !isEditingNote }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                Text(if (isEditingNote) "Done" else "Edit", fontSize = 10.sp)
+                            }
+                        }
+                        if (isEditingNote) {
+                            OutlinedTextField(
+                                value = approvalNotes,
+                                onValueChange = { approvalNotes = it },
+                                minLines = 2, maxLines = 3,
+                                modifier = Modifier.fillMaxWidth().testTag("manager_approval_notes_input")
+                            )
                         } else {
-                            task.description
-                        }
-                        Text(text = instructionsText, fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
-                    }
-                }
-
-                Text(
-                    text = "As the designated Branch Manager, your signature confirms compliance audit verification. Enter administrative sign-off notes below:",
-                    fontSize = 11.sp,
-                    color = AppThemeManager.slateTextMedium
-                )
-
-                Text(
-                    text = "QUICK NOTES",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.6.sp,
-                    color = AppThemeManager.slateTextMedium
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    approvalNoteSuggestions.chunked(2).forEachIndexed { rowIndex, rowSuggestions ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowSuggestions.forEachIndexed { columnIndex, suggestion ->
-                                val isSelected = approvalNotes.trim() == suggestion.second
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { approvalNotes = suggestion.second },
-                                    label = {
-                                        Text(
-                                            text = suggestion.first,
-                                            fontSize = 11.sp,
-                                            maxLines = 2
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 44.dp)
-                                        .testTag("manager_approval_note_pill_${rowIndex * 2 + columnIndex}"),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = TealPrimary.copy(alpha = 0.14f),
-                                        selectedLabelColor = TealPrimary,
-                                        selectedLeadingIconColor = TealPrimary
-                                    )
-                                )
-                            }
-                            if (rowSuggestions.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            Text(approvalNotes, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
+                    Text("Your decision will be recorded in the task audit trail.", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
                 }
-                Text(
-                    text = "Select a suggestion or enter your own notes below. Selecting a note does not submit approval.",
-                    fontSize = 10.sp,
-                    color = AppThemeManager.slateTextMedium
-                )
-                OutlinedTextField(
-                    value = approvalNotes,
-                    onValueChange = { approvalNotes = it },
-                    label = { Text("Manager Review / Sign-off Notes", fontSize = 12.sp) },
-                    placeholder = { Text("Choose a quick note or type a custom note...") },
-                    minLines = 2,
-                    maxLines = 4,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = TealPrimary,
-                        focusedLabelColor = TealPrimary,
-                        unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("manager_approval_notes_input")
-                )
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val cleanNotes = approvalNotes.trim()
-                    isSavingApproval = true
-                    viewModel.approveOperationTask(
-                        task = task,
-                        notes = cleanNotes
-                    ) { success, msg ->
-                        isSavingApproval = false
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        if (success) {
-                            onDismiss()
+            if (showReject) {
+                TextButton(
+                    enabled = !isSaving && rejectionReason.trim().length >= 5,
+                    onClick = {
+                        isSaving = true
+                        viewModel.rejectOperationTaskApproval(task, rejectionReason.trim()) { success, msg ->
+                            isSaving = false
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            if (success) onDismiss()
                         }
                     }
-                },
-                enabled = !isSavingApproval,
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
-            ) {
-                if (isSavingApproval) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = Color.Black,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Sign-off & Approve", color = Color.Black, fontWeight = FontWeight.SemiBold)
+                ) { Text("Confirm rejection", color = AppThemeManager.warningRed, fontSize = 12.sp) }
+            } else {
+                Button(
+                    enabled = !isSaving && (!isInventoryVerification || counted != null),
+                    onClick = {
+                        isSaving = true
+                        viewModel.approveOperationTask(task, approvalNotes.trim()) { success, msg ->
+                            isSaving = false
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            if (success) onDismiss()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                ) {
+                    if (isSaving) CircularProgressIndicator(Modifier.size(14.dp), color = Color.Black, strokeWidth = 2.dp)
+                    else Text("Approve", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = {
-                        val reason = if (approvalNotes.isNotBlank()) approvalNotes.trim() else "Documentation or count discrepancy requires correction."
-                        isSavingApproval = true
-                        viewModel.rejectOperationTaskApproval(task, reason) { success, msg ->
-                            isSavingApproval = false
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            if (success) {
-                                onDismiss()
-                            }
-                        }
-                    },
-                    enabled = !isSavingApproval
-                ) {
-                    Text("Reject", color = AppThemeManager.warningRed)
+                if (!showReject) TextButton(onClick = { showReject = true }, enabled = !isSaving) {
+                    Text("Reject", color = AppThemeManager.warningRed, fontSize = 12.sp)
                 }
-                TextButton(
-                    onClick = { onDismiss() },
-                    enabled = !isSavingApproval
-                ) {
-                    Text("Cancel")
+                TextButton(onClick = { if (showReject) { showReject = false; rejectionReason = "" } else onDismiss() }, enabled = !isSaving) {
+                    Text(if (showReject) "Back" else "Cancel", fontSize = 12.sp)
                 }
             }
         }
