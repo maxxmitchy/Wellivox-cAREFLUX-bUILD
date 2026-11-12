@@ -1573,9 +1573,9 @@ private fun ManagerApprovalReviewCard(
                 Text(
                     text = task.title,
                     modifier = Modifier.weight(1f),
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
                     color = CarefluxTheme.colors.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
