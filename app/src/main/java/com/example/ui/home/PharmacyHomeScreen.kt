@@ -234,6 +234,7 @@ fun PharmacyHomeContent(
 ) {
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
     val inventoryItems by viewModel.inventoryItems.collectAsStateWithLifecycle()
+    val inventoryBatches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val claimingTaskIds by viewModel.claimingTaskIds.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
@@ -269,6 +270,7 @@ fun PharmacyHomeContent(
         connectivityState.errorMessage,
         operationTasks,
         inventoryItems,
+        inventoryBatches,
         canReviewApprovals
     ) {
         deriveQualifyingExceptions(
@@ -277,6 +279,7 @@ fun PharmacyHomeContent(
             syncFailureMessage = connectivityState.errorMessage,
             operationTasks = operationTasks,
             inventoryItems = inventoryItems,
+            inventoryBatches = inventoryBatches,
             canReviewApprovals = canReviewApprovals,
             onSyncRetryClick = onSyncRetryClick,
             onNavigateToTab = onNavigateToTab,
