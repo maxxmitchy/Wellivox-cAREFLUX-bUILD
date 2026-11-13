@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.CheckCircle
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -293,12 +295,13 @@ fun PharmacyHomeContent(
         it.exceptionData.type == OperationalExceptionType.SYNC_FAILURE
     }
 
-    // Keep the existing exception eligibility and ranking; paginate the resulting
-    // ordered queue in pairs without changing the compact two-column card layout.
+    // The home carousel is intentionally capped at the eight highest-priority
+    // exceptions. The full queue remains accessible through View All.
+    val carouselExceptions = displayExceptions.take(8)
     var attentionPage by remember { mutableIntStateOf(0) }
-    val attentionPageCount = (displayExceptions.size + 1) / 2
+    val attentionPageCount = (carouselExceptions.size + 1) / 2
     val safeAttentionPage = attentionPage.coerceIn(0, (attentionPageCount - 1).coerceAtLeast(0))
-    val visibleExceptions = displayExceptions
+    val visibleExceptions = carouselExceptions
         .drop(safeAttentionPage * 2)
         .take(2)
 
@@ -456,31 +459,40 @@ fun PharmacyHomeContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(32.dp)
                                 .testTag("needs_attention_pagination"),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(
+                            IconButton(
                                 onClick = { attentionPage = (safeAttentionPage - 1).coerceAtLeast(0) },
                                 enabled = safeAttentionPage > 0,
-                                modifier = Modifier.testTag("needs_attention_previous")
+                                modifier = Modifier.size(32.dp).testTag("needs_attention_previous")
                             ) {
-                                Text("Previous")
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Previous exceptions",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (safeAttentionPage > 0) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.35f)
+                                )
                             }
                             Text(
-                                text = "${safeAttentionPage + 1} / $attentionPageCount",
+                                text = "${safeAttentionPage + 1}/$attentionPageCount",
                                 style = CarefluxTheme.typography.metadata,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = CarefluxTheme.spacing.sm)
                             )
-                            TextButton(
-                                onClick = {
-                                    attentionPage = (safeAttentionPage + 1).coerceAtMost(attentionPageCount - 1)
-                                },
+                            IconButton(
+                                onClick = { attentionPage = (safeAttentionPage + 1).coerceAtMost(attentionPageCount - 1) },
                                 enabled = safeAttentionPage < attentionPageCount - 1,
-                                modifier = Modifier.testTag("needs_attention_next")
+                                modifier = Modifier.size(32.dp).testTag("needs_attention_next")
                             ) {
-                                Text("Next")
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = "Next exceptions",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (safeAttentionPage < attentionPageCount - 1) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.35f)
+                                )
                             }
                         }
                     }
