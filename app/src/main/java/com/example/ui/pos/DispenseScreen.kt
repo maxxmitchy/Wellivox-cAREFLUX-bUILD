@@ -153,7 +153,7 @@ private fun DispenseSessionSharedBar(
         containerColor = TealSurface,
         borderColor = TealPrimary
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(imageVector = Icons.Filled.PointOfSale, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
@@ -472,9 +472,9 @@ fun DispenseScreen(
         modifier = modifier
             .fillMaxSize()
             .background(CarefluxTheme.colors.background)
-            .padding(horizontal = CarefluxTheme.spacing.screenPadding, vertical = 8.dp)
+            .padding(horizontal = CarefluxTheme.spacing.screenPadding, vertical = 4.dp)
             .testTag("dispense_screen"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         // ZONE A: POS Header
         item {
@@ -566,7 +566,7 @@ fun DispenseScreen(
                         borderColor = MaterialTheme.colorScheme.error,
                         modifier = Modifier.testTag("ddi_warning_banner")
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Filled.Warning,
@@ -1448,7 +1448,7 @@ private fun DispenseCustomerSection(
             .fillMaxWidth()
             .testTag("customer_section")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1509,7 +1509,7 @@ private fun DispenseCustomerSection(
                         text = "Select Customer",
                         onClick = onSelectCustomerClick,
                         icon = Icons.Filled.PersonAdd,
-                        modifier = Modifier.defaultMinSize(minWidth = 180.dp),
+                        modifier = Modifier,
                         testTag = "customer_select_button"
                     )
                 }
@@ -1701,16 +1701,16 @@ private fun DispenseDeliverySection(
                 Surface(
                     selected = !needsDelivery,
                     onClick = { onDeliveryToggled(false) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(50),
                     color = if (!needsDelivery) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else CarefluxTheme.colors.surface,
                     border = BorderStroke(1.dp, if (!needsDelivery) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant),
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .defaultMinSize(minHeight = 40.dp)
                         .testTag("delivery_mode_pickup")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -1722,7 +1722,7 @@ private fun DispenseDeliverySection(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "In-Store Pickup",
+                            text = "In-store",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (!needsDelivery) FontWeight.Medium else FontWeight.Normal,
                             color = if (!needsDelivery) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
@@ -1733,12 +1733,12 @@ private fun DispenseDeliverySection(
                 Surface(
                     selected = needsDelivery,
                     onClick = { onDeliveryToggled(true) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(50),
                     color = if (needsDelivery) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else CarefluxTheme.colors.surface,
                     border = BorderStroke(1.dp, if (needsDelivery) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant),
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .defaultMinSize(minHeight = 40.dp)
                         .testTag("delivery_mode_delivery")
                 ) {
                     Row(
@@ -1754,7 +1754,7 @@ private fun DispenseDeliverySection(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Home Delivery",
+                            text = "Delivery",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (needsDelivery) FontWeight.Medium else FontWeight.Normal,
                             color = if (needsDelivery) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
@@ -1832,26 +1832,26 @@ private fun DispensePaymentSection(
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 methods.forEach { method ->
                     val isSelected = selectedMethod == method
                     Surface(
                         selected = isSelected,
                         onClick = { onMethodSelect(method) },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(50),
                         color = if (isSelected) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else CarefluxTheme.colors.surface,
                         border = BorderStroke(
                             1.dp,
                             if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant
                         ),
                         modifier = Modifier
-                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                            .defaultMinSize(minHeight = 40.dp)
                             .testTag("payment_method_$method")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (isSelected) {
@@ -1926,7 +1926,7 @@ private fun DispenseSummarySection(
         containerColor = TealSurface,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Filled.ReceiptLong,
@@ -1983,7 +1983,7 @@ private fun DispenseSummarySection(
             }
 
             HorizontalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
+                modifier = Modifier.padding(vertical = 6.dp),
                 color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f)
             )
 
