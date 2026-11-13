@@ -44,7 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -288,6 +290,15 @@ fun PharmacyHomeContent(
         it.exceptionData.type == OperationalExceptionType.SYNC_FAILURE
     }
 
+    // Keep the existing exception eligibility and ranking; paginate the resulting
+    // ordered queue in pairs without changing the compact two-column card layout.
+    var attentionPage by remember { mutableIntStateOf(0) }
+    val attentionPageCount = (displayExceptions.size + 1) / 2
+    val safeAttentionPage = attentionPage.coerceIn(0, (attentionPageCount - 1).coerceAtLeast(0))
+    val visibleExceptions = displayExceptions
+        .drop(safeAttentionPage * 2)
+        .take(2)
+
     // 2. My Work Queue Derivation (Max 3)
     val myWorkTasks = remember(operationTasks, currentUserId) {
         deriveMyWorkTasks(
@@ -412,10 +423,9 @@ fun PharmacyHomeContent(
                     }
                 }
             } else {
-                val visibleExceptions = displayExceptions.take(2)
                 // Every Needs Attention exception uses the same two-column compact grid.
-                // With one exception, the second column remains empty rather than stretching
-                // the card into a different full-width layout.
+                // A page contains at most two cards; a single remaining item stays in the
+                // first column rather than stretching into a different card layout.
                 item(key = "needs_attention_compact_grid") {
                     Row(
                         modifier = Modifier
@@ -434,6 +444,41 @@ fun PharmacyHomeContent(
                                 modifier = Modifier.weight(1f),
                                 testTag = "needs_attention_card_$index"
                             )
+                        }
+                    }
+                }
+
+                if (attentionPageCount > 1) {
+                    item(key = "needs_attention_pagination") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("needs_attention_pagination"),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = { attentionPage = (safeAttentionPage - 1).coerceAtLeast(0) },
+                                enabled = safeAttentionPage > 0,
+                                modifier = Modifier.testTag("needs_attention_previous")
+                            ) {
+                                Text("Previous")
+                            }
+                            Text(
+                                text = "${safeAttentionPage + 1} / $attentionPageCount",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = CarefluxTheme.spacing.sm)
+                            )
+                            TextButton(
+                                onClick = {
+                                    attentionPage = (safeAttentionPage + 1).coerceAtMost(attentionPageCount - 1)
+                                },
+                                enabled = safeAttentionPage < attentionPageCount - 1,
+                                modifier = Modifier.testTag("needs_attention_next")
+                            ) {
+                                Text("Next")
+                            }
                         }
                     }
                 }
