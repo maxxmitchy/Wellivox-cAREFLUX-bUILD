@@ -339,16 +339,14 @@ fun OperationalExceptionCard(
                     fontWeight = FontWeight.SemiBold,
                     color = tintColor
                 )
+                Text(
+                    text = exception.whatShouldIDo,
+                    style = CarefluxTheme.typography.body,
+                    fontWeight = FontWeight.Medium,
+                    color = CarefluxTheme.colors.onSurface,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
             }
-            Text(
-                text = exception.whatShouldIDo,
-                style = CarefluxTheme.typography.body,
-                fontWeight = FontWeight.Medium,
-                color = CarefluxTheme.colors.onSurface,
-                maxLines = if (compact) 3 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = if (compact) 8.dp else 12.dp)
-            )
 
             // The row's tallest card determines shared height; anchor shorter-card actions.
             if (compact) {
