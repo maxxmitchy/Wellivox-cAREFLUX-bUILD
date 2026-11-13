@@ -205,10 +205,10 @@ fun deriveQualifyingExceptions(
         // Prefer batch-level expiry data whenever batches exist. Fall back to the
         // legacy item-level expiry only when there is no batch lineage for the item.
         if (itemBatches.isNotEmpty()) {
-            itemBatches.forEach { batch ->
+            itemBatches.forEach batchLoop@ { batch ->
                 if (batch.stockQuantity <= 0 || batch.status == BatchStatus.QUARANTINED ||
                     batch.status == BatchStatus.DEPLETED || batch.status == BatchStatus.DAMAGED
-                ) return@forEach
+                ) return@batchLoop
 
                 val expired = batch.status == BatchStatus.EXPIRED ||
                     (batch.expiryDate > 0L && batch.expiryDate <= nowMs)
