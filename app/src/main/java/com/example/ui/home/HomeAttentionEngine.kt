@@ -154,15 +154,24 @@ fun deriveQualifyingExceptions(
     // Inventory exceptions are derived per item/batch, not one representative
     // record per category. The supplied inventory item stream is branch-scoped.
     val expiryCutoff = nowMs + HOME_EXPIRY_WINDOW_MS
+    // Index batch records once. The ViewModel exposes the all-branch batch stream,
+    // so every lookup is keyed by the inventory item's branch and stable identity.
+    val batchesByBranchAndGlobalItem = inventoryBatches
+        .filter { it.inventoryItemGlobalId.isNotBlank() }
+        .groupBy { it.branchId to it.inventoryItemGlobalId }
+    val batchesByBranchAndLocalItem = inventoryBatches
+        .groupBy { it.branchId to it.inventoryItemId }
+
     inventoryItems.forEach { item ->
-        val itemBatches = inventoryBatches.filter { batch ->
-            val sameBranch = item.branchId.isBlank() || batch.branchId == item.branchId
-            val sameItem = if (item.globalId.isNotBlank() && batch.inventoryItemGlobalId.isNotBlank()) {
-                item.globalId == batch.inventoryItemGlobalId
-            } else {
-                batch.inventoryItemId == item.id
-            }
-            sameBranch && sameItem
+        val branchKey = item.branchId
+        val itemBatches = if (item.globalId.isNotBlank()) {
+            val stableMatches = batchesByBranchAndGlobalItem[branchKey to item.globalId].orEmpty()
+            val legacyMatches = batchesByBranchAndLocalItem[branchKey to item.id]
+                .orEmpty()
+                .filter { it.inventoryItemGlobalId.isBlank() }
+            stableMatches + legacyMatches
+        } else {
+            batchesByBranchAndLocalItem[branchKey to item.id].orEmpty()
         }
 
         // P5 — stockout. A zero/negative stock position is only actionable when
