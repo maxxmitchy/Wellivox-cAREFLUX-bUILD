@@ -1570,7 +1570,7 @@ private fun DispensePrescriptionSection(
         borderColor = if (hasRegulatedItem) AppThemeManager.pendingOrange else CarefluxTheme.colors.outlineVariant,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1684,7 +1684,7 @@ private fun DispenseDeliverySection(
         borderColor = CarefluxTheme.colors.outlineVariant,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Text(
                 text = "FULFILLMENT MODE",
                 style = CarefluxTheme.typography.metadata,
@@ -1742,7 +1742,7 @@ private fun DispenseDeliverySection(
                         .testTag("delivery_mode_delivery")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -1820,7 +1820,7 @@ private fun DispensePaymentSection(
         borderColor = CarefluxTheme.colors.outlineVariant,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Text(
                 text = "SETTLEMENT & PAYMENT METHOD",
                 style = CarefluxTheme.typography.metadata,
@@ -1874,9 +1874,9 @@ private fun DispensePaymentSection(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
             Row(
                 modifier = Modifier
@@ -1943,7 +1943,7 @@ private fun DispenseSummarySection(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
