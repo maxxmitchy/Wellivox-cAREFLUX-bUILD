@@ -363,21 +363,6 @@ fun PharmacyHomeContent(
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
-                    if (displayExceptions.size > 2) {
-                        TextButton(
-                            onClick = onViewAllOperationsClick,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                .testTag("needs_attention_view_all")
-                        ) {
-                            Text(
-                                text = "View all (${displayExceptions.size})",
-                                style = CarefluxTheme.typography.buttonLabel,
-                                color = CarefluxTheme.colors.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
                 }
             }
 
