@@ -444,7 +444,7 @@ fun PharmacyHomeContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(32.dp)
+                                .height(24.dp)
                                 .testTag("needs_attention_pagination"),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -452,7 +452,7 @@ fun PharmacyHomeContent(
                             IconButton(
                                 onClick = { attentionPage = (safeAttentionPage - 1).coerceAtLeast(0) },
                                 enabled = safeAttentionPage > 0,
-                                modifier = Modifier.size(32.dp).testTag("needs_attention_previous")
+                                modifier = Modifier.size(28.dp).testTag("needs_attention_previous")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -470,7 +470,7 @@ fun PharmacyHomeContent(
                             IconButton(
                                 onClick = { attentionPage = (safeAttentionPage + 1).coerceAtMost(attentionPageCount - 1) },
                                 enabled = safeAttentionPage < attentionPageCount - 1,
-                                modifier = Modifier.size(32.dp).testTag("needs_attention_next")
+                                modifier = Modifier.size(28.dp).testTag("needs_attention_next")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
