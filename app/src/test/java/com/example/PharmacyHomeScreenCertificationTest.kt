@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.CustomerMedication
 import com.example.data.InventoryItem
+import com.example.data.BatchStatus
 import com.example.data.InventoryBatch
 import com.example.data.OperationTask
 import com.example.data.SaleTransaction
