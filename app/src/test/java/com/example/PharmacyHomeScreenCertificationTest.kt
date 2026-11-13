@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.CustomerMedication
 import com.example.data.InventoryItem
+import com.example.data.InventoryBatch
 import com.example.data.OperationTask
 import com.example.data.SaleTransaction
 import com.example.ui.PharmacyViewModel
@@ -327,6 +328,91 @@ class PharmacyHomeScreenCertificationTest {
         assertEquals(1, exceptions.size)
         assertEquals(3, exceptions[0].rank)
         assertEquals(OperationalExceptionType.UNASSIGNED_TASK, exceptions[0].exceptionData.type)
+    }
+
+
+    @Test
+    fun needsAttention_includesEveryQualifyingStockoutAndLowStockItem() {
+        val items = listOf(
+            InventoryItem(id = 1, name = "Stockout A", dosage = "", stockQuantity = 0, minRequiredStock = 5, category = "A"),
+            InventoryItem(id = 2, name = "Stockout B", dosage = "", stockQuantity = -1, minRequiredStock = 3, category = "B"),
+            InventoryItem(id = 3, name = "Low stock C", dosage = "", stockQuantity = 2, minRequiredStock = 8, category = "C"),
+            InventoryItem(id = 4, name = "Healthy D", dosage = "", stockQuantity = 20, minRequiredStock = 5, category = "D")
+        )
+        val exceptions = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = emptyList(),
+            inventoryItems = items,
+            nowMs = 1_000_000L
+        )
+        assertEquals(3, exceptions.size)
+        assertEquals(2, exceptions.count { it.exceptionData.type == OperationalExceptionType.STOCKOUT })
+        assertEquals(1, exceptions.count { it.exceptionData.type == OperationalExceptionType.LOW_STOCK })
+    }
+
+    @Test
+    fun needsAttention_includesEveryActionableTaskWithoutDuplicatingCriticalOverdueTasks() {
+        val tasks = listOf(
+            OperationTask(id = 1, title = "Critical A", description = "Act", urgency = "CRITICAL", category = "Manual"),
+            OperationTask(id = 2, title = "Critical B", description = "Act", urgency = "CRITICAL", category = "Manual"),
+            OperationTask(id = 3, title = "Overdue C", description = "Act", urgency = "HIGH", category = "Manual", dueTimestamp = 100L),
+            OperationTask(id = 4, title = "Critical overdue D", description = "Act", urgency = "CRITICAL", category = "Manual", dueTimestamp = 100L)
+        )
+        val exceptions = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = tasks,
+            inventoryItems = emptyList(),
+            nowMs = 1_000L
+        )
+        assertEquals(4, exceptions.size)
+        assertEquals(3, exceptions.count { it.rank == 3 })
+        assertEquals(1, exceptions.count { it.rank == 4 })
+        assertEquals(4, exceptions.map { it.stableKey }.distinct().size)
+    }
+
+    @Test
+    fun needsAttention_includesBatchExpiryExceptionsAndExcludesQuarantinedOrOtherBranchBatches() {
+        val item = InventoryItem(
+            id = 10, name = "Amoxicillin", dosage = "500mg", stockQuantity = 30,
+            minRequiredStock = 5, category = "Antibiotic", globalId = "item-global-a", branchId = "branch-a"
+        )
+        val batches = listOf(
+            InventoryBatch(id = 1, inventoryItemId = 10, inventoryItemGlobalId = "item-global-a", batchNumber = "EXPIRED-1", stockQuantity = 5, expiryDate = 900L, branchId = "branch-a", status = BatchStatus.ACTIVE),
+            InventoryBatch(id = 2, inventoryItemId = 10, inventoryItemGlobalId = "item-global-a", batchNumber = "SOON-1", stockQuantity = 8, expiryDate = 1_500L, branchId = "branch-a", status = BatchStatus.ACTIVE),
+            InventoryBatch(id = 3, inventoryItemId = 10, inventoryItemGlobalId = "item-global-a", batchNumber = "QUARANTINED-1", stockQuantity = 4, expiryDate = 800L, branchId = "branch-a", status = BatchStatus.QUARANTINED),
+            InventoryBatch(id = 4, inventoryItemId = 10, inventoryItemGlobalId = "item-global-a", batchNumber = "OTHER-BRANCH", stockQuantity = 6, expiryDate = 700L, branchId = "branch-b", status = BatchStatus.ACTIVE)
+        )
+        val exceptions = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = emptyList(),
+            inventoryItems = listOf(item),
+            inventoryBatches = batches,
+            nowMs = 1_000L
+        )
+        assertEquals(2, exceptions.size)
+        assertEquals(1, exceptions.count { it.exceptionData.type == OperationalExceptionType.EXPIRED_STOCK })
+        assertEquals(1, exceptions.count { it.exceptionData.type == OperationalExceptionType.EXPIRING_STOCK })
+        assertTrue(exceptions.none { it.exceptionData.whatHappened.contains("OTHER-BRANCH") })
+        assertTrue(exceptions.none { it.exceptionData.whatHappened.contains("QUARANTINED-1") })
+    }
+
+    @Test
+    fun needsAttention_usesDeterministicOrderingWithinPriority() {
+        val items = listOf(
+            InventoryItem(id = 2, name = "Zinc", dosage = "", stockQuantity = 0, minRequiredStock = 5, category = "A"),
+            InventoryItem(id = 1, name = "Aspirin", dosage = "", stockQuantity = 0, minRequiredStock = 5, category = "A")
+        )
+        val first = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = emptyList(),
+            inventoryItems = items
+        ).map { it.stableKey }
+        val second = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = emptyList(),
+            inventoryItems = items.reversed()
+        ).map { it.stableKey }
+        assertEquals(first, second)
     }
 
     // =========================================================================
