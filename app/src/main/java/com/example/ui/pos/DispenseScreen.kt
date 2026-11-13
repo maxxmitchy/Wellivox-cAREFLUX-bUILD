@@ -553,7 +553,6 @@ fun DispenseScreen(
                             onRemoveItem(item.inventoryItem.id)
                         }
                     },
-                    onRemove = { onRemoveItem(item.inventoryItem.id) },
                     onNeedRefillChange = { need -> onNeedRefillChange(item.inventoryItem.id, need) }
                 )
             }
@@ -1251,7 +1250,6 @@ internal fun DispenseCartItemRow(
     item: CartItem,
     onIncreaseQuantity: () -> Unit,
     onDecreaseQuantity: () -> Unit,
-    onRemove: () -> Unit,
     onNeedRefillChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1297,19 +1295,6 @@ internal fun DispenseCartItemRow(
                         text = "₦" + "%,.2f".format(item.inventoryItem.price) + " each",
                         style = MaterialTheme.typography.labelSmall,
                         color = CarefluxTheme.colors.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier
-                        .size(CarefluxTheme.spacing.minTouchTarget)
-                        .testTag("remove_item_${item.inventoryItem.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
-                        contentDescription = "Remove ${item.inventoryItem.name} from cart",
-                        tint = CarefluxTheme.colors.error,
-                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
