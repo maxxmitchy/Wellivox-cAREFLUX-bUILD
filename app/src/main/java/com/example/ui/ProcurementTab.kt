@@ -317,7 +317,7 @@ private fun ReorderSummaryMetric(
     Card(
         modifier = modifier.testTag(testTag),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, SlateBorderLight),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -366,7 +366,7 @@ private fun ReorderProductCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("reorder_item_${item.id}"),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, SlateBorderLight),
         shape = RoundedCornerShape(13.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -521,7 +521,7 @@ private fun ReorderPagination(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White)
+            .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
             .padding(10.dp)
             .testTag("reorder_pagination")
@@ -656,7 +656,7 @@ fun BulkTransferTabContent(
                     }
                     Card(
                         Modifier.fillMaxWidth().testTag("transfer_details_card"),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, SlateBorderLight),
                         shape = RoundedCornerShape(13.dp),
                         elevation = CardDefaults.cardElevation(0.dp)
@@ -669,7 +669,7 @@ fun BulkTransferTabContent(
                                     Modifier.fillMaxWidth().heightIn(min = 42.dp).clickable { dropdownExpanded = true }.testTag("transfer_destination_selector"),
                                     shape = RoundedCornerShape(9.dp),
                                     border = BorderStroke(1.dp, SlateBorderLight),
-                                    colors = CardDefaults.outlinedCardColors(containerColor = Color.White)
+                                    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                                 ) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
@@ -810,7 +810,7 @@ fun BulkTransferTabContent(
                     Card(
                         Modifier.fillMaxWidth().testTag("transfer_inventory_item_" + item.id),
                         shape = RoundedCornerShape(11.dp),
-                        colors = CardDefaults.cardColors(containerColor = if (chosen) TealPrimary.copy(alpha = 0.055f) else Color.White),
+                        colors = CardDefaults.cardColors(containerColor = if (chosen) TealPrimary.copy(alpha = 0.055f) else MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, if (chosen) TealPrimary.copy(alpha = 0.65f) else SlateBorderLight),
                         elevation = CardDefaults.cardElevation(0.dp)
                     ) {
@@ -880,7 +880,7 @@ fun BulkTransferTabContent(
                             add(totalPages)
                         }
                     }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(Color.White).border(1.dp, SlateBorderLight, RoundedCornerShape(11.dp)).padding(9.dp).testTag("transfer_pagination")) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surface).border(1.dp, SlateBorderLight, RoundedCornerShape(11.dp)).padding(9.dp).testTag("transfer_pagination")) {
                         Text(
                             "Showing " + ((page - 1) * pageSize + 1) + "–" + minOf(page * pageSize, filtered.size) + " of " + filtered.size + " items",
                             Modifier.align(Alignment.CenterHorizontally).padding(bottom = 7.dp), fontSize = 8.sp, color = SlateTextMedium
@@ -904,7 +904,7 @@ fun BulkTransferTabContent(
         }
 
         if (selectedTransfers.isNotEmpty()) {
-            Surface(Modifier.fillMaxWidth().testTag("transfer_selection_summary"), color = Color.White, border = BorderStroke(1.dp, SlateBorderLight), shadowElevation = 8.dp) {
+            Surface(Modifier.fillMaxWidth().testTag("transfer_selection_summary"), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, SlateBorderLight), shadowElevation = 8.dp) {
                 Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
                     Row(
                         Modifier.fillMaxWidth().clickable { summaryExpanded = !summaryExpanded }.testTag("transfer_summary_expand"),
@@ -966,7 +966,7 @@ fun BulkTransferTabContent(
     }
 
     if (showReviewSheet) {
-        ModalBottomSheet(onDismissRequest = { showReviewSheet = false }, containerColor = Color.White, modifier = Modifier.testTag("transfer_review_sheet")) {
+        ModalBottomSheet(onDismissRequest = { showReviewSheet = false }, containerColor = MaterialTheme.colorScheme.surface, modifier = Modifier.testTag("transfer_review_sheet")) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp).padding(bottom = 22.dp)) {
                 Text("Review stock transfer", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("Confirm the destination and batch quantities before sending.", fontSize = 9.sp, color = SlateTextMedium, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
