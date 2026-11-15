@@ -340,7 +340,8 @@ fun ProcurementWorkspace(
                             destinationBranches = destinationBranches,
                             onExecuteTransfer = { transfers, destBranch, reason ->
                                 viewModel.performBulkBranchTransfer(transfers, destBranch, reason)
-                            }
+                            },
+                            sourceBranchName = displayBranch
                         )
                     }
                     ProcurementSubTab.LEDGER -> {
