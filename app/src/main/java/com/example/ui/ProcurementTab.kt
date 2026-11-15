@@ -599,6 +599,19 @@ fun BulkTransferTabContent(
     val selectedTransfers = remember { mutableStateMapOf<Int, Pair<InventoryItem, Int>>() }
     val quickReasons = listOf("Expiring Stock Redistribution", "Overstock Rebalancing", "Branch Emergency Request", "Inventory Restocking")
 
+    // Reconcile pending selections if live inventory changes while this screen is open.
+    LaunchedEffect(inventory) {
+        val latestById = inventory.associateBy { it.id }
+        selectedTransfers.toMap().forEach { (id, selected) ->
+            val latest = latestById[id]
+            if (latest == null || latest.stockQuantity <= 0) {
+                selectedTransfers.remove(id)
+            } else {
+                selectedTransfers[id] = latest to selected.second.coerceIn(1, latest.stockQuantity)
+            }
+        }
+    }
+
     val selectedIds = selectedTransfers.keys.toSet()
     val available = inventory.filter { it.stockQuantity > 0 }
     val lowCount = available.count { it.isLowStock }
@@ -705,7 +718,11 @@ fun BulkTransferTabContent(
                                 }
                                 FilterChip(
                                     selected = showCustomReason,
-                                    onClick = { showCustomReason = !showCustomReason; transferReason = if (showCustomReason) customReason.trim() else "" },
+                                    onClick = {
+                                            val nextExpanded = !showCustomReason
+                                            showCustomReason = nextExpanded
+                                            transferReason = if (nextExpanded) customReason.trim() else ""
+                                        },
                                     label = { Text("Custom reason +", fontSize = 8.sp) },
                                     modifier = Modifier.height(30.dp).testTag("transfer_reason_custom"),
                                     shape = RoundedCornerShape(18.dp),
