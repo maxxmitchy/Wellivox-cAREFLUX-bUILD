@@ -168,10 +168,12 @@ fun ProcurementWorkspace(
         )
     } else {
         // Main Workspace Surface
+        val isSuggestedReordersTab = activeSubTab == ProcurementSubTab.SUGGESTED_REORDERS
         Column(
             modifier = modifier
                 .fillMaxSize()
                 .background(CarefluxTheme.colors.background)
+                .then(if (isSuggestedReordersTab) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .testTag("procurement_workspace")
         ) {
             // LAYER 1: Header / Context
@@ -293,7 +295,7 @@ fun ProcurementWorkspace(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (isSuggestedReordersTab) Modifier else Modifier.weight(1f))
                     .padding(horizontal = 12.dp)
             ) {
                 when (activeSubTab) {
@@ -325,7 +327,8 @@ fun ProcurementWorkspace(
                             ReorderTabContent(
                                 procurementList = reordersList,
                                 onExportCsv = { exportProcurementListHelper(context, reordersList) },
-                                viewModel = viewModel
+                                viewModel = viewModel,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
