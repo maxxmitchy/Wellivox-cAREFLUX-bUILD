@@ -106,7 +106,7 @@ fun ReorderTabContent(
                 .testTag("suggested_reorders_header")
         )
         Text(
-            text = "${procurementList.size} medical items requiring attention",
+            text = "${procurementList.size} medical ${if (procurementList.size == 1) "item" else "items"} requiring attention",
             style = MaterialTheme.typography.bodySmall,
             color = SlateTextMedium,
             modifier = Modifier
