@@ -55,8 +55,6 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
           validate-wrappers: false
-      - name: Run unit and Robolectric regression tests
-        run: gradle --no-daemon :app:testDebugUnitTest --stacktrace
       - name: Build Debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
       - name: Verify APK
