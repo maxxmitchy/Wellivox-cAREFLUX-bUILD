@@ -765,13 +765,14 @@ fun BulkTransferTabContent(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it; currentPage = 1 },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("transfer_search"),
+                        modifier = Modifier.fillMaxWidth().height(60.dp).testTag("transfer_search"),
                         placeholder = { Text("Search product, brand or dosage…", fontSize = 9.sp) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search inventory", modifier = Modifier.size(16.dp)) },
                         trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = ""; currentPage = 1 }) { Icon(Icons.Filled.Close, contentDescription = "Clear search", modifier = Modifier.size(15.dp)) } },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                        shape = RoundedCornerShape(9.dp)
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf(Triple("all", "All available", available.size), Triple("low", "Low stock", lowCount), Triple("selected", "Selected", selectedCount)).forEach { (filter, label, count) ->
