@@ -266,7 +266,7 @@ class ProcurementSlice1ValidationTest {
         // Navigate to Suggested Reorders
         composeTestRule.onNodeWithTag("procurement_tab_suggested_reorders").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Suggested Procurement Restocks").assertExists().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Suggested restocks").assertExists().assertIsDisplayed()
 
         // Navigate back to Purchase Orders
         composeTestRule.onNodeWithTag("procurement_tab_purchase_orders").performClick()
@@ -901,7 +901,7 @@ class ProcurementSlice1ValidationTest {
         composeTestRule.waitForIdle()
 
         // Truthful header text
-        composeTestRule.onNodeWithText("Suggested Procurement Restocks").assertExists().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Suggested restocks").assertExists().assertIsDisplayed()
         composeTestRule.onNodeWithText("1 medical item requiring attention").assertExists().assertIsDisplayed()
 
         // Metformin (below min stock) is suggested
