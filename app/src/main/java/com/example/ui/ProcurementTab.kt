@@ -971,7 +971,7 @@ fun BulkTransferTabContent(
                 Text("Review stock transfer", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("Confirm the destination and batch quantities before sending.", fontSize = 9.sp, color = SlateTextMedium, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
                 TransferReviewRow("From", sourceBranchName)
-                TransferReviewRow("Destination", selectedBranchName)
+                TransferReviewRow("Destination", selectedBranchName, valueTestTag = "transfer_review_destination")
                 TransferReviewRow("Authorization reason", transferReason)
                 TransferReviewRow("Products / total units", "$selectedCount products · $selectedUnits units")
                 Spacer(Modifier.height(8.dp))
@@ -1010,7 +1010,7 @@ fun BulkTransferTabContent(
 }
 
 @Composable
-private fun TransferReviewRow(label: String, value: String) {
+private fun TransferReviewRow(label: String, value: String, valueTestTag: String? = null) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1019,7 +1019,7 @@ private fun TransferReviewRow(label: String, value: String) {
         Text(label, fontSize = 9.sp, color = SlateTextMedium)
         Text(
             value,
-            Modifier.widthIn(max = 190.dp),
+            Modifier.widthIn(max = 190.dp).then(if (valueTestTag != null) Modifier.testTag(valueTestTag) else Modifier),
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End
