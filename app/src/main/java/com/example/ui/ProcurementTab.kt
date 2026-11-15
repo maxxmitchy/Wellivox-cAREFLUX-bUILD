@@ -944,18 +944,10 @@ fun BulkTransferTabContent(
             Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp).padding(bottom = 22.dp)) {
                 Text("Review stock transfer", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("Confirm the destination and batch quantities before sending.", fontSize = 9.sp, color = SlateTextMedium, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
-                @Composable
-                fun ReviewRow(label: String, value: String) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                        Text(label, fontSize = 9.sp, color = SlateTextMedium)
-                        Text(value, Modifier.widthIn(max = 190.dp), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
-                    }
-                    HorizontalDivider(color = SlateBorderLight)
-                }
-                ReviewRow("From", sourceBranchName)
-                ReviewRow("Destination", selectedBranchName)
-                ReviewRow("Authorization reason", transferReason)
-                ReviewRow("Products / total units", "$selectedCount products · $selectedUnits units")
+                TransferReviewRow("From", sourceBranchName)
+                TransferReviewRow("Destination", selectedBranchName)
+                TransferReviewRow("Authorization reason", transferReason)
+                TransferReviewRow("Products / total units", "$selectedCount products · $selectedUnits units")
                 Spacer(Modifier.height(8.dp))
                 Text("ITEMS TO TRANSFER", fontSize = 8.sp, letterSpacing = 0.6.sp, color = SlateTextMedium, fontWeight = FontWeight.SemiBold)
                 selectedTransfers.values.forEach { (item, qty) ->
@@ -986,6 +978,25 @@ fun BulkTransferTabContent(
             }
         }
     }
+}
+
+@Composable
+private fun TransferReviewRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(label, fontSize = 9.sp, color = SlateTextMedium)
+        Text(
+            value,
+            Modifier.widthIn(max = 190.dp),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End
+        )
+    }
+    HorizontalDivider(color = SlateBorderLight)
 }
 
 // ================= TAB 2: TRANSFER LEDGER / DOUBLE-ENTRY INVENTORY LEDGER =================
