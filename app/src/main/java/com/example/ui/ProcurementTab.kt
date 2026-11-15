@@ -60,270 +60,516 @@ fun ProcurementTabContent(
 fun ReorderTabContent(
     procurementList: List<Pair<InventoryItem, Int>>,
     onExportCsv: () -> Unit,
-    viewModel: com.example.ui.PharmacyViewModel
+    viewModel: com.example.ui.PharmacyViewModel,
+    modifier: Modifier = Modifier
 ) {
     val rescueListings by viewModel.rescueListings.collectAsStateWithLifecycle()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedFilter by rememberSaveable { mutableStateOf("All") }
+    var currentPage by rememberSaveable { mutableIntStateOf(1) }
+    val pageSize = 20
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val filteredItems = remember(procurementList, searchQuery, selectedFilter) {
+        procurementList.filter { (item, _) ->
+            val matchesSearch = searchQuery.isBlank() ||
+                item.name.contains(searchQuery.trim(), ignoreCase = true) ||
+                item.brand.contains(searchQuery.trim(), ignoreCase = true) ||
+                item.dosage.contains(searchQuery.trim(), ignoreCase = true) ||
+                item.unitForm.contains(searchQuery.trim(), ignoreCase = true)
+            val matchesFilter = when (selectedFilter) {
+                "Out of stock" -> item.stockQuantity <= 0
+                "Low stock" -> item.stockQuantity > 0
+                else -> true
+            }
+            matchesSearch && matchesFilter
+        }
+    }
+    val totalPages = ((filteredItems.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+    val safePage = currentPage.coerceIn(1, totalPages)
+    val pageItems = remember(filteredItems, safePage) {
+        filteredItems.drop((safePage - 1) * pageSize).take(pageSize)
+    }
+    val outOfStockCount = remember(procurementList) { procurementList.count { it.first.stockQuantity <= 0 } }
+    val lowStockCount = procurementList.size - outOfStockCount
+
+    Column(modifier = modifier.testTag("suggested_reorders_content")) {
         Text(
-            text = "Suggested Procurement Restocks",
+            text = "Suggested restocks",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .padding(top = 8.dp, bottom = 3.dp)
                 .testTag("suggested_reorders_header")
         )
-        val attentionCount = procurementList.size
-        val attentionLabel = if (attentionCount == 1) {
-            "1 medical item requiring attention"
-        } else {
-            "$attentionCount medical items requiring attention"
-        }
         Text(
-            text = attentionLabel,
-            style = MaterialTheme.typography.bodyMedium,
+            text = "${procurementList.size} medical items requiring attention",
+            style = MaterialTheme.typography.bodySmall,
+            color = SlateTextMedium,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .padding(bottom = 12.dp)
                 .testTag("suggested_reorders_count")
         )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            ReorderSummaryMetric(
+                value = procurementList.size.toString(),
+                label = "Needs attention",
+                modifier = Modifier.weight(1f),
+                valueColor = MaterialTheme.colorScheme.onSurface,
+                testTag = "reorder_metric_attention"
+            )
+            ReorderSummaryMetric(
+                value = outOfStockCount.toString(),
+                label = "Out of stock",
+                modifier = Modifier.weight(1f),
+                valueColor = WarningRed,
+                testTag = "reorder_metric_out_of_stock"
+            )
+            ReorderSummaryMetric(
+                value = lowStockCount.toString(),
+                label = "Low stock",
+                modifier = Modifier.weight(1f),
+                valueColor = TealPrimary,
+                testTag = "reorder_metric_low_stock"
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = {
+                    searchQuery = it
+                    currentPage = 1
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("reorder_search"),
+                placeholder = { Text("Search medicines or brands", fontSize = 10.sp, maxLines = 1) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                shape = RoundedCornerShape(10.dp)
+            )
             if (procurementList.isNotEmpty()) {
-                Button(
+                OutlinedButton(
                     onClick = onExportCsv,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TealPrimary.copy(alpha = 0.15f),
-                        contentColor = TealPrimary
-                    ),
+                    modifier = Modifier.height(42.dp).testTag("reorder_export_csv"),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.height(34.dp)
+                    shape = RoundedCornerShape(9.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TealPrimary)
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(13.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("Export", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
-        
-        Spacer(modifier = Modifier.height(8.dp))
 
-        if (procurementList.isEmpty()) {
+        Spacer(modifier = Modifier.height(9.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("All", "Out of stock", "Low stock").forEach { filter ->
+                val selected = selectedFilter == filter
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        selectedFilter = filter
+                        currentPage = 1
+                    },
+                    label = {
+                        val count = when (filter) {
+                            "Out of stock" -> outOfStockCount
+                            "Low stock" -> lowStockCount
+                            else -> procurementList.size
+                        }
+                        Text(
+                            "$filter · $count",
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                        .testTag("reorder_filter_${filter.lowercase().replace(" ", "_")}"),
+                    shape = RoundedCornerShape(18.dp),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = SlateBorderLight,
+                        selectedBorderColor = TealPrimary
+                    ),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = TealPrimary.copy(alpha = 0.12f),
+                        selectedLabelColor = TealPrimary,
+                        labelColor = SlateTextMedium
+                    )
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (filteredItems.isEmpty()) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
+                    .fillMaxWidth()
+                    .padding(vertical = 36.dp)
+                    .testTag("reorder_empty_state"),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = OKGreen.copy(alpha = 0.8f)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "All Inventories Fully Stocked",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
+                        if (procurementList.isEmpty()) "No restocks needed" else "No matching products",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "All medical items remain comfortably above their minimum required stock levels. No procurement restocks suggested.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        if (procurementList.isEmpty()) {
+                            "Your inventory is above its minimum stock levels."
+                        } else {
+                            "Try another search or change the selected filter."
+                        },
+                        fontSize = 10.sp,
                         color = SlateTextMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(0.9f)
+                        textAlign = TextAlign.Center
                     )
                 }
             }
         } else {
-            LazyColumn(
+            Text(
+                text = "Showing ${(safePage - 1) * pageSize + 1}–${minOf(safePage * pageSize, filteredItems.size)} of ${filteredItems.size}",
+                fontSize = 9.sp,
+                color = SlateTextMedium,
+                modifier = Modifier.padding(bottom = 7.dp).testTag("reorder_page_count")
+            )
+
+            Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 80.dp)
+                modifier = Modifier.testTag("reorder_items")
             ) {
-                items(procurementList) { (item, suggestedAmount) ->
+                pageItems.forEach { (item, suggestedAmount) ->
                     val matchingListing = rescueListings.find {
                         it.productName.equals(item.name, ignoreCase = true) &&
-                        it.ownerDeviceId != viewModel.deviceId &&
-                        it.status == "Available"
+                            it.ownerDeviceId != viewModel.deviceId &&
+                            it.status == "Available"
                     }
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = TealSurface),
-                        border = BorderStroke(1.dp, if (matchingListing != null) TealPrimary.copy(alpha = 0.8f) else SlateBorderLight),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = item.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .background(
-                                                    WarningRedContainerSoft,
-                                                    RoundedCornerShape(6.dp)
-                                                )
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = "Low Stock",
-                                                color = WarningRed,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "Dosage: ${item.dosage} | Form: ${item.unitForm}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
-                                    )
-                                    Text(
-                                        text = "Stock: ${item.stockQuantity} (Min: ${item.minRequiredStock})",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    if (item.brand.isNotBlank()) {
-                                        Text(
-                                            text = "Brand: ${item.brand}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TealPrimary,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                                
-                                // High density suggested restock badge
-                                Column(
-                                    horizontalAlignment = Alignment.End, 
-                                    modifier = Modifier.padding(start = 12.dp)
-                                ) {
-                                    Text(
-                                        text = "Suggested Order", 
-                                        style = MaterialTheme.typography.labelSmall, 
-                                        color = SlateTextMedium,
-                                        fontSize = 9.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .background(WarningRedContainerSoft, RoundedCornerShape(10.dp))
-                                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "+$suggestedAmount",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = WarningRed
-                                        )
-                                    }
-                                }
+                    ReorderProductCard(
+                        item = item,
+                        suggestedAmount = suggestedAmount,
+                        matchingListing = matchingListing,
+                        onClaimRescue = { listing ->
+                            viewModel.acceptRescueListing(listing) { _, msg ->
+                                Toast.makeText(
+                                    LocalContext.current,
+                                    msg,
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
+                        }
+                    )
+                }
+            }
 
-                            if (matchingListing != null) {
-                                val context = LocalContext.current
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(TealPrimary.copy(alpha = 0.08f))
-                                        .border(
-                                            width = 1.dp,
-                                            color = TealPrimary.copy(alpha = 0.3f)
-                                        )
-                                        .padding(10.dp)
-                                ) {
-                                    Column {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Lightbulb,
-                                                contentDescription = null,
-                                                tint = TealPrimary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = "Real-Time Match Alert",
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 11.sp,
-                                                color = TealTertiary
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "Another branch in ${matchingListing.ownerLga}, ${matchingListing.ownerState} listed ${matchingListing.quantity} units of this exact item for ₦${"%,.2f".format(matchingListing.sellingPrice)}!",
-                                            fontSize = 10.5.sp,
-                                            color = SlateTextMedium,
-                                            modifier = Modifier.padding(bottom = 6.dp)
-                                        )
-                                        Button(
-                                            onClick = {
-                                                viewModel.acceptRescueListing(matchingListing) { success, msg ->
-                                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-                                                }
-                                            },
-                                            shape = RoundedCornerShape(6.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = TealPrimary,
-                                                contentColor = Color.Black
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            modifier = Modifier.height(30.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.AssignmentTurnedIn,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Claim Surplus Handoff", fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                                        }
-                                    }
-                                }
-                            }
+            if (totalPages > 1) {
+                Spacer(modifier = Modifier.height(14.dp))
+                ReorderPagination(
+                    currentPage = safePage,
+                    totalPages = totalPages,
+                    totalItems = filteredItems.size,
+                    pageSize = pageSize,
+                    onPageSelected = { currentPage = it }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun ReorderSummaryMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color,
+    testTag: String
+) {
+    Card(
+        modifier = modifier.testTag(testTag),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, SlateBorderLight),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 10.dp)) {
+            Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = valueColor, maxLines = 1)
+            Text(label, fontSize = 8.sp, color = SlateTextMedium, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun ReorderStatusPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    testTag: String
+) {
+    Box(
+        modifier = Modifier
+            .width(72.dp)
+            .height(22.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(containerColor)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = contentColor,
+            fontSize = 8.sp,
+            lineHeight = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
+        )
+    }
+}
+
+@Composable
+private fun ReorderProductCard(
+    item: InventoryItem,
+    suggestedAmount: Int,
+    matchingListing: com.example.data.RescueListing?,
+    onClaimRescue: (com.example.data.RescueListing) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("reorder_item_${item.id}"),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, SlateBorderLight),
+        shape = RoundedCornerShape(13.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(11.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.name,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = listOf(item.dosage, item.unitForm).filter { it.isNotBlank() }.joinToString(" · "),
+                        fontSize = 9.sp,
+                        lineHeight = 12.sp,
+                        color = SlateTextMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (item.brand.isNotBlank()) {
+                        Text(
+                            text = "Brand: ${item.brand}",
+                            fontSize = 9.sp,
+                            lineHeight = 12.sp,
+                            color = TealPrimary,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.width(78.dp)
+                ) {
+                    val isOutOfStock = item.stockQuantity <= 0
+                    ReorderStatusPill(
+                        text = if (isOutOfStock) "Out of stock" else "Low stock",
+                        containerColor = if (isOutOfStock) WarningRedContainerSoft else Color(0xFFFFF4E2),
+                        contentColor = if (isOutOfStock) WarningRed else Color(0xFF9A641C),
+                        testTag = "reorder_status_${item.id}"
+                    )
+                    Text(
+                        text = "Suggested order",
+                        fontSize = 8.sp,
+                        lineHeight = 9.sp,
+                        color = SlateTextMedium,
+                        maxLines = 1
+                    )
+                    ReorderStatusPill(
+                        text = "+$suggestedAmount",
+                        containerColor = TealSurface,
+                        contentColor = TealPrimary,
+                        testTag = "reorder_quantity_${item.id}"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(9.dp))
+            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.75f))
+            Spacer(modifier = Modifier.height(7.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Stock ${item.stockQuantity}  ·  Min ${item.minRequiredStock}",
+                    fontSize = 9.sp,
+                    color = SlateTextMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                if (matchingListing != null) {
+                    Text(
+                        text = "Surplus available",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TealPrimary
+                    )
+                }
+            }
+
+            if (matchingListing != null) {
+                val context = LocalContext.current
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = TealPrimary.copy(alpha = 0.07f),
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.18f))
+                ) {
+                    Column(modifier = Modifier.padding(9.dp)) {
+                        Text(
+                            text = "Available from another branch",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TealPrimary
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "${matchingListing.quantity} units in ${matchingListing.ownerLga}, ${matchingListing.ownerState} · ₦${"%,.2f".format(matchingListing.sellingPrice)}",
+                            fontSize = 9.sp,
+                            color = SlateTextMedium
+                        )
+                        TextButton(
+                            onClick = { onClaimRescue(matchingListing) },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                            modifier = Modifier.align(Alignment.Start).height(30.dp)
+                        ) {
+                            Text("Claim surplus handoff →", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReorderPagination(
+    currentPage: Int,
+    totalPages: Int,
+    totalItems: Int,
+    pageSize: Int,
+    onPageSelected: (Int) -> Unit
+) {
+    val visiblePages = buildList<Int?> {
+        if (totalPages <= 5) {
+            addAll(1..totalPages)
+        } else {
+            val start = (currentPage - 1).coerceAtLeast(2)
+            val end = (currentPage + 1).coerceAtMost(totalPages - 1)
+            add(1)
+            if (start > 2) add(null)
+            (start..end).forEach { add(it) }
+            if (end < totalPages - 1) add(null)
+            add(totalPages)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
+            .padding(10.dp)
+            .testTag("reorder_pagination")
+    ) {
+        val firstItem = (currentPage - 1) * pageSize + 1
+        val lastItem = minOf(currentPage * pageSize, totalItems)
+        Text(
+            text = "Showing $firstItem–$lastItem of $totalItems items",
+            fontSize = 9.sp,
+            color = SlateTextMedium,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = { onPageSelected(currentPage - 1) },
+                enabled = currentPage > 1,
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                modifier = Modifier.sizeIn(minWidth = 30.dp, minHeight = 30.dp).testTag("reorder_page_previous")
+            ) { Text("‹", fontSize = 16.sp) }
+            visiblePages.forEach { page ->
+                if (page == null) {
+                    Text("…", fontSize = 10.sp, color = SlateTextMedium, modifier = Modifier.padding(horizontal = 2.dp))
+                } else {
+                    val selected = page == currentPage
+                    TextButton(
+                        onClick = { onPageSelected(page) },
+                        contentPadding = PaddingValues(0.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            containerColor = if (selected) TealPrimary else Color.Transparent,
+                            contentColor = if (selected) Color.White else SlateTextMedium
+                        ),
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .testTag("reorder_page_$page")
+                    ) {
+                        Text(page.toString(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            TextButton(
+                onClick = { onPageSelected(currentPage + 1) },
+                enabled = currentPage < totalPages,
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                modifier = Modifier.sizeIn(minWidth = 30.dp, minHeight = 30.dp).testTag("reorder_page_next")
+            ) { Text("›", fontSize = 16.sp) }
         }
     }
 }
