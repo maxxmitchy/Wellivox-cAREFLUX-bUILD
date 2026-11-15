@@ -157,7 +157,7 @@ fun ReorderTabContent(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .heightIn(min = 56.dp)
                     .testTag("reorder_search"),
                 placeholder = { Text("Search medicines or brands", fontSize = 10.sp, maxLines = 1) },
                 singleLine = true,
@@ -765,7 +765,7 @@ fun BulkTransferTabContent(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it; currentPage = 1 },
-                        modifier = Modifier.fillMaxWidth().height(43.dp).testTag("transfer_search"),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("transfer_search"),
                         placeholder = { Text("Search product, brand or dosage…", fontSize = 9.sp) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search inventory", modifier = Modifier.size(16.dp)) },
                         trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = ""; currentPage = 1 }) { Icon(Icons.Filled.Close, contentDescription = "Clear search", modifier = Modifier.size(15.dp)) } },
