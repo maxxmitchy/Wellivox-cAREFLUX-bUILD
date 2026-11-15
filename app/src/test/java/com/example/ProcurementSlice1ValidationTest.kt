@@ -333,7 +333,7 @@ class ProcurementSlice1ValidationTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Review stock transfer").assertExists()
         composeTestRule.onNodeWithText("Lekki Branch").assertExists()
-        composeTestRule.onNodeWithText("Ikoyi Branch", substring = false).assertExists()
+        composeTestRule.onNodeWithTag("transfer_review_destination").assertTextEquals("Ikoyi Branch")
         composeTestRule.onNodeWithTag("transfer_review_confirm").performClick()
         composeTestRule.waitForIdle()
 
