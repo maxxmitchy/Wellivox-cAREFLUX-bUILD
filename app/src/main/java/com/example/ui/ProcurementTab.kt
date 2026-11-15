@@ -946,7 +946,16 @@ fun BulkTransferTabContent(
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(if (selectedBranchName.isBlank()) "Destination not selected" else "Destination: $selectedBranchName", fontSize = 8.sp, color = SlateTextMedium)
-                            TextButton(onClick = { selectedTransfers.clear(); summaryExpanded = false }, modifier = Modifier.testTag("transfer_summary_clear"), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                            TextButton(
+                                onClick = {
+                                    selectedTransfers.clear()
+                                    summaryExpanded = false
+                                    if (activeFilter == "selected") activeFilter = "all"
+                                    currentPage = 1
+                                },
+                                modifier = Modifier.testTag("transfer_summary_clear"),
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) {
                                 Text("Clear all", fontSize = 8.sp, color = WarningRed)
                             }
                         }
@@ -986,6 +995,9 @@ fun BulkTransferTabContent(
                         customReason = ""
                         showCustomReason = false
                         summaryExpanded = false
+                        activeFilter = "all"
+                        currentPage = 1
+                        searchQuery = ""
                         showReviewSheet = false
                     },
                     modifier = Modifier.fillMaxWidth().height(42.dp).testTag("transfer_review_confirm"),
