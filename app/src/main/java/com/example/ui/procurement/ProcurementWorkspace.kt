@@ -323,7 +323,7 @@ fun ProcurementWorkspace(
                         )
                     }
                     ProcurementSubTab.SUGGESTED_REORDERS -> {
-                        Box(modifier = Modifier.fillMaxSize().testTag("suggested_reorders_view")) {
+                        Box(modifier = Modifier.fillMaxWidth().testTag("suggested_reorders_view")) {
                             ReorderTabContent(
                                 procurementList = reordersList,
                                 onExportCsv = { exportProcurementListHelper(context, reordersList) },
