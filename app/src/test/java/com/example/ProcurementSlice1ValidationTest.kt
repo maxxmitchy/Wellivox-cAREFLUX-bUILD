@@ -396,11 +396,15 @@ class ProcurementSlice1ValidationTest {
         composeTestRule.onNodeWithTag("transfer_inventory_item_21").assertExists()
         composeTestRule.onNodeWithText("1 item selected · 1 unit").assertExists()
 
+        composeTestRule.onNodeWithTag("bulk_transfer_scroll_content")
+            .performScrollToNode(hasTestTag("transfer_filter_selected"))
         composeTestRule.onNodeWithTag("transfer_filter_selected").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("transfer_inventory_item_1").assertExists()
         composeTestRule.onNodeWithTag("transfer_inventory_item_21").assertDoesNotExist()
 
+        composeTestRule.onNodeWithTag("bulk_transfer_scroll_content")
+            .performScrollToNode(hasTestTag("transfer_search"))
         composeTestRule.onNodeWithTag("transfer_search").performTextInput("Transfer Medicine 1")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("transfer_inventory_item_1").assertExists()
