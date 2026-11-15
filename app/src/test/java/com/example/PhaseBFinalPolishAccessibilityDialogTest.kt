@@ -182,7 +182,6 @@ class PhaseBFinalPolishAccessibilityDialogTest {
 
         var decreased = false
         var increased = false
-        var removed = false
 
         composeTestRule.setContent {
             MyApplicationTheme {
@@ -190,7 +189,6 @@ class PhaseBFinalPolishAccessibilityDialogTest {
                     item = cartItem,
                     onIncreaseQuantity = { increased = true },
                     onDecreaseQuantity = { decreased = true },
-                    onRemove = { removed = true },
                     onNeedRefillChange = {}
                 )
             }
@@ -206,16 +204,13 @@ class PhaseBFinalPolishAccessibilityDialogTest {
         incNode.assertContentDescriptionEquals("Increase quantity for Ibuprofen")
         incNode.assertHeightIsAtLeast(32.dp)
 
-        val removeNode = composeTestRule.onNodeWithTag("remove_item_201")
-        removeNode.assertIsDisplayed()
-        removeNode.assertContentDescriptionEquals("Remove Ibuprofen from cart")
-        removeNode.assertHeightIsAtLeast(32.dp)
+        // Cart removal is handled by the parent when quantity is reduced from one
+        // to zero; the row intentionally exposes no separate remove action.
+        composeTestRule.onNodeWithTag("remove_item_201").assertDoesNotExist()
 
         decNode.performClick()
         assertTrue(decreased)
         incNode.performClick()
         assertTrue(increased)
-        removeNode.performClick()
-        assertTrue(removed)
     }
 }
