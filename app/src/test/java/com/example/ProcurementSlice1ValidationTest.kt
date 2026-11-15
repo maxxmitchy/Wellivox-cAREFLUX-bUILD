@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
+import com.example.ui.BulkTransferTabContent
 import com.example.ui.procurement.ProcurementWorkspace
 import com.example.ui.procurement.PurchaseOrderDetailSheet
 import com.example.ui.theme.MyApplicationTheme
@@ -272,6 +273,138 @@ class ProcurementSlice1ValidationTest {
         composeTestRule.onNodeWithTag("procurement_tab_purchase_orders").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("purchase_orders_view").assertExists().assertIsDisplayed()
+    }
+
+    private fun transferTestItem(id: Int, stock: Int = 5, minimum: Int = 2): InventoryItem {
+        return InventoryItem(
+            id = id,
+            name = "Transfer Medicine $id",
+            dosage = "40 mg",
+            stockQuantity = stock,
+            minRequiredStock = minimum,
+            category = "Test",
+            batchNumber = "BATCH-$id",
+            brand = "Careflux Labs",
+            unitForm = "Tablet",
+            branchId = testBranchId,
+            originatingUserUid = testUserUid
+        )
+    }
+
+    // =========================================================================
+    // SECTION B: INTER-BRANCH TRANSFER UI REGRESSION COVERAGE
+    // =========================================================================
+
+    @Test
+    fun bulkTransfer_requiresDestinationAndReason_thenReviewsAndExecutesExactSelection() {
+        var executedTransfers: List<Pair<InventoryItem, Int>>? = null
+        var executedDestination = ""
+        var executedReason = ""
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                BulkTransferTabContent(
+                    inventory = listOf(transferTestItem(id = 1, stock = 3)),
+                    destinationBranches = listOf(
+                        mapOf("id" to "BRANCH_IKOYI", "name" to "Ikoyi Branch", "location" to "Lagos")
+                    ),
+                    onExecuteTransfer = { transfers, destination, reason ->
+                        executedTransfers = transfers
+                        executedDestination = destination
+                        executedReason = reason
+                    },
+                    sourceBranchName = "Lekki Branch"
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("transfer_item_select_1").performClick()
+        composeTestRule.onNodeWithTag("transfer_review_button").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("transfer_reason_0").performClick()
+        composeTestRule.onNodeWithTag("transfer_review_button").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("transfer_destination_selector").performClick()
+        composeTestRule.onNodeWithTag("transfer_destination_option_0").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("transfer_review_button").assertIsEnabled().performClick()
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Review stock transfer").assertExists()
+        composeTestRule.onNodeWithText("Lekki Branch").assertExists()
+        composeTestRule.onNodeWithText("Ikoyi Branch").assertExists()
+        composeTestRule.onNodeWithTag("transfer_review_confirm").performClick()
+        composeTestRule.waitForIdle()
+
+        assertNotNull("Confirming the review sheet must execute the transfer callback", executedTransfers)
+        assertEquals(1, executedTransfers!!.size)
+        assertEquals(1, executedTransfers!![0].second)
+        assertEquals("Ikoyi Branch", executedDestination)
+        assertEquals("Expiring Stock Redistribution", executedReason)
+        composeTestRule.onNodeWithTag("transfer_selection_summary").assertDoesNotExist()
+    }
+
+    @Test
+    fun bulkTransfer_quantityControlsRespectBatchStockAndSummaryCanClearSelection() {
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                BulkTransferTabContent(
+                    inventory = listOf(transferTestItem(id = 2, stock = 2)),
+                    destinationBranches = emptyList(),
+                    onExecuteTransfer = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("transfer_item_select_2").performClick()
+        composeTestRule.onNodeWithTag("transfer_quantity_plus_2").performClick()
+        composeTestRule.onNodeWithTag("transfer_quantity_value_2").assertTextEquals("2")
+        composeTestRule.onNodeWithTag("transfer_quantity_plus_2").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("transfer_quantity_minus_2").performClick()
+        composeTestRule.onNodeWithTag("transfer_quantity_value_2").assertTextEquals("1")
+        composeTestRule.onNodeWithTag("transfer_quantity_minus_2").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("transfer_summary_expand").performClick()
+        composeTestRule.onNodeWithTag("transfer_summary_details").assertExists()
+        composeTestRule.onNodeWithTag("transfer_summary_clear").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("transfer_selection_summary").assertDoesNotExist()
+    }
+
+    @Test
+    fun bulkTransfer_searchAndFiltersResetPaginationAndSelectionPersistsAcrossPages() {
+        val inventory = (1..25).map { transferTestItem(id = it, stock = 10, minimum = 2) }
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                BulkTransferTabContent(
+                    inventory = inventory,
+                    destinationBranches = emptyList(),
+                    onExecuteTransfer = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("transfer_item_select_1").performClick()
+        composeTestRule.onNodeWithTag("bulk_transfer_scroll_content")
+            .performScrollToNode(hasTestTag("transfer_page_2"))
+        composeTestRule.onNodeWithTag("transfer_page_2").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("transfer_inventory_item_21").assertExists()
+        composeTestRule.onNodeWithText("1 item selected · 1 unit").assertExists()
+
+        composeTestRule.onNodeWithTag("transfer_filter_selected").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("transfer_inventory_item_1").assertExists()
+        composeTestRule.onNodeWithTag("transfer_inventory_item_21").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("transfer_search").performTextInput("Transfer Medicine 1")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("transfer_inventory_item_1").assertExists()
+        composeTestRule.onNodeWithTag("transfer_inventory_item_10").assertDoesNotExist()
     }
 
     // =========================================================================
