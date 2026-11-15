@@ -323,7 +323,6 @@ fun OperationsOverviewView(
                         CarefluxButton(
                             text = "Log Temperature",
                             onClick = onOpenColdChainDialog,
-                            icon = Icons.Default.Add,
                             modifier = Modifier.fillMaxWidth().testTag("btn_log_temp_overview")
                         )
                     }
