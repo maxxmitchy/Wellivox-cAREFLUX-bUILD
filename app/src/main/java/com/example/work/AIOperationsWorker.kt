@@ -340,11 +340,9 @@ class AIOperationsWorker(
             return Result.success()
         }
 
-        // 2. Peak Rush Suppressor (12 PM - 2 PM)
-        if (isPeakRush) {
-            return Result.success()
-        }
-
+        // Inventory evaluation continues during peak dispensing hours. Notification
+        // delivery policy can suppress routine interruptions while critical stock alerts
+        // remain eligible for delivery.
         // Filter medications due for refill
         val sevenDaysMs = 7L * 24 * 60 * 60 * 1000
         val dueRefills = validMeds
@@ -369,54 +367,59 @@ class AIOperationsWorker(
             }
             .sortedBy { if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity }
 
-        // Periodic product spotlights: rotate through genuinely stocked products and
-        // products with a known stock-out, rather than sending only a daily digest.
-        val inStockSpotlights = countableInventory.sortedBy { it.name.lowercase() }
-        val outOfStockSpotlights = inventory.filter { item ->
-            (hasBatchRecords(item) && saleableBatchQuantity(item) == 0) ||
-                (!hasBatchRecords(item) && item.stockQuantity <= 0 && item.isLowStock)
-        }.distinctBy { it.globalId.ifBlank { "local-${it.id}" } }.sortedBy { it.name.lowercase() }
-        val lastStockSpotlightAt = prefs.getLong("last_stock_spotlight_at_${branchId}", 0L)
-        val stockSpotlightIntervalMs = 60L * 60 * 1000
+        // High-value inventory coverage: prioritize stock-outs and low-stock products.
+        // Never spend a notification slot spotlighting healthy, in-stock inventory.
+        val stockAttentionCandidates = lowStockItems
+            .distinctBy { it.globalId.ifBlank { "local-${it.id}" } }
+            .sortedWith(
+                compareBy<com.example.data.InventoryItem> {
+                    if ((if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity) <= 0) 0 else 1
+                }.thenBy {
+                    if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity
+                }.thenBy { it.name.lowercase() }
+            )
+        val lastStockDigestAt = prefs.getLong("last_stock_attention_digest_at_${branchId}", 0L)
+        val stockDigestIntervalMs = 2L * 60 * 60 * 1000
+        val stockDigestSize = 10
         if (com.example.util.OperationsTaskNotificationPolicy.isWithinOperationalHours(now) &&
-            now - lastStockSpotlightAt >= stockSpotlightIntervalMs &&
-            (inStockSpotlights.isNotEmpty() || outOfStockSpotlights.isNotEmpty())
+            now - lastStockDigestAt >= stockDigestIntervalMs &&
+            stockAttentionCandidates.isNotEmpty()
         ) {
-            val preferredType = prefs.getString("next_stock_spotlight_type_${branchId}", "OUT")
-            val useOutOfStock = when {
-                preferredType == "IN" && inStockSpotlights.isEmpty() -> true
-                preferredType == "OUT" && outOfStockSpotlights.isEmpty() -> false
-                preferredType == "IN" -> false
-                else -> true
+            val indexKey = "stock_attention_digest_index_${branchId}"
+            val startIndex = prefs.getInt(indexKey, 0).coerceAtLeast(0) % stockAttentionCandidates.size
+            val selected = (0 until minOf(stockDigestSize, stockAttentionCandidates.size)).map { offset ->
+                stockAttentionCandidates[(startIndex + offset) % stockAttentionCandidates.size]
             }
-            val candidates = if (useOutOfStock) outOfStockSpotlights else inStockSpotlights
-            val indexKey = if (useOutOfStock) "stock_spotlight_out_index_${branchId}" else "stock_spotlight_in_index_${branchId}"
-            val index = (prefs.getInt(indexKey, -1) + 1) % candidates.size
-            val item = candidates[index]
-            val quantity = if (hasBatchRecords(item)) saleableBatchQuantity(item) else item.stockQuantity.coerceAtLeast(0)
-            val title = if (useOutOfStock) "Out of stock: ${item.name}" else "In stock: ${item.name}"
-            val dosage = item.dosage.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-            val content = if (useOutOfStock) {
-                "${item.name}$dosage currently has no saleable stock. Review availability and arrange replenishment."
-            } else {
-                "${item.name}$dosage has $quantity units available. Minimum stock: ${item.minRequiredStock}. Open inventory to review."
+            val outCount = selected.count {
+                (if (hasBatchRecords(it)) saleableBatchQuantity(it) else it.stockQuantity) <= 0
+            }
+            val lowCount = selected.size - outCount
+            val preview = selected.joinToString("; ") { item ->
+                val quantity = if (hasBatchRecords(item)) saleableBatchQuantity(item) else item.stockQuantity
+                "${item.name}: ${quantity.coerceAtLeast(0)} left (min ${item.minRequiredStock})"
+            }
+            val remaining = (stockAttentionCandidates.size - selected.size).coerceAtLeast(0)
+            val title = "Stock attention: ${selected.size} products ($outCount out, $lowCount low)"
+            val message = buildString {
+                append(preview)
+                if (remaining > 0) append("; plus $remaining more awaiting review")
+                append(". Review stock and replenish where appropriate.")
             }
             val dispatched = showNotification(
                 context = context,
                 title = title,
-                content = content,
+                content = message,
                 targetTab = "inventory",
                 targetSubTab = "stock",
-                urgency = com.example.util.NotificationUrgency.STANDARD,
+                urgency = if (outCount > 0) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
                 targetBranchId = branchId,
-                dedupKey = "stock_spotlight_${branchId}_${if (useOutOfStock) "out" else "in"}_${item.globalId.ifBlank { item.id.toString() }}",
+                dedupKey = "stock_attention_digest_${branchId}_${now / stockDigestIntervalMs}",
                 bypassPeakRushWindow = true
             )
             if (dispatched) {
                 prefs.edit()
-                    .putLong("last_stock_spotlight_at_${branchId}", now)
-                    .putInt(indexKey, index)
-                    .putString("next_stock_spotlight_type_${branchId}", if (useOutOfStock) "IN" else "OUT")
+                    .putLong("last_stock_attention_digest_at_${branchId}", now)
+                    .putInt(indexKey, (startIndex + selected.size) % stockAttentionCandidates.size)
                     .apply()
             }
         }
@@ -633,71 +636,49 @@ class AIOperationsWorker(
             }
         }
 
-        // 6a. Morning Short-Dated & Expiry Warning (10:00 AM – 10:59 AM)
-        if (isMorningExpiry && expiringBatches.isNotEmpty()) {
-            val lastSent = prefs.getString("last_morning_expiry_date", "")
-            if (lastSent != todayStr) {
-                val lastExpiryIndex = prefs.getInt("last_expiry_notification_index", -1)
-                val currentExpiryIndex = (lastExpiryIndex + 1) % expiringBatches.size
-                prefs.edit().putInt("last_expiry_notification_index", currentExpiryIndex).apply()
-
-                val targetBatch = expiringBatches[currentExpiryIndex]
-                val targetItem = targetBatch.item
-                val batch = targetBatch.batch
-                val isExpired = batch.expiryDate in 1L..now
-                val title = "🌅 Morning " + RefillNotificationSchedule.formatExpiryTitle(targetItem.name, batch.expiryDate)
-                val text = RefillNotificationSchedule.formatExpiryMessage(
-                    medicationName = targetItem.name,
-                    dosage = targetItem.dosage,
-                    batchNo = batch.batchNumber,
-                    expiryDateMs = batch.expiryDate,
-                    qtyLeft = batch.stockQuantity
-                )
-                val dispatched = showNotification(
-                    context, title, text, 
-                    targetTab = "operations", targetSubTab = "exceptions",
-                    urgency = if (isExpired) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
-                    targetRole = "Pharmacist",
-                    dedupKey = "morning_expiry_${todayStr}_${batch.globalId.ifBlank { batch.batchNumber }}"
-                )
-                if (dispatched) {
-                    prefs.edit().putString("last_morning_expiry_date", todayStr).apply()
-                }
+        // 6. Short-dated and expiry coverage: notify on a meaningful batch of
+        // affected products per window instead of surfacing only one batch per day.
+        fun dispatchExpiryDigest(windowKey: String, titlePrefix: String) {
+            if (expiringBatches.isEmpty()) return
+            val lastSent = prefs.getString("last_${windowKey}_expiry_date", "")
+            if (lastSent == todayStr) return
+            val indexKey = "expiry_digest_index_${branchId}"
+            val startIndex = prefs.getInt(indexKey, 0).coerceAtLeast(0) % expiringBatches.size
+            val selected = (0 until minOf(10, expiringBatches.size)).map { offset ->
+                expiringBatches[(startIndex + offset) % expiringBatches.size]
+            }
+            val expiredCount = selected.count { it.batch.expiryDate in 1L..now }
+            val preview = selected.joinToString("; ") { candidate ->
+                val batch = candidate.batch
+                val date = java.text.SimpleDateFormat("dd MMM", java.util.Locale.getDefault())
+                    .format(java.util.Date(batch.expiryDate))
+                "${candidate.item.name} (batch ${batch.batchNumber.ifBlank { "N/A" }}): ${batch.stockQuantity} units, $date"
+            }
+            val remaining = (expiringBatches.size - selected.size).coerceAtLeast(0)
+            val title = "$titlePrefix: ${selected.size} batches need review"
+            val message = buildString {
+                append(preview)
+                if (remaining > 0) append("; plus $remaining more batches")
+                append(if (expiredCount > 0) ". $expiredCount batch(es) are already expired. Quarantine immediately." else ". Review, discount or redistribute before expiry.")
+            }
+            val dispatched = showNotification(
+                context, title, message,
+                targetTab = "operations", targetSubTab = "exceptions",
+                urgency = if (expiredCount > 0) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
+                targetRole = "Pharmacist",
+                targetBranchId = branchId,
+                dedupKey = "${windowKey}_expiry_digest_${todayStr}_${branchId}",
+                bypassPeakRushWindow = true
+            )
+            if (dispatched) {
+                prefs.edit()
+                    .putString("last_${windowKey}_expiry_date", todayStr)
+                    .putInt(indexKey, (startIndex + selected.size) % expiringBatches.size)
+                    .apply()
             }
         }
-
-        // 6b. Afternoon Short-Dated & Expiry Warning (4:00 PM – 5:59 PM)
-        if (isPriorityExpiry && expiringBatches.isNotEmpty()) {
-            val lastSent = prefs.getString("last_afternoon_expiry_date", "")
-            if (lastSent != todayStr) {
-                val lastExpiryIndex = prefs.getInt("last_expiry_notification_index", -1)
-                val currentExpiryIndex = (lastExpiryIndex + 1) % expiringBatches.size
-                prefs.edit().putInt("last_expiry_notification_index", currentExpiryIndex).apply()
-
-                val targetBatch = expiringBatches[currentExpiryIndex]
-                val targetItem = targetBatch.item
-                val batch = targetBatch.batch
-                val isExpired = batch.expiryDate in 1L..now
-                val title = "🌆 Afternoon " + RefillNotificationSchedule.formatExpiryTitle(targetItem.name, batch.expiryDate)
-                val text = RefillNotificationSchedule.formatExpiryMessage(
-                    medicationName = targetItem.name,
-                    dosage = targetItem.dosage,
-                    batchNo = batch.batchNumber,
-                    expiryDateMs = batch.expiryDate,
-                    qtyLeft = batch.stockQuantity
-                )
-                val dispatched = showNotification(
-                    context, title, text, 
-                    targetTab = "operations", targetSubTab = "exceptions",
-                    urgency = if (isExpired) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
-                    targetRole = "Pharmacist",
-                    dedupKey = "afternoon_expiry_${todayStr}_${batch.globalId.ifBlank { batch.batchNumber }}"
-                )
-                if (dispatched) {
-                    prefs.edit().putString("last_afternoon_expiry_date", todayStr).apply()
-                }
-            }
-        }
+        if (isMorningExpiry) dispatchExpiryDigest("morning", "Expiry watch")
+        if (isPriorityExpiry) dispatchExpiryDigest("afternoon", "Expiry follow-up")
 
         // 7a. Pre-Closing Audit (8:00 PM – 8:59 PM)
         if (isEveningAudit) {
