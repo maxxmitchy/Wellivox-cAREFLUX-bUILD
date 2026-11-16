@@ -28,6 +28,8 @@ object OperationsTaskNotificationPolicy {
         reminderIntervalMs: Long = REMINDER_INTERVAL_MS
     ): Boolean {
         if (now < createdAt) return false
+        val firstReminderDue = now - createdAt >= reminderIntervalMs
+        if (!firstReminderDue) return false
         return lastNotifiedAt <= 0L || now - lastNotifiedAt >= reminderIntervalMs
     }
 
