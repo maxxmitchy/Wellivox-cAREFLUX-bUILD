@@ -313,7 +313,6 @@ class AIOperationsWorker(
         val isMorningReconcile = RefillNotificationSchedule.isMorningStockReconciliationWindow(now)
         val isMorningExpiry = RefillNotificationSchedule.isMorningExpiryWindow(now)
         val isPriorityRefill = RefillNotificationSchedule.isPriorityRefillWindow(now)
-        val isPeakRush = RefillNotificationSchedule.isPeakRushWindow(now)
         val isAfternoonRestock = RefillNotificationSchedule.isAfternoonRestockWindow(now)
         val isPriorityExpiry = RefillNotificationSchedule.isPriorityExpiryWindow(now)
         val isEveningTaskDelegation = RefillNotificationSchedule.isEveningTaskDelegationWindow(now)
@@ -379,7 +378,7 @@ class AIOperationsWorker(
                 }.thenBy { it.name.lowercase() }
             )
         val lastStockDigestAt = prefs.getLong("last_stock_attention_digest_at_${branchId}", 0L)
-        val stockDigestIntervalMs = 2L * 60 * 60 * 1000
+        val stockDigestIntervalMs = 90L * 60 * 1000
         val stockDigestSize = 10
         if (com.example.util.OperationsTaskNotificationPolicy.isWithinOperationalHours(now) &&
             now - lastStockDigestAt >= stockDigestIntervalMs &&
@@ -601,40 +600,9 @@ class AIOperationsWorker(
             }
         }
 
-        // 5. Low-Stock & Reorder Audit (2:00 PM – 3:59 PM)
-        if (isAfternoonRestock && lowStockItems.isNotEmpty()) {
-            val lastSent = prefs.getString("last_afternoon_restock_date", "")
-            if (lastSent != todayStr) {
-                // A useful digest is more actionable than rotating through only one
-                // low-stock product per day while other shortages remain unseen.
-                val outOfStockCount = lowStockItems.count { it.stockQuantity <= 0 }
-                val title = if (outOfStockCount > 0) {
-                    "Restock review: ${lowStockItems.size} products ($outOfStockCount out of stock)"
-                } else {
-                    "Restock review: ${lowStockItems.size} products need attention"
-                }
-                val preview = lowStockItems.take(3).joinToString("; ") { item ->
-                    val dosage = item.dosage.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
-                    "${item.name}$dosage: ${item.stockQuantity} units (minimum ${item.minRequiredStock})"
-                }
-                val remainingCount = (lowStockItems.size - 3).coerceAtLeast(0)
-                val text = buildString {
-                    append("Review stock and create purchase orders where needed. ")
-                    append(preview)
-                    if (remainingCount > 0) append("; plus $remainingCount more product(s)")
-                    append(". Tap to review inventory and restock priorities.")
-                }
-                val dispatched = showNotification(
-                    context, title, text,
-                    targetTab = "inventory", targetSubTab = "stock",
-                    urgency = if (outOfStockCount > 0) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
-                    dedupKey = "lowstock_digest_$todayStr"
-                )
-                if (dispatched) {
-                    prefs.edit().putString("last_afternoon_restock_date", todayStr).apply()
-                }
-            }
-        }
+        // Routine stock coverage is handled by the rotating priority digest above.
+        // Avoid a second once-daily low-stock alert duplicating that same queue.
+
 
         // 6. Short-dated and expiry coverage: notify on a meaningful batch of
         // affected products per window instead of surfacing only one batch per day.
