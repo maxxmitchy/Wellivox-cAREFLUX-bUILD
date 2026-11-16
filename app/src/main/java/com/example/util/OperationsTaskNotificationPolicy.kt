@@ -7,9 +7,9 @@ import com.example.data.OperationTask
  * The worker persists dispatch timestamps; this policy only decides when an alert is due.
  */
 object OperationsTaskNotificationPolicy {
-    const val REMINDER_INTERVAL_MS = 15L * 60 * 1000
-    const val ESCALATION_AFTER_MS = 30L * 60 * 1000
-    const val CLAIMED_TASK_REMINDER_INTERVAL_MS = 30L * 60 * 1000
+    const val REMINDER_INTERVAL_MS = 6L * 60 * 60 * 1000
+    const val ESCALATION_AFTER_MS = 24L * 60 * 60 * 1000
+    const val CLAIMED_TASK_REMINDER_INTERVAL_MS = 8L * 60 * 60 * 1000
 
     fun isClaimedAndAwaitingWork(task: OperationTask, branchId: String): Boolean =
         branchId.isNotBlank() && task.branchId == branchId && !task.isCompleted &&
