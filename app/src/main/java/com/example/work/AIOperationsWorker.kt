@@ -368,7 +368,10 @@ class AIOperationsWorker(
 
         // High-value inventory coverage: prioritize stock-outs and low-stock products.
         // Never spend a notification slot spotlighting healthy, in-stock inventory.
-        val stockAttentionCandidates = lowStockItems
+        val stockAttentionCandidates = (lowStockItems + inventory.filter { item ->
+            val saleableQuantity = if (hasBatchRecords(item)) saleableBatchQuantity(item) else item.stockQuantity
+            saleableQuantity <= 0
+        })
             .distinctBy { it.globalId.ifBlank { "local-${it.id}" } }
             .sortedWith(
                 compareBy<com.example.data.InventoryItem> {
