@@ -446,7 +446,7 @@ fun PharmacyHomeContent(
                                 .fillMaxWidth()
                                 .height(24.dp)
                                 .testTag("needs_attention_pagination"),
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
