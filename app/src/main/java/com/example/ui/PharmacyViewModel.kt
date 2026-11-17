@@ -6045,6 +6045,46 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             var dispatchedCount = 0
             val taskCreationJobs = mutableListOf<kotlinx.coroutines.Job>()
 
+            // 0. Independent selling-price verification. This clock is updated only
+            // by a successful price confirmation, never by stock reconciliation.
+            // Cap each sweep to avoid flooding a branch with a first-run backlog.
+            val priceReviewCandidates = items
+                .filter { item ->
+                    com.example.util.InventoryPriceReviewPolicy.isReviewDue(
+                        lastVerifiedAt = item.lastPriceVerifiedAt,
+                        now = now,
+                        reviewIntervalDays = item.priceReviewIntervalDays.toLong()
+                    ) && activeTasks.none { task ->
+                        task.taskType == "PRICE_VERIFICATION" &&
+                            task.inventoryItemGlobalId == item.globalId &&
+                            task.branchId == activeBranch
+                    }
+                }
+                .sortedWith(
+                    compareByDescending<com.example.data.InventoryItem> { it.stockQuantity > 0 }
+                        .thenByDescending { it.totalSoldQuantity }
+                        .thenBy { it.name }
+                )
+                .take(5)
+
+            for (item in priceReviewCandidates) {
+                val variant = listOfNotNull(
+                    item.dosage.ifBlank { null },
+                    item.unitForm.ifBlank { null }
+                ).joinToString(" • ").let { if (it.isBlank()) "" else " ($it)" }
+                taskCreationJobs += addOperationTask(
+                    title = "Price Verification: ${item.name}$variant",
+                    description = "Confirm the current selling price for ${item.name}$variant. Recorded price: ₦${String.format(java.util.Locale.US, "%,.2f", item.price)}. Check the actual branch selling price. If it has changed, enter and save the new price; if unchanged, explicitly confirm it. Stock verification is a separate task.",
+                    urgency = "Medium",
+                    category = "Inventory",
+                    assignedToName = null,
+                    inventoryItemId = item.id,
+                    taskType = "PRICE_VERIFICATION",
+                    dueTimestamp = now + (7L * 24 * 60 * 60 * 1000L)
+                )
+                dispatchedCount++
+            }
+
             // 1. Low stock automatic verification tasks (with 7-day grace window check).
             // Zero-stock catalogue membership without physical batch stock is valid and
             // must not generate a shelf-count task before the first goods receipt.
