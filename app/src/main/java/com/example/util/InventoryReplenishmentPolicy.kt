@@ -29,6 +29,9 @@ object InventoryReplenishmentPolicy {
         seasonalManuallyActivated: Boolean = false
     ): Decision {
         val normalizedIntent = intent.trim().uppercase()
+        if (normalizedIntent !in setOf(AUTO, ACTIVE, REVIEW, DO_NOT_RESTOCK, SEASONAL)) {
+            return Decision.NEEDS_DECISION
+        }
         if (normalizedIntent == DO_NOT_RESTOCK) return Decision.EXCLUDED
         if (normalizedIntent == SEASONAL && !seasonalManuallyActivated) return Decision.EXCLUDED
 
