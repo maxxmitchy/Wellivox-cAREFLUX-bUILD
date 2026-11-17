@@ -62,5 +62,9 @@ test('branch staff can update inventory prescription classification without gain
   await assertFails(updateDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-1'), {
     prescriptionStatus: 'NON_PRESCRIPTION',
   }));
+  await assertFails(setDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-2'), {
+    branchId, globalId: 'item-2', entityType: 'INVENTORY_ITEM', name: 'Second test medicine', stockQuantity: 0,
+    prescriptionStatus: 'NON_PRESCRIPTION',
+  }));
   await assertFails(getDoc(doc(db, 'prescription_reviews/review-1')));
 });
