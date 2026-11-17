@@ -942,6 +942,11 @@ service cloud.firestore {
           getBranchId() != null &&
           request.resource.data.branchId == getBranchId() &&
           (
+            !('prescriptionStatus' in request.resource.data) ||
+            request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
+            (('role' in getProfile()) && getProfile().role == 'Pharmacist')
+          ) &&
+          (
             !('rescueHandoffTransferId' in request.resource.data) ||
             isRescueHandoffDestinationBatchMutation()
           )
@@ -953,6 +958,10 @@ service cloud.firestore {
           getBranchId() != null &&
           resource.data.branchId == getBranchId() &&
           request.resource.data.branchId == resource.data.branchId &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']) ||
+            (('role' in getProfile()) && getProfile().role == 'Pharmacist')
+          ) &&
           (
             (
               !('rescueHandoffTransferId' in request.resource.data) &&
