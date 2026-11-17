@@ -5997,9 +5997,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 }
                             }
                         }
+                            // Keep the fingerprint in the distinct key. Mapping every
+                            // emission to branchId first would suppress all later stock
+                            // changes for that branch after the initial emission.
+                            .map { fingerprint -> branchId to fingerprint }
                             .debounce(1200)
                             .distinctUntilChanged()
-                            .map { branchId }
+                            .map { (observedBranchId, _) -> observedBranchId }
                     }
                 }
                 .collect { branchId ->
