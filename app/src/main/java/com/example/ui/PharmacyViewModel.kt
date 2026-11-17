@@ -3156,7 +3156,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "lastReconciledAt" to updated.lastReconciledAt,
             "branchId" to itemBranchId,
             "originatingUserUid" to itemUserUid,
-            "imageUri" to (updated.imageUri ?: "")
+            "imageUri" to (updated.imageUri ?: ""),
+            "prescriptionStatus" to updated.prescriptionStatus
         )
         val outboxRecord = com.example.data.sync.SyncOutboxRecord(
             branchId = itemBranchId,
