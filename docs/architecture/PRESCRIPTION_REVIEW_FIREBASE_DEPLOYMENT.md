@@ -17,7 +17,7 @@ The API's service account must have least-privilege Firestore access to the work
 From the repository root, after confirming the selected Firebase project:
 
 ```bash
-firebase deploy --only firestore:rules,storage --project <FIREBASE_PROJECT_ID>
+firebase deploy --only firestore:rules,firestore:indexes,storage --project <FIREBASE_PROJECT_ID>
 ```
 
 The rules deny Firebase client access to prescription records and documents. The API's Admin SDK is not governed by Firebase client rules. Existing branch-scoped access to `branch_inventory` remains in place for the inventory `prescriptionStatus` classification field.
