@@ -6165,6 +6165,74 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 dispatchedCount++
             }
 
+            // 1. Replenishment decisions are separate from physical stock verification.
+            // A restock task is an operational prompt only; it never creates a purchase order.
+            if (activeBranch.isNotBlank()) {
+                for (item in items.filter { it.branchId == activeBranch }) {
+                    val itemBatches = repository.getBatchesForItemAndBranchDirect(item.id, activeBranch)
+                    val hasBatchRecords = itemBatches.isNotEmpty()
+                    val saleableBatchQuantity = itemBatches
+                        .filter {
+                            it.status == com.example.data.BatchStatus.ACTIVE &&
+                                com.example.util.InventoryExpiryRules.isSaleable(it.expiryDate, now)
+                        }
+                        .sumOf { it.stockQuantity.coerceAtLeast(0) }
+                    val hasDepletedBatchHistory = itemBatches.any {
+                        it.status == com.example.data.BatchStatus.DEPLETED
+                    }
+                    val hasStockHistory = item.totalSoldQuantity > 0 || hasBatchRecords
+                    val decision = com.example.util.InventoryReplenishmentPolicy.decide(
+                        intent = item.replenishmentIntent,
+                        stockQuantity = item.stockQuantity,
+                        minRequiredStock = item.minRequiredStock,
+                        hasStockHistory = hasStockHistory,
+                        hasBatchRecords = hasBatchRecords,
+                        saleableBatchQuantity = saleableBatchQuantity,
+                        hasDepletedBatchHistory = hasDepletedBatchHistory
+                    )
+                    if (decision == com.example.util.InventoryReplenishmentPolicy.Decision.NOT_DUE ||
+                        decision == com.example.util.InventoryReplenishmentPolicy.Decision.EXCLUDED
+                    ) continue
+
+                    val taskType = when (decision) {
+                        com.example.util.InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE -> "RESTOCK"
+                        com.example.util.InventoryReplenishmentPolicy.Decision.NEEDS_DECISION -> "RESTOCK_DECISION"
+                        else -> continue
+                    }
+                    val itemGlobalId = item.globalId
+                    val duplicate = currentTasks.any { task ->
+                        task.branchId == activeBranch &&
+                            task.inventoryItemGlobalId == itemGlobalId &&
+                            task.taskType == taskType &&
+                            (!task.isCompleted || (task.verifiedAt ?: task.createdAt) >= cutoff7Days)
+                    }
+                    if (duplicate) continue
+
+                    val variant = listOfNotNull(
+                        item.dosage.ifBlank { null },
+                        item.unitForm.ifBlank { null }
+                    ).joinToString(" • ").let { if (it.isBlank()) "" else " ($it)" }
+                    val isDecision = taskType == "RESTOCK_DECISION"
+                    taskCreationJobs += addOperationTask(
+                        title = if (isDecision) "Replenishment decision: ${item.name}$variant" else "Restock: ${item.name}$variant",
+                        description = if (isDecision) {
+                            "This catalogue item has no confirmed stocking history and is at or below its minimum stock level. Decide whether this branch should actively replenish it, exclude it from restocking, or treat it as seasonal. No purchase order will be created automatically."
+                        } else {
+                            "Restock required for ${item.name}$variant. Current saleable stock: ${if (hasBatchRecords) saleableBatchQuantity else item.stockQuantity.coerceAtLeast(0)}; minimum: ${item.minRequiredStock}. Arrange replenishment through the branch's normal procurement process. Receiving stock will update the shortage."
+                        },
+                        urgency = if (decision == com.example.util.InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE &&
+                            saleableBatchQuantity == 0 && (hasBatchRecords || item.stockQuantity <= 0)
+                        ) "High" else "Medium",
+                        category = "Procurement",
+                        assignedToName = null,
+                        inventoryItemId = item.id,
+                        taskType = taskType,
+                        dueTimestamp = now + (if (isDecision) 7L else 3L) * 24L * 60L * 60L * 1000L
+                    )
+                    dispatchedCount++
+                }
+            }
+
             // 1. Low stock automatic verification tasks (with 7-day grace window check).
             // Zero-stock catalogue membership without physical batch stock is valid and
             // must not generate a shelf-count task before the first goods receipt.
