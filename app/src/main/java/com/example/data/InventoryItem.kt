@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -35,8 +36,10 @@ data class InventoryItem(
     /** Optional master-catalogue link; not the branch inventory or marketplace listing identity. */
     val canonicalProductId: String = "",
     /** Last branch-level selling-price confirmation; independent of stock reconciliation. */
+    @ColumnInfo(defaultValue = "0")
     val lastPriceVerifiedAt: Long = 0L,
     /** Branch-configurable selling-price review cadence. */
+    @ColumnInfo(defaultValue = "90")
     val priceReviewIntervalDays: Int = 90
 ) {
     val isLowStock: Boolean
