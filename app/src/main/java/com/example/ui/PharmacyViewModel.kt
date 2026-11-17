@@ -5398,6 +5398,68 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
+     * Saves the branch's explicit replenishment choice and completes its review task.
+     */
+    fun resolveReplenishmentDecision(
+        task: OperationTask,
+        intent: String,
+        notes: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val activeBranch = getActiveBranchId()
+        val allowed = setOf(
+            com.example.util.InventoryReplenishmentPolicy.ACTIVE,
+            com.example.util.InventoryReplenishmentPolicy.DO_NOT_RESTOCK,
+            com.example.util.InventoryReplenishmentPolicy.SEASONAL
+        )
+        if (task.taskType != "RESTOCK_DECISION" || activeBranch.isBlank() ||
+            task.branchId != activeBranch || intent !in allowed
+        ) {
+            onFinished(false, "This replenishment decision is not valid for the active branch.")
+            return
+        }
+        if (notes.trim().length < 5) {
+            onFinished(false, "Add a short reason for this replenishment decision.")
+            return
+        }
+        if (task.isCompleted) {
+            onFinished(true, "This replenishment decision is already complete.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val item = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
+                    repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
+                } ?: task.inventoryItemId?.let {
+                    repository.getInventoryItemByIdAndBranch(it, task.branchId)
+                }
+                if (item == null || item.branchId != task.branchId || item.globalId.isBlank()) {
+                    onFinished(false, "The linked medication could not be found in this branch.")
+                    return@launch
+                }
+                val savedId = saveAndSyncInventoryItemDirectly(item.copy(replenishmentIntent = intent))
+                if (savedId <= 0) {
+                    onFinished(false, "The replenishment choice could not be saved. The task remains open.")
+                    return@launch
+                }
+                val now = System.currentTimeMillis()
+                val updatedTask = task.copy(
+                    isCompleted = true,
+                    verifiedBy = _currentPharmacistName.value ?: "Staff Pharmacist",
+                    verificationNotes = notes.trim() + " | Replenishment intent: " + intent,
+                    verificationChannel = "Branch replenishment decision",
+                    verifiedAt = now
+                )
+                updateOperationTaskAndOutboxHelper(updatedTask)
+                onFinished(true, "Branch replenishment preference saved.")
+            } catch (error: Exception) {
+                android.util.Log.e("PharmacyViewModel", "Replenishment decision failed", error)
+                onFinished(false, "Could not save replenishment decision: ${error.message ?: "unknown error"}")
+            }
+        }
+    }
+
+    /**
      * Confirms a branch's selling price and completes its linked price-review task.
      * Inventory price + review timestamp are persisted through the existing INVENTORY
      * outbox before the task completion is published through the TASK outbox.
