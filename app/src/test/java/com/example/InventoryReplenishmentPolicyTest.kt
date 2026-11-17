@@ -34,6 +34,14 @@ class InventoryReplenishmentPolicyTest {
     }
 
     @Test
+    fun unknownIntentFailsClosedToStaffDecision() {
+        assertEquals(
+            InventoryReplenishmentPolicy.Decision.NEEDS_DECISION,
+            decide(intent = "UNRECOGNIZED")
+        )
+    }
+
+    @Test
     fun neverStockedCatalogueItemNeedsDecisionRatherThanAutomaticRestock() {
         assertEquals(
             InventoryReplenishmentPolicy.Decision.NEEDS_DECISION,
