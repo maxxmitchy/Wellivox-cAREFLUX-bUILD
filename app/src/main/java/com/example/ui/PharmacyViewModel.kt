@@ -4296,7 +4296,27 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     return@launch
                 }
                 val activeBranch = getActiveBranchId()
-                val itemBranchId = item.branchId.ifBlank { activeBranch }
+                val itemBranchId = item.branchId.trim()
+                // A stock receipt is an action in the currently selected branch.
+                // Never fall back to the active branch for an unassigned item, and
+                // never allow a stale detail screen to receive stock into another branch.
+                if (activeBranch.isBlank() || itemBranchId.isBlank() ||
+                    !itemBranchId.equals(activeBranch, ignoreCase = true)
+                ) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Stock intake blocked: the medication does not belong to the active branch.")
+                    }
+                    return@launch
+                }
+                val persistedItem = repository.getInventoryItemByIdAndBranch(item.id, itemBranchId)
+                if (persistedItem == null || persistedItem.globalId.isBlank() ||
+                    persistedItem.globalId != item.globalId
+                ) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Stock intake blocked: the medication's branch or stable identity could not be verified. Refresh inventory and retry.")
+                    }
+                    return@launch
+                }
                 val currentUserUid = getCurrentUserUid()
                 val effectiveUserUid = item.originatingUserUid.ifBlank { currentUserUid }
 
