@@ -396,7 +396,7 @@ fun InventoryDetailSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf(30, 60, 90, 120, 180).forEach { days ->
+                            listOf(30, 60, 90, 120, 180, 365).forEach { days ->
                                 FilterChip(
                                     selected = item.priceReviewIntervalDays == days,
                                     onClick = { onSetPriceReviewInterval(days) },
