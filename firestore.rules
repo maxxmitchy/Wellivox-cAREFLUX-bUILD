@@ -1640,6 +1640,33 @@ service cloud.firestore {
     }
 
 
+    // Prescription review records contain clinical documents, customer identifiers,
+    // verification secrets and audit evidence. All access is mediated by the trusted
+    // Consumer API using Firebase Admin credentials; Android/customer clients must
+    // never read or mutate these collections directly. Admin SDK is not governed by
+    // these rules, so the API remains the sole authorised application boundary.
+    match /prescription_upload_intents/{documentId} {
+      allow read, write: if false;
+    }
+    match /prescription_reviews/{reviewId} {
+      allow read, write: if false;
+    }
+    match /branch_prescription_reviews/{reviewId} {
+      allow read, write: if false;
+    }
+    match /prescription_verification_codes/{reviewId} {
+      allow read, write: if false;
+    }
+    match /prescription_active_review_bindings/{bindingId} {
+      allow read, write: if false;
+    }
+    match /prescription_review_audit/{eventId} {
+      allow read, write: if false;
+    }
+    match /customer_profiles/{customerUid}/prescription_reviews/{reviewId} {
+      allow read, write: if false;
+    }
+
     // Consent Handshakes (NDPA Clinical Consent)
     match /consent_handshakes/{handshakeId} {
       allow read: if isAuth() && userExists() && (
