@@ -46,15 +46,17 @@ class InventoryPriceReviewMigrationTest {
         try {
             val db = helper.writableDatabase
             PharmacyDatabase.MIGRATION_79_80.migrate(db)
+            PharmacyDatabase.MIGRATION_80_81.migrate(db)
 
             db.query(
-                "SELECT name, price, lastPriceVerifiedAt, priceReviewIntervalDays FROM inventory_items WHERE id = 7"
+                "SELECT name, price, lastPriceVerifiedAt, priceReviewIntervalDays, replenishmentIntent FROM inventory_items WHERE id = 7"
             ).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Paracetamol", cursor.getString(0))
                 assertEquals(450.0, cursor.getDouble(1), 0.0)
                 assertEquals(0L, cursor.getLong(2))
                 assertEquals(90, cursor.getInt(3))
+                assertEquals("AUTO", cursor.getString(4))
             }
         } finally {
             helper.close()
