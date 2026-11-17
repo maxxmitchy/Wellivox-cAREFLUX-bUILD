@@ -202,7 +202,7 @@ private fun PrescriptionReviewCard(
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
             review.products.forEach { product ->
-                Text(product.productName, style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurface)
+                Text("${product.productName} · Qty ${product.quantity}", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurface)
             }
             Text("The document is private. Open access is temporary and branch-authorised.", fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
             OutlinedButton(onClick = { onOpenDocument(review.id) }, modifier = Modifier.fillMaxWidth()) {
