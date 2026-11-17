@@ -47,6 +47,10 @@ class InventoryTransactionIntegrityCorrectionTest {
         }
         repository = PharmacyRepository(database.pharmacyDao())
         viewModel = PharmacyViewModel(context as Application)
+        // The active-branch StateFlow takes precedence over cached preferences.
+        // Set it explicitly after construction so other Robolectric tests that
+        // share application preferences cannot leak a different tenant context.
+        viewModel.setActiveBranchIdForTesting("branch-lagos-central")
     }
 
     @After
