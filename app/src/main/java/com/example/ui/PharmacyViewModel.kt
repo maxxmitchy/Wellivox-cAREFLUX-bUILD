@@ -5397,6 +5397,85 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         repository.updateOperationTaskAndOutbox(task, outbox)
     }
 
+    /**
+     * Confirms a branch's selling price and completes its linked price-review task.
+     * Inventory price + review timestamp are persisted through the existing INVENTORY
+     * outbox before the task completion is published through the TASK outbox.
+     */
+    fun verifyInventoryPrice(
+        task: OperationTask,
+        confirmedPrice: Double,
+        notes: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val activeBranch = getActiveBranchId()
+        if (task.taskType != "PRICE_VERIFICATION" || activeBranch.isBlank() ||
+            task.branchId.isBlank() || task.branchId != activeBranch
+        ) {
+            onFinished(false, "Price verification is not valid for the active branch.")
+            return
+        }
+        if (!confirmedPrice.isFinite() || confirmedPrice <= 0.0) {
+            onFinished(false, "Enter a valid selling price greater than zero.")
+            return
+        }
+        if (notes.trim().length < 5) {
+            onFinished(false, "Add a short note confirming how the price was checked.")
+            return
+        }
+        if (task.isCompleted) {
+            onFinished(true, "Price verification is already complete.")
+            return
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val item = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
+                    repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
+                } ?: task.inventoryItemId?.let {
+                    repository.getInventoryItemByIdAndBranch(it, task.branchId)
+                }
+                if (item == null || item.branchId != task.branchId || item.globalId.isBlank()) {
+                    onFinished(false, "The linked medication could not be verified in this branch.")
+                    return@launch
+                }
+
+                val now = System.currentTimeMillis()
+                val oldPrice = item.price
+                val updatedItem = item.copy(
+                    price = confirmedPrice,
+                    lastPriceVerifiedAt = now,
+                    priceReviewIntervalDays = item.priceReviewIntervalDays.coerceIn(30, 365)
+                )
+                val savedId = saveAndSyncInventoryItemDirectly(updatedItem)
+                if (savedId <= 0) {
+                    onFinished(false, "The selling price could not be saved. The task remains open.")
+                    return@launch
+                }
+
+                val actor = _currentPharmacistName.value ?: "Staff Pharmacist"
+                val updatedTask = task.copy(
+                    isCompleted = true,
+                    verifiedBy = actor,
+                    verificationNotes = notes.trim() +
+                        " | Price: " + String.format(java.util.Locale.US, "%.2f", oldPrice) +
+                        " → " + String.format(java.util.Locale.US, "%.2f", confirmedPrice),
+                    verificationChannel = "Selling price confirmation",
+                    verifiedAt = now
+                )
+                updateOperationTaskAndOutboxHelper(updatedTask)
+                onFinished(true, if (oldPrice == confirmedPrice) {
+                    "Selling price confirmed and review date updated."
+                } else {
+                    "Selling price updated and synchronized for this branch."
+                })
+            } catch (error: Exception) {
+                android.util.Log.e("PharmacyViewModel", "Price verification failed", error)
+                onFinished(false, "Price verification failed: ${error.message ?: "unknown error"}")
+            }
+        }
+    }
+
     fun verifiablyCompleteOperationTask(
         task: OperationTask,
         notes: String,
