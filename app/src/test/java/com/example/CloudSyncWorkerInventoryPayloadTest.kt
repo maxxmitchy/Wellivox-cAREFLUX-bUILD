@@ -34,7 +34,9 @@ class CloudSyncWorkerInventoryPayloadTest {
             lastReconciledAt = 1_799_000_000_000L,
             branchId = "branch-7",
             originatingUserUid = "user-7",
-            canonicalProductId = ""
+            canonicalProductId = "",
+            lastPriceVerifiedAt = 1_800_000_000_000L,
+            priceReviewIntervalDays = 120
         )
 
         val payload = enrichInventoryPayloadFromRoom(
@@ -66,6 +68,8 @@ class CloudSyncWorkerInventoryPayloadTest {
         assertEquals(1_800_000_000_000L, payload["lastUpdated"])
         assertEquals(1_799_000_000_000L, payload["lastReconciledAt"])
         assertEquals("", payload["canonicalProductId"])
+        assertEquals(1_800_000_000_000L, payload["lastPriceVerifiedAt"])
+        assertEquals(120, payload["priceReviewIntervalDays"])
         assertEquals("keep-this", payload["customTraceId"])
         assertTrue(payload.containsKey("imageUri"))
         assertFalse(payload.containsKey("syncStatus"))
