@@ -62,24 +62,28 @@ service cloud.firestore {
     // Effective tenant branch used by branch-scoped application data.
     // Resolve the profile and effective branch once per evaluation, then
     // validate an active branch against branch_access / manager / creator.
+    function isValidActiveBranchForProfile(profile, activeBranchId, rootBranchId) {
+      return activeBranchId != null &&
+        activeBranchId != "" &&
+        (
+          exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)) &&
+          get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)).data.isApproved == true
+          ||
+          isBranchManager(activeBranchId) ||
+          isBranchCreator(activeBranchId)
+        );
+    }
+
     function getBranchIdForProfile(profile) {
       let rootBranchId = getRootBranchIdFromProfile(profile);
       let activeBranchId = getActiveBranchIdFromProfile(profile, rootBranchId);
-      let accessPath = /databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId);
-      let accessExists = activeBranchId != null && activeBranchId != "" && exists(accessPath);
-      let accessApproved = accessExists && get(accessPath).data.isApproved == true;
-      let manager = isBranchManager(activeBranchId);
-      let creator = isBranchCreator(activeBranchId);
-      return (
-        activeBranchId != null &&
-        activeBranchId != "" &&
-        (
-          activeBranchId == rootBranchId ||
-          accessApproved ||
-          manager ||
-          creator
-        )
-      ) ? activeBranchId : rootBranchId;
+      // Root-branch users must not evaluate branch-access/manager/creator
+      // lookups. Rules let-bindings are eager, so keep this as a lazy ternary.
+      return activeBranchId == rootBranchId
+        ? rootBranchId
+        : (isValidActiveBranchForProfile(profile, activeBranchId, rootBranchId)
+            ? activeBranchId
+            : rootBranchId);
     }
 
     function getBranchId() {
