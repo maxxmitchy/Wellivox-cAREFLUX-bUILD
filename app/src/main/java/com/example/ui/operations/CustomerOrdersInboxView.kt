@@ -42,9 +42,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Read-only branch intake surface for customer orders created by the trusted
- * customer API. Acceptance, stock reservation and POS conversion are deliberately
- * absent until their authorised workflow is implemented.
+ * Branch-scoped customer order inbox and prescription document review surface.
+ * Prescription decisions are delegated to the trusted Consumer API. Order
+ * acceptance, stock reservation and POS conversion remain deliberately absent.
  */
 @Composable
 fun CustomerOrdersInboxView(
