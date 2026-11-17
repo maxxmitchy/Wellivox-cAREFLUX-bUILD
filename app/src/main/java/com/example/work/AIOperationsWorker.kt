@@ -89,7 +89,7 @@ class AIOperationsWorker(
         }
 
         val branchBatches = try {
-            dao.getAllInventoryBatches().first().filter { it.branchId == branchId }
+            dao.getInventoryBatchesForBranch(branchId).first()
         } catch (e: Exception) {
             e.printStackTrace()
             return Result.retry()
