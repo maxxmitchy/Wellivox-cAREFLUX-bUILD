@@ -5969,37 +5969,57 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun startAutomaticInventoryTaskDispatch() {
+        // Inventory observation follows the active-branch StateFlow. Switching
+        // branches cancels the previous branch's Room observers immediately.
         viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(1500)
-            val branchId = getActiveBranchId()
-            if (branchId.isBlank()) {
-                android.util.Log.w("PharmacyViewModel", "Automatic task dispatch deferred: active branch is unavailable.")
-                return@launch
-            }
-            val inventoryFlow = repository.getInventoryForBranch(branchId)
-            val batchFlow = repository.getInventoryBatchesForBranch(branchId)
-            kotlinx.coroutines.launch {
-                combine(inventoryFlow, batchFlow) { items, batches ->
-                    // Stable, content-derived fingerprint means stock/batch changes trigger
-                    // another sweep, while unrelated Room invalidations do not.
-                    val fingerprint = buildString {
-                        items.sortedBy { it.globalId.ifBlank { it.id.toString() } }.forEach {
-                            append(it.globalId).append(':').append(it.stockQuantity).append(':')
-                                .append(it.minRequiredStock).append(':').append(it.expiryDate).append('|')
+            _currentPharmacistBranchId
+                .map { it?.trim().orEmpty() }
+                .distinctUntilChanged()
+                .flatMapLatest { branchId ->
+                    if (branchId.isBlank()) {
+                        kotlinx.coroutines.flow.flowOf("")
+                    } else {
+                        combine(
+                            repository.getInventoryForBranch(branchId),
+                            repository.getInventoryBatchesForBranch(branchId)
+                        ) { items, batches ->
+                            // Content-derived fingerprint coalesces the multiple Room
+                            // invalidations emitted by one atomic inventory operation.
+                            buildString {
+                                items.sortedBy { it.globalId.ifBlank { it.id.toString() } }.forEach {
+                                    append(it.globalId).append(':').append(it.stockQuantity).append(':')
+                                        .append(it.minRequiredStock).append(':').append(it.expiryDate).append('|')
+                                }
+                                batches.sortedBy { it.globalId }.forEach {
+                                    append(it.globalId).append(':').append(it.stockQuantity).append(':')
+                                        .append(it.expiryDate).append(':').append(it.status).append('|')
+                                }
+                            }
                         }
-                        batches.sortedBy { it.globalId }.forEach {
-                            append(it.globalId).append(':').append(it.stockQuantity).append(':')
-                                .append(it.expiryDate).append(':').append(it.status).append('|')
-                        }
+                            .debounce(1200)
+                            .distinctUntilChanged()
+                            .map { branchId }
                     }
-                    fingerprint
-                }.debounce(1200).distinctUntilChanged().collect {
-                    android.util.Log.i("PharmacyViewModel", "Inventory changed; reconciling automatic operational tasks for branch $branchId.")
+                }
+                .collect { branchId ->
+                    if (branchId.isBlank()) {
+                        android.util.Log.w("PharmacyViewModel", "Automatic task dispatch waiting for an active branch.")
+                    } else {
+                        android.util.Log.i("PharmacyViewModel", "Inventory changed; reconciling automatic operational tasks for branch $branchId.")
+                        dispatchAutomatedVerificationTasks()
+                    }
+                }
+        }
+
+        // Independent foreground safety sweep. Resolve the branch on every pass
+        // instead of retaining the branch that happened to be active at startup.
+        viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1500)
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                if (getActiveBranchId().isNotBlank()) {
                     dispatchAutomatedVerificationTasks()
                 }
-            }
-            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                dispatchAutomatedVerificationTasks()
                 kotlinx.coroutines.delay(15L * 60L * 1000L)
             }
         }
