@@ -6,7 +6,10 @@
     "test": "node --test firestore-rules.test.mjs"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "4.0.1",
+    "@firebase/rules-unit-testing": "5.0.2",
     "firebase": "12.4.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7"
   }
 }
