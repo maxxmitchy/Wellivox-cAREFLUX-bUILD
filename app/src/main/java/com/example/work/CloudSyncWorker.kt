@@ -2301,8 +2301,7 @@ class CloudSyncWorker(
                             branchId = docBranchId,
                             originatingUserUid = originatingUserUid,
                             lastPriceVerifiedAt = lastPriceVerifiedAt,
-                            priceReviewIntervalDays = priceReviewIntervalDays
-,
+                            priceReviewIntervalDays = priceReviewIntervalDays,
                             replenishmentIntent = replenishmentIntent,
                             prescriptionStatus = prescriptionStatus
                         )
