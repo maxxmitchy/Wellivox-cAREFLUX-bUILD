@@ -101,6 +101,11 @@ class InventoryItemSchemaContractTest {
         rawDb.execSQL("DROP INDEX IF EXISTS `index_operations_tasks_patientGlobalId`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `patientId`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `patientGlobalId`")
+        // 79->81 adds price-review and replenishment columns. Remove them from the
+        // v71 fixture so those migrations can add them exactly once during the upgrade.
+        rawDb.execSQL("ALTER TABLE `inventory_items` DROP COLUMN `lastPriceVerifiedAt`")
+        rawDb.execSQL("ALTER TABLE `inventory_items` DROP COLUMN `priceReviewIntervalDays`")
+        rawDb.execSQL("ALTER TABLE `inventory_items` DROP COLUMN `replenishmentIntent`")
         // 78->79 adds the verification snapshot columns. Remove them from the v71 fixture
         // so MIGRATION_78_79 can add them exactly once during the upgrade.
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedCountedQuantity`")
