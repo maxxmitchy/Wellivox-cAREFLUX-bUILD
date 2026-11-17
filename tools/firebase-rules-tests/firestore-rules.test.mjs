@@ -40,9 +40,9 @@ service cloud.firestore {
         profile().role == 'Pharmacist';
     }
     function classificationAllowedOnUpdate() {
-      let changed = request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
-      return !changed ||
-        request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
+      // Deliberately avoid resource.data/diff: setDoc may evaluate the update
+      // candidate even when no existing document is present.
+      return request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') == 'UNCLASSIFIED' ||
         profile().role == 'Pharmacist';
     }
     match /registered_pharmacists/{uid} {
