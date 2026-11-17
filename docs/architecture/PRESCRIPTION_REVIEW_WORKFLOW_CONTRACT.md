@@ -30,6 +30,8 @@ A new review submission for the same customer and branch supersedes the prior ac
 
 Prescription classification must be explicit and conservative. Supported values are `PRESCRIPTION_REQUIRED`, `NON_PRESCRIPTION`, and `UNCLASSIFIED`. Unknown or conflicting classification fails closed and cannot be treated as non-prescription. The current Consumer projection's blanket prescription-required fallback must be audited before production release; it must not be mistaken for accurate product-level classification.
 
+Only an approved profile with the exact `Pharmacist` role may create or change `branch_inventory.prescriptionStatus`; system administrators retain their existing administrative override. Other staff see the current classification read-only. Firestore rules enforce this even if a non-pharmacist bypasses the UI.
+
 ## 4. Customer workflow
 
 1. Checkout identifies prescription-required lines before customer details or order submission.
