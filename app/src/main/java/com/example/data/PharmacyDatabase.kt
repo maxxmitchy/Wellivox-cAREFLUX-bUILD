@@ -49,7 +49,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LaboratoryResult::class,
         LaboratoryAuditEvent::class
     ],
-    version = 79,
+    version = 80,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -68,6 +68,13 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE operations_tasks ADD COLUMN verifiedCountedQuantity INTEGER")
                 database.execSQL("ALTER TABLE operations_tasks ADD COLUMN verifiedSystemQuantity INTEGER")
                 database.execSQL("ALTER TABLE operations_tasks ADD COLUMN verifiedStockVariance INTEGER")
+            }
+        }
+
+        val MIGRATION_79_80 = object : Migration(79, 80) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE inventory_items ADD COLUMN lastPriceVerifiedAt INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE inventory_items ADD COLUMN priceReviewIntervalDays INTEGER NOT NULL DEFAULT 90")
             }
         }
 
@@ -1572,7 +1579,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70,
-                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77, MIGRATION_77_78, MIGRATION_78_79
+                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77, MIGRATION_77_78, MIGRATION_78_79, MIGRATION_79_80
                 )
                 .addCallback(DB_CALLBACK)
                 .build()
