@@ -960,6 +960,7 @@ service cloud.firestore {
           request.resource.data.branchId == resource.data.branchId &&
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']) ||
+            request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
             (('role' in getProfile()) && getProfile().role == 'Pharmacist')
           ) &&
           (
