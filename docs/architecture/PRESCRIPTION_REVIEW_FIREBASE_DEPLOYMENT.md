@@ -35,7 +35,16 @@ It asserts that authenticated Firebase clients cannot read/write any prescriptio
 
 ## Retention is a release gate
 
-Short-lived upload intents and verification-code documents already carry Firestore `deleteAt` timestamps. Prescription review records, audit events and the uploaded source document are clinical/pharmacy records; they must not be deleted using an arbitrary default duration. Before production enablement, obtain the pharmacy's approved retention schedule and configure:
+Short-lived upload intents and verification-code documents already carry Firestore `deleteAt` timestamps. Prescription review records, audit events and the uploaded source document are clinical/pharmacy records; they must not be deleted using an arbitrary default duration.
+
+The ephemeral collections can use their fixed code-defined TTLs (24 hours for upload intents; seven days after verification-code expiry) once reviewed for the deployment project:
+
+```bash
+gcloud firestore fields ttls update deleteAt --collection-group=prescription_upload_intents --enable-ttl --project <FIREBASE_PROJECT_ID>
+gcloud firestore fields ttls update deleteAt --collection-group=prescription_verification_codes --enable-ttl --project <FIREBASE_PROJECT_ID>
+```
+
+Do not enable TTL on review, customer-history or audit collections until the approved retention schedule has been implemented in their `deleteAt` values. Before production enablement, obtain the pharmacy's approved retention schedule and configure:
 
 1. Firestore TTL for the approved `deleteAt` fields/collection groups where automatic deletion is appropriate.
 2. A Cloud Storage lifecycle rule scoped only to `customer-prescriptions/` with the same approved retention duration, or an equivalent controlled deletion job.
