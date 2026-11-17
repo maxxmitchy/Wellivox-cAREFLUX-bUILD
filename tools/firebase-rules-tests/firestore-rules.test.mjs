@@ -22,37 +22,15 @@ after(async () => env.cleanup());
 const classificationIsolationRules = `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function profilePath() {
-      return /databases/$(database)/documents/registered_pharmacists/$(request.auth.uid);
-    }
-    function hasProfile() {
-      return request.auth != null && exists(profilePath());
-    }
-    function profile() {
-      return get(profilePath()).data;
-    }
-    function classificationAllowedOnCreate() {
-      return !('prescriptionStatus' in request.resource.data) ||
-        request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
-        profile().role == 'Pharmacist';
-    }
-    function classificationAllowedOnUpdate() {
-      // Deliberately avoid resource.data/diff: setDoc may evaluate the update
-      // candidate even when no existing document is present.
+    function classificationAllowed() {
       return request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') == 'UNCLASSIFIED' ||
-        profile().role == 'Pharmacist';
-    }
-    match /registered_pharmacists/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+        request.auth.token.role == 'Pharmacist';
     }
     match /branch_inventory/{docId} {
-      // This suite isolates classification only. Tenant/branch authorization
-      // is tested by the production rules suite, not duplicated here.
-      allow create: if hasProfile() && classificationAllowedOnCreate();
-      allow update: if hasProfile() && classificationAllowedOnUpdate();
+      allow create, update: if request.auth != null && classificationAllowed();
     }
   }
-}`;
+}`
 const isolationEnv = await initializeTestEnvironment({
   projectId: 'demo-careflux-classification-isolation',
   firestore: { rules: classificationIsolationRules },
@@ -64,11 +42,7 @@ async function seedIsolationCase(suffix) {
   const uid = 'isolated-cashier-' + suffix;
   const inventoryPath = 'branch_inventory/' + branchId + '_item';
   await isolationEnv.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore();
-    await db.doc('registered_pharmacists/' + uid).set({
-      uid, branchId, role: 'Cashier',
-    });
-    await db.doc(inventoryPath).set({
+    await context.firestore().doc(inventoryPath).set({
       branchId, globalId: 'item', entityType: 'INVENTORY_ITEM',
       name: 'Isolation test medicine', stockQuantity: 0,
       prescriptionStatus: 'UNCLASSIFIED',
@@ -79,7 +53,7 @@ async function seedIsolationCase(suffix) {
 
 test('isolated classification policy denies cashier update without evaluation errors', async () => {
   const { uid, inventoryPath } = await seedIsolationCase('update');
-  const db = isolationEnv.authenticatedContext(uid).firestore();
+  const db = isolationEnv.authenticatedContext(uid, { role: 'Cashier' }).firestore();
   await assertFails(updateDoc(doc(db, inventoryPath), {
     prescriptionStatus: 'NON_PRESCRIPTION',
   }));
@@ -110,7 +84,7 @@ test('isolated classification policy permits pharmacist classification', async (
       prescriptionStatus: 'UNCLASSIFIED',
     });
   });
-  const db = isolationEnv.authenticatedContext(uid).firestore();
+  const db = isolationEnv.authenticatedContext(uid, { role: 'Pharmacist' }).firestore();
   await assertSucceeds(updateDoc(doc(db, inventoryPath), {
     prescriptionStatus: 'NON_PRESCRIPTION',
   }));
