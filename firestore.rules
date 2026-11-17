@@ -123,54 +123,57 @@ service cloud.firestore {
 
     function isBranchInventoryUpdateAllowed(profile) {
       let branchId = getBranchIdForProfile(profile);
-      let classificationAllowed = isBranchInventoryClassificationAllowed(profile);
-      let regularBranchUpdate =
-        branchId != null &&
-        resource.data.branchId == branchId &&
-        request.resource.data.branchId == resource.data.branchId &&
-        classificationAllowed &&
-        (
-          (
-            !('rescueHandoffTransferId' in request.resource.data) &&
-            !('rescueSaleEventId' in request.resource.data)
-          ) ||
-          isRescueSaleInventoryMutation() ||
-          (
-            request.resource.data.entityType != 'INVENTORY_BATCH' &&
-            existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
-            getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
-            request.resource.data.stockQuantity == resource.data.stockQuantity +
-              getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
-          ) ||
-          (
-            request.resource.data.entityType == 'INVENTORY_BATCH' &&
-            isRescueHandoffDestinationBatchMutation()
-          )
-        );
-      let sourceItemUpdate =
-        request.resource.data.branchId == resource.data.branchId &&
-        request.resource.data.entityType != 'INVENTORY_BATCH' &&
-        ('rescueHandoffTransferId' in request.resource.data) &&
-        request.resource.data.rescueHandoffTransferId is string &&
-        request.resource.data.rescueHandoffTransferId != '' &&
-        ('rescueHandoffListingId' in request.resource.data) &&
-        ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
-        isRescueHandoffSourceUpdate(resource.data.branchId) &&
-        request.resource.data.stockQuantity == resource.data.stockQuantity -
-          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity;
-      let sourceBatchUpdate =
-        request.resource.data.branchId == resource.data.branchId &&
-        request.resource.data.entityType == 'INVENTORY_BATCH' &&
-        ('rescueHandoffTransferId' in request.resource.data) &&
-        request.resource.data.rescueHandoffTransferId is string &&
-        request.resource.data.rescueHandoffTransferId != '' &&
-        ('rescueHandoffListingId' in request.resource.data) &&
-        ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
-        isRescueHandoffSourceBatchUpdate(resource.data.branchId);
       return isSystemAdminProfile(profile) ||
-        regularBranchUpdate ||
-        sourceItemUpdate ||
-        sourceBatchUpdate;
+        (
+          // Reject unauthorized classification changes before evaluating any
+          // rescue transaction helpers. Those helpers are intentionally expensive.
+          isBranchInventoryClassificationAllowed(profile) &&
+          branchId != null &&
+          resource.data.branchId == branchId &&
+          request.resource.data.branchId == resource.data.branchId &&
+          (
+            (
+              !('rescueHandoffTransferId' in request.resource.data) &&
+              !('rescueSaleEventId' in request.resource.data)
+            ) ||
+            isRescueSaleInventoryMutation() ||
+            (
+              request.resource.data.entityType != 'INVENTORY_BATCH' &&
+              existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+              getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
+              request.resource.data.stockQuantity == resource.data.stockQuantity +
+                getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+            ) ||
+            (
+              request.resource.data.entityType == 'INVENTORY_BATCH' &&
+              isRescueHandoffDestinationBatchMutation()
+            )
+          )
+        ) ||
+        (
+          // Source-side rescue updates remain a separate authorization path,
+          // gated by the transfer metadata before any event/profile lookups.
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.entityType != 'INVENTORY_BATCH' &&
+          ('rescueHandoffTransferId' in request.resource.data) &&
+          request.resource.data.rescueHandoffTransferId is string &&
+          request.resource.data.rescueHandoffTransferId != '' &&
+          ('rescueHandoffListingId' in request.resource.data) &&
+          ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
+          isRescueHandoffSourceUpdate(resource.data.branchId) &&
+          request.resource.data.stockQuantity == resource.data.stockQuantity -
+            getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+        ) ||
+        (
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.entityType == 'INVENTORY_BATCH' &&
+          ('rescueHandoffTransferId' in request.resource.data) &&
+          request.resource.data.rescueHandoffTransferId is string &&
+          request.resource.data.rescueHandoffTransferId != '' &&
+          ('rescueHandoffListingId' in request.resource.data) &&
+          ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
+          isRescueHandoffSourceBatchUpdate(resource.data.branchId)
+        );
     }
 
     function isManager() {
