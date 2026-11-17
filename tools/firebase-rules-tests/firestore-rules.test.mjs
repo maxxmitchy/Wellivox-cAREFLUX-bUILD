@@ -48,6 +48,7 @@ test('branch staff can update inventory prescription classification without gain
   await env.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();
     await admin.doc('registered_pharmacists/pharmacist-1').set({ uid: 'pharmacist-1', branchId, role: 'Pharmacist', isApproved: true, isSuspended: false });
+    await admin.doc('registered_pharmacists/cashier-1').set({ uid: 'cashier-1', branchId, role: 'Cashier', isApproved: true, isSuspended: false });
     await admin.doc('branches/' + branchId).set({ id: branchId, createdBy: 'owner-1', isActive: true });
     await admin.doc('branch_inventory/branch-rules-test_item-1').set({
       branchId, globalId: 'item-1', entityType: 'INVENTORY_ITEM', name: 'Test medicine', stockQuantity: 0,
@@ -56,6 +57,10 @@ test('branch staff can update inventory prescription classification without gain
   const db = env.authenticatedContext('pharmacist-1').firestore();
   await assertSucceeds(updateDoc(doc(db, 'branch_inventory/branch-rules-test_item-1'), {
     prescriptionStatus: 'PRESCRIPTION_REQUIRED',
+  }));
+  const cashierDb = env.authenticatedContext('cashier-1').firestore();
+  await assertFails(updateDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-1'), {
+    prescriptionStatus: 'NON_PRESCRIPTION',
   }));
   await assertFails(getDoc(doc(db, 'prescription_reviews/review-1')));
 });
