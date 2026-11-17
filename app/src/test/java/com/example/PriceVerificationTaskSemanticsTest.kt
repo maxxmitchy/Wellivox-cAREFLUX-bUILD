@@ -14,7 +14,7 @@ class PriceVerificationTaskSemanticsTest {
             title = "Price Verification: Paracetamol 500mg",
             description = "Confirm branch selling price.",
             urgency = "Medium",
-            category = "Inventory",
+            category = "Price Review",
             branchId = "branch-a",
             inventoryItemId = 7,
             inventoryItemGlobalId = "inventory-7",
