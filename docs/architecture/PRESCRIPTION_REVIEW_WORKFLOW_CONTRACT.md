@@ -26,6 +26,8 @@ Every review request is bound server-side to:
 
 A review request cannot be moved to another branch, reused for another customer, or applied to a different product/quantity set. A basket split across branches requires a separate review request and code for each branch. Changing a reviewed quantity invalidates the customer-side review binding and requires a new review request.
 
+A new review submission for the same customer and branch supersedes the prior active review binding. Pending/approved prior review records and their unused codes are marked superseded; a previously consumed review remains as historical evidence. The order endpoint checks the current branch binding and consumes that binding and the code atomically with order creation.
+
 Prescription classification must be explicit and conservative. Supported values are `PRESCRIPTION_REQUIRED`, `NON_PRESCRIPTION`, and `UNCLASSIFIED`. Unknown or conflicting classification fails closed and cannot be treated as non-prescription. The current Consumer projection's blanket prescription-required fallback must be audited before production release; it must not be mistaken for accurate product-level classification.
 
 ## 4. Customer workflow
