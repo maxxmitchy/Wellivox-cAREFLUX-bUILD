@@ -151,7 +151,7 @@ fun CustomerOrdersInboxView(
         }
     }
 
-    if (prescriptionDecisionResult?.verificationCode != null) {
+    if (canReviewPrescriptions && prescriptionDecisionResult?.verificationCode != null) {
         AlertDialog(
             onDismissRequest = onDismissPrescriptionDecision,
             title = { Text("Prescription approved") },
