@@ -28,9 +28,10 @@ object OperationsTaskNotificationPolicy {
         reminderIntervalMs: Long = REMINDER_INTERVAL_MS
     ): Boolean {
         if (now < createdAt) return false
-        val firstReminderDue = now - createdAt >= reminderIntervalMs
-        if (!firstReminderDue) return false
-        return lastNotifiedAt <= 0L || now - lastNotifiedAt >= reminderIntervalMs
+        // The first task notification is immediate. The configured interval governs
+        // only subsequent reminders after a successful dispatch has been recorded.
+        if (lastNotifiedAt <= 0L) return true
+        return now - lastNotifiedAt >= reminderIntervalMs
     }
 
     fun isUnclaimed(task: OperationTask, branchId: String): Boolean {
