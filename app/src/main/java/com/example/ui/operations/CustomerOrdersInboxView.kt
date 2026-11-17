@@ -55,6 +55,7 @@ fun CustomerOrdersInboxView(
     prescriptionReviewsLoading: Boolean = false,
     prescriptionReviewError: String? = null,
     prescriptionDecisionResult: com.example.data.CarefluxPharmacyPrescriptionApi.Decision? = null,
+    canReviewPrescriptions: Boolean = true,
     onRefreshPrescriptionReviews: () -> Unit = {},
     onOpenPrescriptionDocument: (String) -> Unit = {},
     onDecidePrescriptionReview: (String, String, String) -> Unit = { _, _, _ -> },
@@ -83,7 +84,7 @@ fun CustomerOrdersInboxView(
                 color = CarefluxTheme.colors.onSurface
             )
             Text(
-                text = "Branch-routed customer requests and prescription reviews. Review decisions are recorded by the trusted Careflux service.",
+                text = if (canReviewPrescriptions) "Branch-routed customer requests and prescription reviews. Review decisions are recorded by the trusted Careflux service." else "Branch-routed customer order requests for this pharmacy.",
                 style = MaterialTheme.typography.bodySmall,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
@@ -95,36 +96,40 @@ fun CustomerOrdersInboxView(
                 message = "Select an authorised branch before viewing customer requests."
             )
         } else {
-            if (!prescriptionReviewError.isNullOrBlank()) {
-                InboxMessage(title = "Prescription review unavailable", message = prescriptionReviewError)
-            }
-            if (prescriptionReviewsLoading) {
-                Text("Refreshing prescription reviews…", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
+            if (canReviewPrescriptions) {
+                if (!prescriptionReviewError.isNullOrBlank()) {
+                    InboxMessage(title = "Prescription review unavailable", message = prescriptionReviewError)
+                }
+                if (prescriptionReviewsLoading) {
+                    Text("Refreshing prescription reviews…", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Prescription reviews", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurface)
+                    TextButton(onClick = onRefreshPrescriptionReviews) { Text("Refresh") }
+                }
+                if (sortedReviews.isEmpty() && !prescriptionReviewsLoading && prescriptionReviewError.isNullOrBlank()) {
+                    Text("No prescription reviews waiting for this branch.", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
+                }
             }
             if (!errorMessage.isNullOrBlank()) {
                 InboxMessage(title = "Customer order inbox unavailable", message = errorMessage)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Prescription reviews", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurface)
-                TextButton(onClick = onRefreshPrescriptionReviews) { Text("Refresh") }
-            }
-            if (sortedReviews.isEmpty() && !prescriptionReviewsLoading && prescriptionReviewError.isNullOrBlank()) {
-                Text("No prescription reviews waiting for this branch.", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(sortedReviews, key = { "prescription-${it.id}" }) { review ->
-                    PrescriptionReviewCard(
-                        review = review,
-                        onOpenDocument = onOpenPrescriptionDocument,
-                        onDecide = onDecidePrescriptionReview
-                    )
+                if (canReviewPrescriptions) {
+                    items(sortedReviews, key = { "prescription-${it.id}" }) { review ->
+                        PrescriptionReviewCard(
+                            review = review,
+                            onOpenDocument = onOpenPrescriptionDocument,
+                            onDecide = onDecidePrescriptionReview
+                        )
+                    }
                 }
                 if (sortedOrders.isNotEmpty()) {
                     item {
