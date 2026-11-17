@@ -31,7 +31,7 @@ npm --prefix tools/firebase-rules-tests install
 firebase emulators:exec --only firestore,storage --project demo-careflux-prescription-rules "npm --prefix tools/firebase-rules-tests test"
 ```
 
-It asserts that authenticated Firebase clients cannot read/write any prescription workflow collection or upload/read prescription objects, while an authorised branch pharmacist can still update the inventory classification field. The test uses a demo project ID and does not touch production data.
+It asserts that authenticated Firebase clients cannot read/write any prescription workflow collection or upload/read prescription objects, an authorised branch pharmacist can update the inventory classification, and a cashier cannot set prescription-required or non-prescription status (but may safely reset a legacy value to `UNCLASSIFIED`). The test uses a demo project ID and does not touch production data.
 
 ## Retention is a release gate
 
