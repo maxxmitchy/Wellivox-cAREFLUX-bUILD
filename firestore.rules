@@ -102,9 +102,11 @@ service cloud.firestore {
     }
 
     function isBranchInventoryClassificationAllowed(profile) {
-      let changed = request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
-      return !changed ||
-        request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
+      // Do not read resource.data or diff() here: Firestore may evaluate the
+      // update candidate for a setDoc even when the target document is absent.
+      // The resulting value is the authority boundary: non-pharmacists may
+      // only write UNCLASSIFIED; pharmacists may write either classification.
+      return request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') == 'UNCLASSIFIED' ||
         (('role' in profile) && profile.role == 'Pharmacist');
     }
 
