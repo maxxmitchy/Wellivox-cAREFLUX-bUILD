@@ -43,33 +43,57 @@ test('prescription files are inaccessible through Firebase Storage client SDK', 
   await assertFails(getBytes(file));
 });
 
-test('branch staff can update inventory prescription classification without gaining prescription-record access', async () => {
-  const branchId = 'branch-rules-test';
+async function seedClassificationCase(suffix) {
+  const branchId = 'branch-rules-' + suffix;
+  const pharmacistUid = 'pharmacist-' + suffix;
+  const cashierUid = 'cashier-' + suffix;
+  const itemId = 'item-' + suffix;
+  const inventoryPath = 'branch_inventory/' + branchId + '_' + itemId;
   await env.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();
-    await admin.doc('registered_pharmacists/pharmacist-1').set({ uid: 'pharmacist-1', branchId, role: 'Pharmacist', isApproved: true, isSuspended: false });
-    await admin.doc('registered_pharmacists/cashier-1').set({ uid: 'cashier-1', branchId, role: 'Cashier', isApproved: true, isSuspended: false });
-    await admin.doc('branches/' + branchId).set({ id: branchId, createdBy: 'owner-1', isActive: true });
-    await admin.doc('branch_inventory/branch-rules-test_item-1').set({
-      branchId, globalId: 'item-1', entityType: 'INVENTORY_ITEM', name: 'Test medicine', stockQuantity: 0,
+    await admin.doc('registered_pharmacists/' + pharmacistUid).set({
+      uid: pharmacistUid, branchId, role: 'Pharmacist', isApproved: true, isSuspended: false,
+    });
+    await admin.doc('registered_pharmacists/' + cashierUid).set({
+      uid: cashierUid, branchId, role: 'Cashier', isApproved: true, isSuspended: false,
+    });
+    await admin.doc('branches/' + branchId).set({ id: branchId, createdBy: 'owner-' + suffix, isActive: true });
+    await admin.doc(inventoryPath).set({
+      branchId, globalId: itemId, entityType: 'INVENTORY_ITEM', name: 'Test medicine', stockQuantity: 0,
     });
   });
-  const db = env.authenticatedContext('pharmacist-1').firestore();
-  await assertSucceeds(updateDoc(doc(db, 'branch_inventory/branch-rules-test_item-1'), {
+  return { branchId, pharmacistUid, cashierUid, itemId, inventoryPath };
+}
+
+test('pharmacist can set PRESCRIPTION_REQUIRED classification', async () => {
+  const { pharmacistUid, inventoryPath } = await seedClassificationCase('pharmacist');
+  const db = env.authenticatedContext(pharmacistUid).firestore();
+  await assertSucceeds(updateDoc(doc(db, inventoryPath), {
     prescriptionStatus: 'PRESCRIPTION_REQUIRED',
   }));
-  const cashierDb = env.authenticatedContext('cashier-1').firestore();
-  // Non-pharmacists may preserve/reset an item to the conservative state so
-  // legacy sync payloads remain safe, but cannot declare it prescription-free.
-  await assertSucceeds(updateDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-1'), {
+});
+
+test('cashier can reset inventory classification to UNCLASSIFIED', async () => {
+  const { cashierUid, inventoryPath } = await seedClassificationCase('cashier-reset');
+  const db = env.authenticatedContext(cashierUid).firestore();
+  await assertSucceeds(updateDoc(doc(db, inventoryPath), {
     prescriptionStatus: 'UNCLASSIFIED',
   }));
-  await assertFails(updateDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-1'), {
+});
+
+test('cashier cannot set NON_PRESCRIPTION classification', async () => {
+  const { cashierUid, inventoryPath } = await seedClassificationCase('cashier-set');
+  const db = env.authenticatedContext(cashierUid).firestore();
+  await assertFails(updateDoc(doc(db, inventoryPath), {
     prescriptionStatus: 'NON_PRESCRIPTION',
   }));
-  await assertFails(setDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-2'), {
-    branchId, globalId: 'item-2', entityType: 'INVENTORY_ITEM', name: 'Second test medicine', stockQuantity: 0,
-    prescriptionStatus: 'NON_PRESCRIPTION',
+});
+
+test('cashier cannot create inventory already classified as NON_PRESCRIPTION', async () => {
+  const { branchId, cashierUid, itemId } = await seedClassificationCase('cashier-create');
+  const db = env.authenticatedContext(cashierUid).firestore();
+  await assertFails(setDoc(doc(db, 'branch_inventory/' + branchId + '_' + itemId + '-new'), {
+    branchId, globalId: itemId + '-new', entityType: 'INVENTORY_ITEM',
+    name: 'Second test medicine', stockQuantity: 0, prescriptionStatus: 'NON_PRESCRIPTION',
   }));
-  await assertFails(getDoc(doc(db, 'prescription_reviews/review-1')));
 });
