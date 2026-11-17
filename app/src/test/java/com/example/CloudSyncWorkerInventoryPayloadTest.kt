@@ -37,7 +37,8 @@ class CloudSyncWorkerInventoryPayloadTest {
             canonicalProductId = "",
             lastPriceVerifiedAt = 1_800_000_000_000L,
             priceReviewIntervalDays = 120,
-            replenishmentIntent = "DO_NOT_RESTOCK"
+            replenishmentIntent = "DO_NOT_RESTOCK",
+            prescriptionStatus = "PRESCRIPTION_REQUIRED"
         )
 
         val payload = enrichInventoryPayloadFromRoom(
@@ -72,6 +73,7 @@ class CloudSyncWorkerInventoryPayloadTest {
         assertEquals(1_800_000_000_000L, payload["lastPriceVerifiedAt"])
         assertEquals(120, payload["priceReviewIntervalDays"])
         assertEquals("DO_NOT_RESTOCK", payload["replenishmentIntent"])
+        assertEquals("PRESCRIPTION_REQUIRED", payload["prescriptionStatus"])
         assertEquals("keep-this", payload["customTraceId"])
         assertTrue(payload.containsKey("imageUri"))
         assertFalse(payload.containsKey("syncStatus"))
