@@ -62,7 +62,6 @@ fun CustomerOrdersInboxView(
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
-    val decisionContact = prescriptionDecisionResult?.let { result -> prescriptionReviews.firstOrNull { it.id == result.reviewId } }
     val sortedOrders = remember(orders) {
         orders.sortedByDescending { timestampMillis(it["createdAt"]) }
     }
@@ -153,7 +152,7 @@ fun CustomerOrdersInboxView(
             title = { Text("Prescription approved") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Give this eight-digit verification code to ${decisionContact?.customerDisplayName ?: "the customer"}${decisionContact?.customerPhone?.takeIf { it.isNotBlank() }?.let { " at $it" } ?: ""}. It expires at ${prescriptionDecisionResult.expiresAt ?: "the stated expiry"}.")
+                    Text("Give this eight-digit verification code to ${prescriptionDecisionResult.customerDisplayName}${prescriptionDecisionResult.customerPhone.takeIf { it.isNotBlank() }?.let { " at $it" } ?: ""}. It expires at ${prescriptionDecisionResult.expiresAt ?: "the stated expiry"}.")
                     Text(
                         text = prescriptionDecisionResult.verificationCode,
                         style = MaterialTheme.typography.headlineMedium,
