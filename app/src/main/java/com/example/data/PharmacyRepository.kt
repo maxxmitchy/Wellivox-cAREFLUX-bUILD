@@ -6,7 +6,6 @@ import com.example.data.remote.RemoteDataSource
 import com.example.data.sync.SaleSyncRequest
 import com.example.data.sync.SyncResult
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 class PharmacyRepository(
     val pharmacyDao: PharmacyDao,
