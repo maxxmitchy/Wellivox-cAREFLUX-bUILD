@@ -348,7 +348,7 @@ fun OperationsWorkspace(
                         OperationsSubTab.TASK_QUEUE -> queueTasksCount
                         OperationsSubTab.EXCEPTIONS -> exceptionsCount
                         OperationsSubTab.AUDITS -> auditsCount
-                        OperationsSubTab.CUSTOMER_ORDERS -> customerOrderInbox.count { (it["status"] as? String) == "pending_acceptance" } + prescriptionReviewQueue.count { it.status == "pending_review" }
+                        OperationsSubTab.CUSTOMER_ORDERS -> customerOrderInbox.count { (it["status"] as? String) == "pending_acceptance" } + (if (canReviewPrescriptions) prescriptionReviewQueue.count { it.status == "pending_review" } else 0)
                         else -> 0
                     }
 
