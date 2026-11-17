@@ -77,6 +77,7 @@ fun OperationsComplianceDialog(
     val inventoryItems by viewModel.inventoryItems.collectAsState()
     val inventoryBatches by viewModel.inventoryBatches.collectAsState()
 
+    val isPriceVerification = task.taskType == "PRICE_VERIFICATION"
     val isStockTransfer = task.taskType == "STOCK_TRANSFER_RECEIPT" || task.title.contains("Stock Transfer Receipt", ignoreCase = true)
     val isCycleCount = task.taskType == "CYCLE_COUNT"
     val isLowStockVerification = task.taskType == "LOW_STOCK_VERIFICATION"
@@ -97,6 +98,9 @@ fun OperationsComplianceDialog(
                 inventoryItems.firstOrNull { it.id == id && it.branchId == task.branchId }
             }
         }
+    }
+    var confirmedSellingPrice by remember(task.id, lowStockItem?.price) {
+        mutableStateOf(lowStockItem?.price?.takeIf { it > 0.0 }?.toString().orEmpty())
     }
     val lowStockActiveBatches = remember(lowStockItem?.id, task.branchId, inventoryBatches) {
         inventoryBatches.filter {
@@ -907,6 +911,54 @@ fun OperationsComplianceDialog(
                             ) AppThemeManager.okGreen else AppThemeManager.warningRed
                         )
                     }
+                } else if (isPriceVerification) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                                .border(1.dp, TealPrimary.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("SELLING PRICE REVIEW", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text(
+                                lowStockItem?.let { "${it.name} ${it.dosage}".trim() } ?: "Linked medication unavailable",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Recorded price: ₦${lowStockItem?.price?.let { String.format(Locale.US, "%,.2f", it) } ?: "Unavailable"}",
+                                fontSize = 11.sp,
+                                color = AppThemeManager.slateTextMedium
+                            )
+                        }
+                        OutlinedTextField(
+                            value = confirmedSellingPrice,
+                            onValueChange = { confirmedSellingPrice = it },
+                            label = { Text("Confirmed selling price (₦)", fontSize = 12.sp) },
+                            placeholder = { Text("Enter current shelf / POS price") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth().testTag("price_verification_value")
+                        )
+                        OutlinedTextField(
+                            value = complianceNotes,
+                            onValueChange = { complianceNotes = it },
+                            label = { Text("How was the price checked?", fontSize = 12.sp) },
+                            placeholder = { Text("e.g. Checked against shelf label and POS") },
+                            minLines = 2,
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth().testTag("price_verification_notes")
+                        )
+                        Text(
+                            "Confirm the actual branch selling price. If unchanged, enter the same price. If different, the new price will be saved and synced.",
+                            fontSize = 10.sp,
+                            color = AppThemeManager.slateTextMedium
+                        )
+                    }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 2.dp)) {
                         Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
@@ -938,7 +990,31 @@ fun OperationsComplianceDialog(
                 onClick = {
                     if (isSavingCompliance) return@Button
                     val cleanNotes = complianceNotes.trim()
-                    if (isStockTransfer) {
+                    if (isPriceVerification) {
+                        val price = confirmedSellingPrice.trim().replace(",", "").toDoubleOrNull()
+                        if (lowStockItem == null) {
+                            Toast.makeText(context, "The linked medication is unavailable in this branch.", Toast.LENGTH_LONG).show()
+                            return@Button
+                        }
+                        if (price == null || !price.isFinite() || price <= 0.0) {
+                            Toast.makeText(context, "Enter a valid selling price greater than zero.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (cleanNotes.length < 5) {
+                            Toast.makeText(context, "Explain how you checked the price.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isSavingCompliance = true
+                        viewModel.verifyInventoryPrice(task, price, cleanNotes) { success, msg ->
+                            isSavingCompliance = false
+                            if (success) {
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            } else {
+                                reconciliationError = msg
+                            }
+                        }
+                    } else if (isStockTransfer) {
                         if (cleanNotes.length < 5) {
                             Toast.makeText(context, "Verification notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
                             return@Button
