@@ -732,6 +732,9 @@ class PharmacyRepository(
     fun getInventoryForBranch(branchId: String): Flow<List<InventoryItem>> =
         pharmacyDao.getInventoryForBranch(branchId)
 
+    fun getInventoryBatchesForBranch(branchId: String): Flow<List<InventoryBatch>> =
+        pharmacyDao.getAllInventoryBatches().map { batches -> batches.filter { it.branchId == branchId } }
+
     fun getLowStockItemsForBranch(branchId: String): Flow<List<InventoryItem>> =
         pharmacyDao.getLowStockItemsForBranch(branchId)
 
