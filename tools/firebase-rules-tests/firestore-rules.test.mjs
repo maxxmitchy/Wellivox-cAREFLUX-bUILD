@@ -45,11 +45,13 @@ test('prescription files are inaccessible through Firebase Storage client SDK', 
 
 test('branch staff can update inventory prescription classification without gaining prescription-record access', async () => {
   const branchId = 'branch-rules-test';
-  const admin = env.withSecurityRulesDisabled((context) => context.firestore());
-  await admin.doc('registered_pharmacists/pharmacist-1').set({ uid: 'pharmacist-1', branchId, role: 'Pharmacist', isApproved: true, isSuspended: false });
-  await admin.doc('branches/' + branchId).set({ id: branchId, createdBy: 'owner-1', isActive: true });
-  await admin.doc('branch_inventory/branch-rules-test_item-1').set({
-    branchId, globalId: 'item-1', entityType: 'INVENTORY_ITEM', name: 'Test medicine', stockQuantity: 0,
+  await env.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await admin.doc('registered_pharmacists/pharmacist-1').set({ uid: 'pharmacist-1', branchId, role: 'Pharmacist', isApproved: true, isSuspended: false });
+    await admin.doc('branches/' + branchId).set({ id: branchId, createdBy: 'owner-1', isActive: true });
+    await admin.doc('branch_inventory/branch-rules-test_item-1').set({
+      branchId, globalId: 'item-1', entityType: 'INVENTORY_ITEM', name: 'Test medicine', stockQuantity: 0,
+    });
   });
   const db = env.authenticatedContext('pharmacist-1').firestore();
   await assertSucceeds(updateDoc(doc(db, 'branch_inventory/branch-rules-test_item-1'), {
