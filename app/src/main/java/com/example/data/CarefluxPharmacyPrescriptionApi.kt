@@ -31,6 +31,8 @@ class CarefluxPharmacyPrescriptionApi(
     data class Review(
         val id: String,
         val branchId: String,
+        val customerDisplayName: String,
+        val customerPhone: String,
         val status: String,
         val submittedAt: String?,
         val products: List<Product>,
@@ -102,6 +104,8 @@ class CarefluxPharmacyPrescriptionApi(
                 add(Review(
                     id = item.optString("id"),
                     branchId = item.optString("branchId"),
+                    customerDisplayName = item.optString("customerDisplayName", "Customer"),
+                    customerPhone = item.optString("customerPhone"),
                     status = item.optString("status"),
                     submittedAt = item.optString("submittedAt").takeIf { it.isNotBlank() && it != "null" },
                     products = products,
