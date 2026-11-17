@@ -1102,6 +1102,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _currentPharmacistBranchId.collectLatest { branchId ->
                 pendingPromotionAttempt = null
+                _prescriptionReviewQueue.value = emptyList()
+                _prescriptionReviewError.value = null
+                _prescriptionDocumentUrl.value = null
+                _prescriptionDecisionResult.value = null
                 _pharmacyPromotionContext.value = null
                 _pharmacyPromotionHistory.value = emptyList()
                 _pharmacyPromotionError.value = null
