@@ -6129,6 +6129,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             // Cap each sweep to avoid flooding a branch with a first-run backlog.
             val priceReviewCandidates = items
                 .filter { item ->
+                    activeBranch.isNotBlank() && item.branchId == activeBranch &&
                     com.example.util.InventoryPriceReviewPolicy.isReviewDue(
                         lastVerifiedAt = item.lastPriceVerifiedAt,
                         now = now,
