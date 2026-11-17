@@ -223,6 +223,9 @@ fun InventoryWorkspace(
             onSetPriceReviewInterval = { days ->
                 viewModel.insertAndSyncInventoryItem(currentItem.copy(priceReviewIntervalDays = days))
             },
+            onSetPrescriptionStatus = { status ->
+                viewModel.insertAndSyncInventoryItem(currentItem.copy(prescriptionStatus = status))
+            },
             onDelete = { item, reason ->
                 selectedItemForDetail = null
                 onDeleteMedicine(item, reason)
