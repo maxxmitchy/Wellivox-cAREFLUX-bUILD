@@ -90,6 +90,9 @@ fun InventoryWorkspace(
     val destinationBranches by viewModel.allBranches.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val activeBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
+    val currentPharmacistRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
+    val isSystemAdmin by viewModel.isSystemAdmin.collectAsStateWithLifecycle()
+    val canEditPrescriptionStatus = isSystemAdmin || currentPharmacistRole.equals("Pharmacist", ignoreCase = true)
     val canonicalProducts by viewModel.activeRemoteCanonicalProductCatalog.collectAsStateWithLifecycle()
 
     // Local workspace filters and search state (persisted across navigation)
@@ -224,8 +227,9 @@ fun InventoryWorkspace(
                 viewModel.insertAndSyncInventoryItem(currentItem.copy(priceReviewIntervalDays = days))
             },
             onSetPrescriptionStatus = { status ->
-                viewModel.insertAndSyncInventoryItem(currentItem.copy(prescriptionStatus = status))
+                if (canEditPrescriptionStatus) viewModel.insertAndSyncInventoryItem(currentItem.copy(prescriptionStatus = status))
             },
+            canEditPrescriptionStatus = canEditPrescriptionStatus,
             onDelete = { item, reason ->
                 selectedItemForDetail = null
                 onDeleteMedicine(item, reason)
