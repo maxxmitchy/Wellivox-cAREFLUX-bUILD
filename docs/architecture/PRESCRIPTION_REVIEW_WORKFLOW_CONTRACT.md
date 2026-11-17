@@ -45,7 +45,7 @@ Prescription classification must be explicit and conservative. Supported values 
 - Only an active, approved pharmacist with current access to the exact branch may read or act on its review requests.
 - The review UI shows the submitted document through a short-lived signed read URL, never a public URL.
 - The pharmacist can approve or reject with a bounded reason. Rejection does not issue a code.
-- Approval issues a cryptographically random, time-limited, single-use code. Only a hash is persisted for verification; the code is returned once to the authorised pharmacist client.
+- Approval issues a cryptographically random, time-limited, single-use code. Only an HMAC-SHA256 digest is persisted; the eight-digit code is low entropy, so plain SHA-256 is insufficient. The Consumer API requires `PRESCRIPTION_CODE_PEPPER` (at least 32 random characters) from Secret Manager and fails closed when it is missing. The code is returned once to the authorised pharmacist client.
 - Review decisions and code issuance are audited. Repeated requests are idempotent and cannot issue multiple active codes.
 - Pharmacist review is not a substitute for the pharmacy's legal professional judgement or record-keeping obligations.
 
