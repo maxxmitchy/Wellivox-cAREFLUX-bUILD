@@ -1063,6 +1063,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private val prescriptionReviewApi by lazy {
+        com.example.data.CarefluxPharmacyPrescriptionApi(authRepository = authRepository)
+    }
+    private val _prescriptionReviewQueue = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CarefluxPharmacyPrescriptionApi.Review>>(emptyList())
+    val prescriptionReviewQueue: StateFlow<List<com.example.data.CarefluxPharmacyPrescriptionApi.Review>> = _prescriptionReviewQueue.asStateFlow()
+    private val _prescriptionReviewLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val prescriptionReviewLoading: StateFlow<Boolean> = _prescriptionReviewLoading.asStateFlow()
+    private val _prescriptionReviewError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val prescriptionReviewError: StateFlow<String?> = _prescriptionReviewError.asStateFlow()
+    private val _prescriptionDocumentUrl = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val prescriptionDocumentUrl: StateFlow<String?> = _prescriptionDocumentUrl.asStateFlow()
+    private val _prescriptionDecisionResult = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CarefluxPharmacyPrescriptionApi.Decision?>(null)
+    val prescriptionDecisionResult: StateFlow<com.example.data.CarefluxPharmacyPrescriptionApi.Decision?> = _prescriptionDecisionResult.asStateFlow()
+
     private val _pharmacyPromotionContext = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?>(null)
     val pharmacyPromotionContext: StateFlow<com.example.data.CarefluxPharmacyPromotionApi.PharmacyContext?> = _pharmacyPromotionContext.asStateFlow()
 
@@ -1121,6 +1135,74 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 onResult(false, message)
             } finally {
                 _pharmacyPromotionLoading.value = false
+            }
+        }
+    }
+
+    fun loadPrescriptionReviewQueue() {
+        val branchId = getActiveBranchId()
+        if (branchId.isBlank()) {
+            _prescriptionReviewQueue.value = emptyList()
+            _prescriptionReviewError.value = "Select an authorised branch to view prescription reviews."
+            return
+        }
+        viewModelScope.launch {
+            _prescriptionReviewLoading.value = true
+            _prescriptionReviewError.value = null
+            try {
+                val reviews = withContext(Dispatchers.IO) { prescriptionReviewApi.list(branchId) }
+                if (getActiveBranchId() == branchId) _prescriptionReviewQueue.value = reviews
+            } catch (error: Exception) {
+                if (getActiveBranchId() == branchId) {
+                    _prescriptionReviewError.value = error.localizedMessage ?: "Could not load prescription reviews."
+                }
+            } finally {
+                if (getActiveBranchId() == branchId) _prescriptionReviewLoading.value = false
+            }
+        }
+    }
+
+    fun openPrescriptionDocument(reviewId: String) {
+        val branchId = getActiveBranchId()
+        if (branchId.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val document = withContext(Dispatchers.IO) { prescriptionReviewApi.getDocument(branchId, reviewId) }
+                if (getActiveBranchId() == branchId) _prescriptionDocumentUrl.value = document.url
+            } catch (error: Exception) {
+                _prescriptionReviewError.value = error.localizedMessage ?: "Could not open the prescription document."
+            }
+        }
+    }
+
+    fun clearPrescriptionDocumentUrl() {
+        _prescriptionDocumentUrl.value = null
+    }
+
+    fun clearPrescriptionDecisionResult() {
+        _prescriptionDecisionResult.value = null
+    }
+
+    fun decidePrescriptionReview(reviewId: String, decision: String, reason: String = "") {
+        val branchId = getActiveBranchId()
+        if (branchId.isBlank()) return
+        viewModelScope.launch {
+            _prescriptionReviewLoading.value = true
+            _prescriptionReviewError.value = null
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    prescriptionReviewApi.decide(branchId, reviewId, decision, reason)
+                }
+                if (getActiveBranchId() == branchId) {
+                    _prescriptionDecisionResult.value = result
+                    loadPrescriptionReviewQueue()
+                }
+            } catch (error: Exception) {
+                if (getActiveBranchId() == branchId) {
+                    _prescriptionReviewError.value = error.localizedMessage ?: "Could not save the prescription review decision."
+                }
+            } finally {
+                if (getActiveBranchId() == branchId) _prescriptionReviewLoading.value = false
             }
         }
     }
@@ -1651,6 +1733,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             _isSystemAdmin.value = false
             _authorizedBranches.value = emptyList()
             _branchStaffList.value = emptyList()
+            _prescriptionReviewQueue.value = emptyList()
+            _prescriptionReviewError.value = null
+            _prescriptionDocumentUrl.value = null
+            _prescriptionDecisionResult.value = null
             _pharmacyPromotionContext.value = null
             _pharmacyPromotionHistory.value = emptyList()
             _pharmacyPromotionError.value = null
