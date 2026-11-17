@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +61,8 @@ fun CustomerOrdersInboxView(
     onDismissPrescriptionDecision: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val clipboard = LocalClipboardManager.current
+    val decisionContact = prescriptionDecisionResult?.let { result -> prescriptionReviews.firstOrNull { it.id == result.reviewId } }
     val sortedOrders = remember(orders) {
         orders.sortedByDescending { timestampMillis(it["createdAt"]) }
     }
@@ -149,7 +153,7 @@ fun CustomerOrdersInboxView(
             title = { Text("Prescription approved") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Give this eight-digit verification code to the customer. It is shown only once here and expires at ${prescriptionDecisionResult.expiresAt ?: "the stated expiry"}.")
+                    Text("Give this eight-digit verification code to ${decisionContact?.customerDisplayName ?: "the customer"}${decisionContact?.customerPhone?.takeIf { it.isNotBlank() }?.let { " at $it" } ?: ""}. It expires at ${prescriptionDecisionResult.expiresAt ?: "the stated expiry"}.")
                     Text(
                         text = prescriptionDecisionResult.verificationCode,
                         style = MaterialTheme.typography.headlineMedium,
@@ -160,7 +164,12 @@ fun CustomerOrdersInboxView(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismissPrescriptionDecision) { Text("I have recorded the code") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(prescriptionDecisionResult.verificationCode.orEmpty()))
+                    }) { Text("Copy code") }
+                    TextButton(onClick = onDismissPrescriptionDecision) { Text("Done") }
+                }
             }
         )
     }
@@ -186,6 +195,12 @@ private fun PrescriptionReviewCard(
                     Text(review.status.replace('_', ' ').uppercase(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.primary)
                 }
             }
+            Text(
+                text = review.customerDisplayName + if (review.customerPhone.isNotBlank()) " · ${review.customerPhone}" else "",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = CarefluxTheme.colors.onSurfaceVariant
+            )
             review.products.forEach { product ->
                 Text(product.productName, style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurface)
             }
