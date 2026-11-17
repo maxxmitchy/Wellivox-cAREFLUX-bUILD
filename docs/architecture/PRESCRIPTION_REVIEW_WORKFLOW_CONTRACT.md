@@ -54,6 +54,10 @@ Prescription classification must be explicit and conservative. Supported values 
 - Customer endpoints require the existing server-managed customer session and CSRF protection.
 - Pharmacist endpoints require a freshly verified Firebase ID token, active pharmacist profile, and server-verified branch membership.
 - Prescription files remain private in Cloud Storage. No public read rule is added. Signed upload/read URLs are short-lived and are not persisted in customer-visible documents.
+- Firestore rules explicitly deny Firebase client reads/writes to `prescription_upload_intents`, `prescription_reviews`, `branch_prescription_reviews`, `prescription_verification_codes`, `prescription_active_review_bindings`, `prescription_review_audit`, and `customer_profiles/{uid}/prescription_reviews/{reviewId}`. The trusted Consumer API uses the Admin SDK, which bypasses client rules.
+- Storage rules explicitly deny Firebase client access to `customer-prescriptions/{customerUid}/{branchId}/{uploadId}`. The API issues short-lived V4 signed URLs with create-only upload preconditions; these are not public Firebase Storage permissions.
+- Inventory `prescriptionStatus` remains an ordinary branch-owned `branch_inventory` field and continues through the existing branch-scoped inventory authorization and sync contract. It does not grant access to prescription documents or review records.
+- Firestore TTL policies and Cloud Storage lifecycle deletion are deployment configuration, not Firestore/Storage rules. They must be configured using a legally approved retention period before production rollout.
 - Validate file size, MIME type and magic bytes; reject executable, malformed, oversized, or unsupported files.
 - Never log document bytes, signed URLs, prescription contents, verification codes, or unnecessary patient/health details.
 - API responses expose only customer-safe status and branch/product display fields.
