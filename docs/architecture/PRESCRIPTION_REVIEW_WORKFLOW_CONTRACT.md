@@ -42,7 +42,7 @@ Prescription classification must be explicit and conservative. Supported values 
 
 ## 5. Pharmacist workflow
 
-- Only an active, approved pharmacist with current access to the exact branch may read or act on its review requests.
+- Only an active, approved profile whose professional role is exactly `Pharmacist`, with current access to the exact branch, may read or act on its review requests. Technicians, interns, cashiers and branch-manager-only profiles are not permitted to make prescription decisions.
 - The review UI shows the submitted document through a short-lived signed read URL, never a public URL.
 - The pharmacist can approve or reject with a bounded reason. Rejection does not issue a code.
 - Approval issues a cryptographically random, time-limited, single-use code. Only an HMAC-SHA256 digest is persisted; the eight-digit code is low entropy, so plain SHA-256 is insufficient. The Consumer API requires `PRESCRIPTION_CODE_PEPPER` (at least 32 random characters) from Secret Manager and fails closed when it is missing. The code is returned once to the authorised pharmacist client.
