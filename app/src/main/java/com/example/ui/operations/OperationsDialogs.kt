@@ -102,6 +102,9 @@ fun OperationsComplianceDialog(
     var confirmedSellingPrice by remember(task.id, lowStockItem?.price) {
         mutableStateOf(lowStockItem?.price?.takeIf { it > 0.0 }?.toString().orEmpty())
     }
+    var selectedReplenishmentIntent by remember(task.id) {
+        mutableStateOf(com.example.util.InventoryReplenishmentPolicy.ACTIVE)
+    }
     val lowStockActiveBatches = remember(lowStockItem?.id, task.branchId, inventoryBatches) {
         inventoryBatches.filter {
             lowStockItem != null &&
@@ -911,6 +914,61 @@ fun OperationsComplianceDialog(
                             ) AppThemeManager.okGreen else AppThemeManager.warningRed
                         )
                     }
+                } else if (task.taskType == "RESTOCK_DECISION") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(AppThemeManager.secondary.copy(alpha = 0.16f))
+                                .border(1.dp, TealPrimary.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("REPLENISHMENT DECISION", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text(
+                                lowStockItem?.let { "${it.name} ${it.dosage}".trim() } ?: "Linked medication unavailable",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "This item has no confirmed stocking history. Decide how this branch should handle it.",
+                                fontSize = 11.sp,
+                                color = AppThemeManager.slateTextMedium
+                            )
+                        }
+                        listOf(
+                            Triple(com.example.util.InventoryReplenishmentPolicy.ACTIVE, "Restock this item", "Allow automatic restock tasks when it reaches its minimum."),
+                            Triple(com.example.util.InventoryReplenishmentPolicy.DO_NOT_RESTOCK, "Do not restock", "Exclude this item from automatic restock tasks."),
+                            Triple(com.example.util.InventoryReplenishmentPolicy.SEASONAL, "Seasonal item", "Keep excluded until staff manually activates it.")
+                        ).forEach { (value, label, detail) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                    .clickable { selectedReplenishmentIntent = value }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedReplenishmentIntent == value,
+                                    onClick = { selectedReplenishmentIntent = value }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(detail, fontSize = 10.sp, color = AppThemeManager.slateTextMedium)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = complianceNotes,
+                            onValueChange = { complianceNotes = it },
+                            label = { Text("Reason for decision", fontSize = 12.sp) },
+                            placeholder = { Text("Add a short reason") },
+                            minLines = 2,
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth().testTag("restock_decision_notes")
+                        )
+                    }
                 } else if (isPriceVerification) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -990,7 +1048,26 @@ fun OperationsComplianceDialog(
                 onClick = {
                     if (isSavingCompliance) return@Button
                     val cleanNotes = complianceNotes.trim()
-                    if (isPriceVerification) {
+                    if (task.taskType == "RESTOCK_DECISION") {
+                        if (lowStockItem == null) {
+                            Toast.makeText(context, "The linked medication is unavailable in this branch.", Toast.LENGTH_LONG).show()
+                            return@Button
+                        }
+                        if (cleanNotes.length < 5) {
+                            Toast.makeText(context, "Add a short reason for this decision.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isSavingCompliance = true
+                        viewModel.resolveReplenishmentDecision(task, selectedReplenishmentIntent, cleanNotes) { success, msg ->
+                            isSavingCompliance = false
+                            if (success) {
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            } else {
+                                reconciliationError = msg
+                            }
+                        }
+                    } else if (isPriceVerification) {
                         val price = confirmedSellingPrice.trim().replace(",", "").toDoubleOrNull()
                         if (lowStockItem == null) {
                             Toast.makeText(context, "The linked medication is unavailable in this branch.", Toast.LENGTH_LONG).show()
