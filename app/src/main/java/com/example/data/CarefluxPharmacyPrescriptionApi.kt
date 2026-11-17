@@ -49,6 +49,8 @@ class CarefluxPharmacyPrescriptionApi(
     data class Decision(
         val reviewId: String,
         val status: String,
+        val customerDisplayName: String,
+        val customerPhone: String,
         val verificationCode: String?,
         val expiresAt: String?,
     )
@@ -136,6 +138,8 @@ class CarefluxPharmacyPrescriptionApi(
         return Decision(
             reviewId = review.optString("id"),
             status = review.optString("status"),
+            customerDisplayName = payload.optString("customerDisplayName", "Customer"),
+            customerPhone = payload.optString("customerPhone"),
             verificationCode = payload.optString("verificationCode").takeIf { it.matches(Regex("\\d{8}")) },
             expiresAt = payload.optString("expiresAt").takeIf { it.isNotBlank() && it != "null" },
         )
