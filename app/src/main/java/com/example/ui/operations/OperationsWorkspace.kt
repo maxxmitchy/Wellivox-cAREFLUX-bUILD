@@ -138,10 +138,10 @@ fun OperationsWorkspace(
             viewModel.loadPrescriptionReviewQueue()
         }
     }
-    LaunchedEffect(prescriptionDocumentUrl) {
+    LaunchedEffect(prescriptionDocumentUrl, canReviewPrescriptions) {
         val url = prescriptionDocumentUrl
         if (!url.isNullOrBlank()) {
-            runCatching { uriHandler.openUri(url) }
+            if (canReviewPrescriptions) runCatching { uriHandler.openUri(url) }
             viewModel.clearPrescriptionDocumentUrl()
         }
     }
