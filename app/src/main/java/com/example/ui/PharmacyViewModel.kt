@@ -6259,7 +6259,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         activeTasks.filter { task ->
                             task.taskType == "RESTOCK" &&
                                 task.branchId == activeBranch &&
-                                task.inventoryItemGlobalId == item.globalId
+                                (task.inventoryItemGlobalId == item.globalId ||
+                                    (task.inventoryItemGlobalId.isNullOrBlank() && task.inventoryItemId == item.id))
                         }.forEach { task ->
                             updateOperationTaskAndOutboxHelper(
                                 task.copy(
@@ -6289,7 +6290,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val itemGlobalId = item.globalId
                     val duplicate = currentTasks.any { task ->
                         task.branchId == activeBranch &&
-                            task.inventoryItemGlobalId == itemGlobalId &&
+                            (task.inventoryItemGlobalId == itemGlobalId ||
+                                (task.inventoryItemGlobalId.isNullOrBlank() && task.inventoryItemId == item.id)) &&
                             task.taskType == taskType &&
                             (!task.isCompleted || (task.verifiedAt ?: task.createdAt) >= cutoff7Days)
                     }
