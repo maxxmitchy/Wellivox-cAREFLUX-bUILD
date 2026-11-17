@@ -59,6 +59,11 @@ test('branch staff can update inventory prescription classification without gain
     prescriptionStatus: 'PRESCRIPTION_REQUIRED',
   }));
   const cashierDb = env.authenticatedContext('cashier-1').firestore();
+  // Non-pharmacists may preserve/reset an item to the conservative state so
+  // legacy sync payloads remain safe, but cannot declare it prescription-free.
+  await assertSucceeds(updateDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-1'), {
+    prescriptionStatus: 'UNCLASSIFIED',
+  }));
   await assertFails(updateDoc(doc(cashierDb, 'branch_inventory/branch-rules-test_item-1'), {
     prescriptionStatus: 'NON_PRESCRIPTION',
   }));
