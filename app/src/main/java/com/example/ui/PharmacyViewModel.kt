@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
@@ -2615,11 +2616,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
-        // Auto-refresh automated operational & expiry verification tasks on startup
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(1500)
-            dispatchAutomatedVerificationTasks()
-        }
+        // Automatic inventory-task reconciliation:
+        // 1) run once after startup,
+        // 2) react to inventory or batch mutations (debounced to coalesce atomic writes),
+        // 3) run a foreground safety sweep every 15 minutes while this ViewModel is alive.
+        startAutomaticInventoryTaskDispatch()
     }
 
     fun setSystemAdminAuthority(
@@ -5963,6 +5964,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
+            }
+        }
+    }
+
+    private fun startAutomaticInventoryTaskDispatch() {
+        viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1500)
+            val branchId = getActiveBranchId()
+            if (branchId.isBlank()) {
+                android.util.Log.w("PharmacyViewModel", "Automatic task dispatch deferred: active branch is unavailable.")
+                return@launch
+            }
+            val inventoryFlow = repository.getInventoryForBranch(branchId)
+            val batchFlow = repository.getInventoryBatchesForBranch(branchId)
+            kotlinx.coroutines.launch {
+                combine(inventoryFlow, batchFlow) { items, batches ->
+                    // Stable, content-derived fingerprint means stock/batch changes trigger
+                    // another sweep, while unrelated Room invalidations do not.
+                    val fingerprint = buildString {
+                        items.sortedBy { it.globalId.ifBlank { it.id.toString() } }.forEach {
+                            append(it.globalId).append(':').append(it.stockQuantity).append(':')
+                                .append(it.minRequiredStock).append(':').append(it.expiryDate).append('|')
+                        }
+                        batches.sortedBy { it.globalId }.forEach {
+                            append(it.globalId).append(':').append(it.stockQuantity).append(':')
+                                .append(it.expiryDate).append(':').append(it.status).append('|')
+                        }
+                    }
+                    fingerprint
+                }.debounce(1200).distinctUntilChanged().collect {
+                    android.util.Log.i("PharmacyViewModel", "Inventory changed; reconciling automatic operational tasks for branch $branchId.")
+                    dispatchAutomatedVerificationTasks()
+                }
+            }
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                dispatchAutomatedVerificationTasks()
+                kotlinx.coroutines.delay(15L * 60L * 1000L)
             }
         }
     }
