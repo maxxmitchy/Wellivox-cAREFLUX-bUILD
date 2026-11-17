@@ -73,19 +73,6 @@ fun OperationsWorkspace(
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
     val currentPharmacistRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
 
-    LaunchedEffect(activeSubTab, currentBranchId) {
-        if (activeSubTab == OperationsSubTab.CUSTOMER_ORDERS && !currentBranchId.isNullOrBlank()) {
-            viewModel.loadPrescriptionReviewQueue()
-        }
-    }
-    LaunchedEffect(prescriptionDocumentUrl) {
-        val url = prescriptionDocumentUrl
-        if (!url.isNullOrBlank()) {
-            runCatching { uriHandler.openUri(url) }
-            viewModel.clearPrescriptionDocumentUrl()
-        }
-    }
-
     val isBranchAssigned = !currentBranchId.isNullOrBlank()
     val activeStaffName = currentPharmacistName?.takeIf { it.isNotBlank() } ?: "Duty Pharmacist"
     val currentUserId = remember { viewModel.getCurrentUserUid() }
@@ -143,6 +130,20 @@ fun OperationsWorkspace(
 
     // Active sub-tab
     var activeSubTab by rememberSaveable { mutableStateOf(OperationsSubTab.OVERVIEW) }
+
+    LaunchedEffect(activeSubTab, currentBranchId) {
+        if (activeSubTab == OperationsSubTab.CUSTOMER_ORDERS && !currentBranchId.isNullOrBlank()) {
+            viewModel.loadPrescriptionReviewQueue()
+        }
+    }
+    LaunchedEffect(prescriptionDocumentUrl) {
+        val url = prescriptionDocumentUrl
+        if (!url.isNullOrBlank()) {
+            runCatching { uriHandler.openUri(url) }
+            viewModel.clearPrescriptionDocumentUrl()
+        }
+    }
+
     var highlightedTaskId by remember { mutableStateOf<Long?>(null) }
 
     // Dialog states
