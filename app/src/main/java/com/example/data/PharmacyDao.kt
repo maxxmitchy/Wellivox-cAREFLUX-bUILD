@@ -1080,6 +1080,10 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches ORDER BY expiryDate ASC")
     fun getAllInventoryBatches(): Flow<List<InventoryBatch>>
 
+    /** Branch-scoped observation avoids loading every tenant's batches into memory. */
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId ORDER BY expiryDate ASC")
+    fun getInventoryBatchesForBranch(branchId: String): Flow<List<InventoryBatch>>
+
     @Query("SELECT * FROM inventory_batches WHERE id = :id LIMIT 1")
     suspend fun getBatchById(id: Int): InventoryBatch?
 
