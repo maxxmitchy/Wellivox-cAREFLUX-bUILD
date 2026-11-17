@@ -138,13 +138,14 @@ class AIOperationsWorkerExpiryTest {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val expiryNotification = shadowOf(notificationManager).allNotifications
             .firstOrNull { notification ->
-                notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)
+                notification.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT)
                     ?.toString()?.contains(productName) == true
             }
         assertNotNull("Worker should dispatch an expiry notification for the physical batch", expiryNotification)
         val title = expiryNotification!!.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString()
         val text = expiryNotification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
-        assertTrue(title.contains(productName))
+        assertTrue(title.contains("Expiry watch"))
+        assertTrue(text.contains(productName))
         assertTrue(text.contains(batchNumber))
         assertTrue(text.contains("7"))
         assertTrue(!text.contains("STALE-CATALOGUE-BATCH"))
