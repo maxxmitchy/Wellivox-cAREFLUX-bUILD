@@ -36,7 +36,7 @@ class CloudSyncWorkerInventoryPayloadTest {
             originatingUserUid = "user-7",
             canonicalProductId = "",
             lastPriceVerifiedAt = 1_800_000_000_000L,
-            priceReviewIntervalDays = 120
+            priceReviewIntervalDays = 120,
             replenishmentIntent = "DO_NOT_RESTOCK"
         )
 
