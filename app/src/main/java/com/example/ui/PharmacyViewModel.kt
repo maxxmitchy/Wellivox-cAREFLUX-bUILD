@@ -6231,6 +6231,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             // 1. Replenishment decisions are separate from physical stock verification.
             // A restock task is an operational prompt only; it never creates a purchase order.
             if (activeBranch.isNotBlank()) {
+                var decisionTasksQueued = 0
                 for (item in items.filter { it.branchId == activeBranch }) {
                     val itemBatches = repository.getBatchesForItemAndBranchDirect(item.id, activeBranch)
                     val hasBatchRecords = itemBatches.isNotEmpty()
@@ -6287,6 +6288,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         com.example.util.InventoryReplenishmentPolicy.Decision.NEEDS_DECISION -> "RESTOCK_DECISION"
                         else -> continue
                     }
+                    if (taskType == "RESTOCK_DECISION" && decisionTasksQueued >= 5) continue
                     val itemGlobalId = item.globalId
                     val duplicate = currentTasks.any { task ->
                         task.branchId == activeBranch &&
@@ -6319,6 +6321,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         dueTimestamp = now + (if (isDecision) 7L else 3L) * 24L * 60L * 60L * 1000L
                     )
                     dispatchedCount++
+                    if (isDecision) decisionTasksQueued++
                 }
             }
 
