@@ -6242,7 +6242,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val hasDepletedBatchHistory = itemBatches.any {
                         it.status == com.example.data.BatchStatus.DEPLETED
                     }
-                    val hasStockHistory = item.totalSoldQuantity > 0 || hasBatchRecords
+                    val hasStockHistory = item.stockQuantity > 0 || item.totalSoldQuantity > 0 || hasBatchRecords
                     val decision = com.example.util.InventoryReplenishmentPolicy.decide(
                         intent = item.replenishmentIntent,
                         stockQuantity = item.stockQuantity,
@@ -6250,7 +6250,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         hasStockHistory = hasStockHistory,
                         hasBatchRecords = hasBatchRecords,
                         saleableBatchQuantity = saleableBatchQuantity,
-                        hasDepletedBatchHistory = hasDepletedBatchHistory
+                        hasDepletedBatchHistory = hasDepletedBatchHistory || item.totalSoldQuantity > 0
                     )
                     if (decision == com.example.util.InventoryReplenishmentPolicy.Decision.NOT_DUE ||
                         decision == com.example.util.InventoryReplenishmentPolicy.Decision.EXCLUDED
