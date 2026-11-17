@@ -1,0 +1,83 @@
+# Prescription Review and Verification Workflow
+
+**Status:** Approved for independent development; production enablement remains gated  
+**Repositories:** `maxxmitchy/careflux-consumer` and `maxxmitchy/wellivox-careflux-build`  
+**Development branches:** `feat/prescription-review-checkout` and `feat/pharmacy-prescription-review`
+
+## 1. Goal
+
+A customer with a prescription-required basket item can securely submit a prescription document to the exact pharmacy branch supplying that item. An authorised pharmacist reviews the document. If approved, the trusted API issues a short-lived, single-use verification code. The customer enters that code at checkout. The code confirms prescription review only; it does not accept the order, reserve stock, authorise payment, dispense medicine, or create a POS sale.
+
+## 2. Repository boundary
+
+- The Consumer repository owns customer-facing upload initiation, private document storage metadata, review request records, code generation/validation, customer status reads, and pharmacist API endpoints.
+- The Android parent repository owns the pharmacist review UI and calls the trusted Consumer API using the signed-in pharmacist's Firebase ID token and selected branch.
+- The Android application must not write directly to prescription-review, verification-code, or customer-order lifecycle collections.
+- The customer browser must not write to Firestore or operational pharmacy collections directly.
+- Both repositories are developed on their own feature branches. Neither `main` branch is changed by this work. No branch is merged without separate approval.
+
+## 3. Branch and product binding
+
+Every review request is bound server-side to:
+- the authenticated customer UID;
+- one published pharmacy branch and its verified pharmacy identity;
+- one or more exact branch offer IDs and canonical product identities;
+- the uploaded document object generation and verified media metadata.
+
+A review request cannot be moved to another branch, reused for another customer, or applied to a different product set. A basket split across branches requires a separate review request and code for each branch.
+
+Prescription classification must be explicit and conservative. Supported values are `PRESCRIPTION_REQUIRED`, `NON_PRESCRIPTION`, and `UNCLASSIFIED`. Unknown or conflicting classification fails closed and cannot be treated as non-prescription. The current Consumer projection's blanket prescription-required fallback must be audited before production release; it must not be mistaken for accurate product-level classification.
+
+## 4. Customer workflow
+
+1. Checkout identifies prescription-required lines before customer details or order submission.
+2. The customer selects the pharmacy branch and uploads a supported document through a short-lived, server-issued upload target.
+3. The server verifies object ownership, size, content type, file signature, generation, and branch/product relationship before accepting a review request.
+4. The request appears in the selected branch's pharmacist review queue.
+5. The customer sees a pending/rejected/approved status without access to internal pharmacist notes or document storage paths.
+6. When approved, the pharmacist communicates the generated code to the customer through the approved channel. The customer enters the code at checkout.
+7. The server validates the code against the authenticated customer, exact branch, exact prescription-required offer/product set, expiry, and unused state when the order is submitted.
+
+## 5. Pharmacist workflow
+
+- Only an active, approved pharmacist with current access to the exact branch may read or act on its review requests.
+- The review UI shows the submitted document through a short-lived signed read URL, never a public URL.
+- The pharmacist can approve or reject with a bounded reason. Rejection does not issue a code.
+- Approval issues a cryptographically random, time-limited, single-use code. Only a hash is persisted for verification; the code is returned once to the authorised pharmacist client.
+- Review decisions and code issuance are audited. Repeated requests are idempotent and cannot issue multiple active codes.
+- Pharmacist review is not a substitute for the pharmacy's legal professional judgement or record-keeping obligations.
+
+## 6. Security and privacy
+
+- Customer endpoints require the existing server-managed customer session and CSRF protection.
+- Pharmacist endpoints require a freshly verified Firebase ID token, active pharmacist profile, and server-verified branch membership.
+- Prescription files remain private in Cloud Storage. No public read rule is added. Signed upload/read URLs are short-lived and are not persisted in customer-visible documents.
+- Validate file size, MIME type and magic bytes; reject executable, malformed, oversized, or unsupported files.
+- Never log document bytes, signed URLs, prescription contents, verification codes, or unnecessary patient/health details.
+- API responses expose only customer-safe status and branch/product display fields.
+- Code attempts are rate-limited; code hashes are compared safely; codes expire and are consumed atomically with successful order submission.
+- Firestore transaction reads occur before writes. Idempotency and immutable audit records protect retries and concurrent actions.
+
+## 7. Order and stock boundary
+
+Prescription verification is a prerequisite for submitting the relevant prescription-required lines, not a stock reservation. The existing two default-false customer order launch gates remain disabled until the separate reservation contract, pharmacist acceptance path, Android offline/POS integration, audit/outbox, and staging evidence are complete. No prescription change may enable either gate.
+
+An order remains a customer request. Pharmacy acceptance, stock reservation, payment, dispensing, and POS completion remain distinct states and authorised workflows.
+
+## 8. Required tests
+
+- Customer cannot upload for another UID, branch, pharmacy, or product.
+- Unsupported, oversized, mismatched-signature, replaced-generation, or missing files are rejected.
+- Branch staff cannot read another branch's review queue or documents.
+- Unapproved/suspended staff cannot review; customer identities cannot invoke pharmacist actions.
+- Reject does not issue a code; approval issues exactly one code.
+- Codes are bound to customer, branch, product set, expiry and single use.
+- Concurrent/replayed code use cannot submit duplicate orders or consume a code twice.
+- Multi-branch baskets require independent branch-bound review codes.
+- Android tests cover pending, document unavailable, approve, reject, expired code, network failure and branch switching.
+- Consumer lint, typecheck, unit/server tests, production build and browser regressions pass.
+- No order launch gate, stock quantity, POS sale or Firestore rule is enabled or changed outside the approved scope.
+
+## 9. Release gates
+
+Development and independent branch testing may proceed. Production rollout requires an explicit release review, deployed Storage/API configuration, security rules review, legal/operational approval, and the separate stock-reservation/POS safeguards. Merge to either `main` requires the user's explicit approval.
