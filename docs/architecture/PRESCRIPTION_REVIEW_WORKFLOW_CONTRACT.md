@@ -21,10 +21,10 @@ A customer with a prescription-required basket item can securely submit a prescr
 Every review request is bound server-side to:
 - the authenticated customer UID;
 - one published pharmacy branch and its verified pharmacy identity;
-- one or more exact branch offer IDs and canonical product identities;
+- one or more exact branch offer IDs, canonical product identities, and requested quantities;
 - the uploaded document object generation and verified media metadata.
 
-A review request cannot be moved to another branch, reused for another customer, or applied to a different product set. A basket split across branches requires a separate review request and code for each branch.
+A review request cannot be moved to another branch, reused for another customer, or applied to a different product/quantity set. A basket split across branches requires a separate review request and code for each branch. Changing a reviewed quantity invalidates the customer-side review binding and requires a new review request.
 
 Prescription classification must be explicit and conservative. Supported values are `PRESCRIPTION_REQUIRED`, `NON_PRESCRIPTION`, and `UNCLASSIFIED`. Unknown or conflicting classification fails closed and cannot be treated as non-prescription. The current Consumer projection's blanket prescription-required fallback must be audited before production release; it must not be mistaken for accurate product-level classification.
 
