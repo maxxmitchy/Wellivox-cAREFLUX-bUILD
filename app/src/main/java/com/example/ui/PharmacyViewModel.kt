@@ -6219,7 +6219,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     title = "Price Verification: ${item.name}$variant",
                     description = "Confirm the current selling price for ${item.name}$variant. Recorded price: ₦${String.format(java.util.Locale.US, "%,.2f", item.price)}. Check the actual branch selling price. If it has changed, enter and save the new price; if unchanged, explicitly confirm it. Stock verification is a separate task.",
                     urgency = "Medium",
-                    category = "Inventory",
+                    category = "Price Review",
                     assignedToName = null,
                     inventoryItemId = item.id,
                     taskType = "PRICE_VERIFICATION",
