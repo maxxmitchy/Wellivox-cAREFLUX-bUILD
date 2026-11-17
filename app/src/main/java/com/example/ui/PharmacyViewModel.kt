@@ -6256,28 +6256,32 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                     // A completed receipt/reconciliation closes the outstanding restock
                     // action once saleable stock is safely above the branch minimum.
-                    if (decision != com.example.util.InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE) {
-                        activeTasks.filter { task ->
-                            task.taskType == "RESTOCK" &&
-                                task.branchId == activeBranch &&
-                                (task.inventoryItemGlobalId == item.globalId ||
-                                    (task.inventoryItemGlobalId.isNullOrBlank() && task.inventoryItemId == item.id))
-                        }.forEach { task ->
-                            updateOperationTaskAndOutboxHelper(
-                                task.copy(
-                                    isCompleted = true,
-                                    verifiedBy = "Inventory Dispatcher",
-                                    verificationNotes = when (decision) {
-                                        com.example.util.InventoryReplenishmentPolicy.Decision.EXCLUDED ->
-                                            "Automatically closed because this item is excluded from replenishment."
-                                        else ->
-                                            "Automatically closed because saleable stock is no longer below the branch minimum."
-                                    },
-                                    verificationChannel = "Inventory replenishment reconciliation",
-                                    verifiedAt = now
-                                )
-                            )
+                    activeTasks.filter { task ->
+                        val sameItem = task.inventoryItemGlobalId == item.globalId ||
+                            (task.inventoryItemGlobalId.isNullOrBlank() && task.inventoryItemId == item.id)
+                        val noLongerApplicable = when (task.taskType) {
+                            "RESTOCK" -> decision != com.example.util.InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE
+                            "RESTOCK_DECISION" -> decision != com.example.util.InventoryReplenishmentPolicy.Decision.NEEDS_DECISION
+                            else -> false
                         }
+                        task.branchId == activeBranch && sameItem && noLongerApplicable
+                    }.forEach { task ->
+                        updateOperationTaskAndOutboxHelper(
+                            task.copy(
+                                isCompleted = true,
+                                verifiedBy = "Inventory Dispatcher",
+                                verificationNotes = when (decision) {
+                                    com.example.util.InventoryReplenishmentPolicy.Decision.EXCLUDED ->
+                                        "Automatically closed because this item is excluded from replenishment."
+                                    com.example.util.InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE ->
+                                        "The item now has stocking history; its replenishment action supersedes the earlier decision prompt."
+                                    else ->
+                                        "Automatically closed because saleable stock is no longer below the branch minimum."
+                                },
+                                verificationChannel = "Inventory replenishment reconciliation",
+                                verifiedAt = now
+                            )
+                        )
                     }
                     if (decision == com.example.util.InventoryReplenishmentPolicy.Decision.NOT_DUE ||
                         decision == com.example.util.InventoryReplenishmentPolicy.Decision.EXCLUDED
