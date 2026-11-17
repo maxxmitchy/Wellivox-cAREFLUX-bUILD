@@ -622,6 +622,7 @@ fun CarefluxTaskCard(
                             "LOW_STOCK_VERIFICATION" -> "Verify low stock"
                             "INVENTORY_RECONCILE" -> "Investigate discrepancy"
                             "QUARANTINE_ACTION" -> "Verify quarantine"
+                            "PRICE_VERIFICATION" -> "Confirm selling price"
                             "STOCK_TRANSFER" -> "Verify stock transfer"
                             else -> "Inventory verification"
                         }
