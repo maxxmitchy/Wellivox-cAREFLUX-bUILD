@@ -161,7 +161,7 @@ fun resolveTaskCategory(category: String?): TaskCategoryType {
 
 val OperationTask.requiresVerification: Boolean
     get() = isInventoryWorkflowTask ||
-            taskType in listOf("EXPIRY_AUDIT", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "STOCK_TRANSFER", "STOCK_TRANSFER_RECEIPT", "INVENTORY_RECONCILE", "PATIENT_FOLLOW_UP", "QUARANTINE_ACTION") ||
+            taskType in listOf("EXPIRY_AUDIT", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "STOCK_TRANSFER", "STOCK_TRANSFER_RECEIPT", "INVENTORY_RECONCILE", "PATIENT_FOLLOW_UP", "QUARANTINE_ACTION", "PRICE_VERIFICATION") ||
             category in listOf("Clinical Intelligence", "AI Insight", "Stock Transfer", "Patient Follow-up", "Audits", "Inventory") ||
             title.contains("Verification", ignoreCase = true) ||
             title.contains("Audit", ignoreCase = true) ||
