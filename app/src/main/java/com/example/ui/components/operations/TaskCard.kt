@@ -605,7 +605,7 @@ fun CarefluxTaskCard(
                 // Compact, product-aware inventory task identity.
                 // Inventory data is resolved by stable global identity and branch in the queue;
                 // unresolved links remain explicit and never fall back to name matching.
-                if (task.isInventoryWorkflowTask && !task.isCompleted) {
+                if ((task.isInventoryWorkflowTask || task.taskType == "PRICE_VERIFICATION") && !task.isCompleted) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
                     Column(
                         modifier = Modifier
