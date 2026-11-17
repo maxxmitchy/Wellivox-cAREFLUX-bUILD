@@ -86,6 +86,14 @@ class InventoryReplenishmentPolicyTest {
     }
 
     @Test
+    fun zeroMinimumDoesNotGenerateReplenishmentWork() {
+        assertEquals(
+            InventoryReplenishmentPolicy.Decision.NOT_DUE,
+            decide(stock = 0, minimum = 0, intent = InventoryReplenishmentPolicy.ACTIVE)
+        )
+    }
+
+    @Test
     fun itemsAboveMinimumAreNotDue() {
         assertEquals(
             InventoryReplenishmentPolicy.Decision.NOT_DUE,
