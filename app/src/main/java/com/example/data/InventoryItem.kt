@@ -41,6 +41,9 @@ data class InventoryItem(
     /** Branch-configurable selling-price review cadence. */
     @ColumnInfo(defaultValue = "90")
     val priceReviewIntervalDays: Int = 90
+    /** AUTO, ACTIVE, REVIEW, DO_NOT_RESTOCK or SEASONAL; scoped to this branch item. */
+    @ColumnInfo(defaultValue = "'AUTO'")
+    val replenishmentIntent: String = "AUTO"
 ) {
     val isLowStock: Boolean
         get() = stockQuantity <= minRequiredStock
