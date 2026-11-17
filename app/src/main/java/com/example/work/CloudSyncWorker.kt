@@ -49,6 +49,7 @@ internal fun enrichInventoryPayloadFromRoom(
     put("canonicalProductId", item.canonicalProductId.trim())
     put("lastPriceVerifiedAt", item.lastPriceVerifiedAt)
     put("priceReviewIntervalDays", item.priceReviewIntervalDays)
+    put("replenishmentIntent", item.replenishmentIntent)
 }
 
 class CloudSyncWorker(
@@ -2233,6 +2234,8 @@ class CloudSyncWorker(
                             ?: localItem?.lastPriceVerifiedAt ?: 0L
                         val priceReviewIntervalDays = (doc["priceReviewIntervalDays"] as? Number)?.toInt()
                             ?: localItem?.priceReviewIntervalDays ?: 90
+                        val replenishmentIntent = (doc["replenishmentIntent"] as? String)
+                            ?: localItem?.replenishmentIntent ?: "AUTO"
 
                         // A successful legacy image repair must be published back to the
                         // SAME Firestore document. Keep the original lastUpdated timestamp:
@@ -2295,7 +2298,8 @@ class CloudSyncWorker(
                             originatingUserUid = originatingUserUid,
                             lastPriceVerifiedAt = lastPriceVerifiedAt,
                             priceReviewIntervalDays = priceReviewIntervalDays
-                        )
+,
+                            replenishmentIntent = replenishmentIntent                        )
 
                         if (localItem == null) {
                             dao.insertInventoryItem(incomingItem)
