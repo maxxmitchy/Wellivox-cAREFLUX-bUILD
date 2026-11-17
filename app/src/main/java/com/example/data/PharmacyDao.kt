@@ -39,6 +39,7 @@ private fun normalizeInventoryOutboxRecord(
     // Always restore the authoritative Room value, including blank, so a stale
     // catalogue association in a partial outbox payload cannot survive.
     payload.put("canonicalProductId", item.canonicalProductId.trim())
+    payload.put("replenishmentIntent", item.replenishmentIntent)
 
     return record.copy(
         entityId = item.globalId.ifBlank { item.id.toString() },
