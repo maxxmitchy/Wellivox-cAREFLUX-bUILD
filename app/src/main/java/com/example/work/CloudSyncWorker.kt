@@ -47,6 +47,8 @@ internal fun enrichInventoryPayloadFromRoom(
     put("originatingUserUid", item.originatingUserUid)
     // Empty is authoritative too: do not preserve a stale catalogue association.
     put("canonicalProductId", item.canonicalProductId.trim())
+    put("lastPriceVerifiedAt", item.lastPriceVerifiedAt)
+    put("priceReviewIntervalDays", item.priceReviewIntervalDays)
 }
 
 class CloudSyncWorker(
@@ -2227,6 +2229,10 @@ class CloudSyncWorker(
                         val salesStrategy = doc["salesStrategy"] as? String ?: ""
                         val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: syncTime
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                        val lastPriceVerifiedAt = (doc["lastPriceVerifiedAt"] as? Number)?.toLong()
+                            ?: localItem?.lastPriceVerifiedAt ?: 0L
+                        val priceReviewIntervalDays = (doc["priceReviewIntervalDays"] as? Number)?.toInt()
+                            ?: localItem?.priceReviewIntervalDays ?: 90
 
                         // A successful legacy image repair must be published back to the
                         // SAME Firestore document. Keep the original lastUpdated timestamp:
@@ -2286,7 +2292,9 @@ class CloudSyncWorker(
                             salesStrategy = salesStrategy,
                             lastUpdated = lastUpdated,
                             branchId = docBranchId,
-                            originatingUserUid = originatingUserUid
+                            originatingUserUid = originatingUserUid,
+                            lastPriceVerifiedAt = lastPriceVerifiedAt,
+                            priceReviewIntervalDays = priceReviewIntervalDays
                         )
 
                         if (localItem == null) {
