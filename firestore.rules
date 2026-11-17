@@ -984,13 +984,24 @@ service cloud.firestore {
         ) ||
         (
           request.resource.data.branchId == resource.data.branchId &&
-          isRescueHandoffSourceUpdate(resource.data.branchId) &&
           request.resource.data.entityType != 'INVENTORY_BATCH' &&
+          ('rescueHandoffTransferId' in request.resource.data) &&
+          request.resource.data.rescueHandoffTransferId is string &&
+          request.resource.data.rescueHandoffTransferId != '' &&
+          ('rescueHandoffListingId' in request.resource.data) &&
+          ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
+          isRescueHandoffSourceUpdate(resource.data.branchId) &&
           request.resource.data.stockQuantity == resource.data.stockQuantity -
             getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
         ) ||
         (
           request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.entityType == 'INVENTORY_BATCH' &&
+          ('rescueHandoffTransferId' in request.resource.data) &&
+          request.resource.data.rescueHandoffTransferId is string &&
+          request.resource.data.rescueHandoffTransferId != '' &&
+          ('rescueHandoffListingId' in request.resource.data) &&
+          ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
           isRescueHandoffSourceBatchUpdate(resource.data.branchId)
         )
       );
