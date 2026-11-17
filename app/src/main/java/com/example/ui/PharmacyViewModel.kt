@@ -6192,6 +6192,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val priceReviewCandidates = items
                 .filter { item ->
                     activeBranch.isNotBlank() && item.branchId == activeBranch &&
+                    (item.stockQuantity > 0 || item.totalSoldQuantity > 0 || item.lastSoldDate > 0L) &&
                     com.example.util.InventoryPriceReviewPolicy.isReviewDue(
                         lastVerifiedAt = item.lastPriceVerifiedAt,
                         now = now,
@@ -6252,6 +6253,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         saleableBatchQuantity = saleableBatchQuantity,
                         hasDepletedBatchHistory = hasDepletedBatchHistory || item.totalSoldQuantity > 0
                     )
+                    // A completed receipt/reconciliation closes the outstanding restock
+                    // action once saleable stock is safely above the branch minimum.
+                    if (decision != com.example.util.InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE) {
+                        activeTasks.filter { task ->
+                            task.taskType == "RESTOCK" &&
+                                task.branchId == activeBranch &&
+                                task.inventoryItemGlobalId == item.globalId
+                        }.forEach { task ->
+                            updateOperationTaskAndOutboxHelper(
+                                task.copy(
+                                    isCompleted = true,
+                                    verifiedBy = "Inventory Dispatcher",
+                                    verificationNotes = when (decision) {
+                                        com.example.util.InventoryReplenishmentPolicy.Decision.EXCLUDED ->
+                                            "Automatically closed because this item is excluded from replenishment."
+                                        else ->
+                                            "Automatically closed because saleable stock is no longer below the branch minimum."
+                                    },
+                                    verificationChannel = "Inventory replenishment reconciliation",
+                                    verifiedAt = now
+                                )
+                            )
+                        }
+                    }
                     if (decision == com.example.util.InventoryReplenishmentPolicy.Decision.NOT_DUE ||
                         decision == com.example.util.InventoryReplenishmentPolicy.Decision.EXCLUDED
                     ) continue
