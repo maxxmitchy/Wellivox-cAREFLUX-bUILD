@@ -217,6 +217,9 @@ fun InventoryWorkspace(
                 selectedItemForDetail = null
                 onEditMedicine(currentItem)
             },
+            onSetReplenishmentIntent = { intent ->
+                viewModel.insertAndSyncInventoryItem(currentItem.copy(replenishmentIntent = intent))
+            },
             onDelete = { item, reason ->
                 selectedItemForDetail = null
                 onDeleteMedicine(item, reason)
