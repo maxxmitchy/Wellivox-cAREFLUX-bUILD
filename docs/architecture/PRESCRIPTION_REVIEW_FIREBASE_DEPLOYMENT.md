@@ -8,6 +8,7 @@ Set these Consumer API environment variables in the deployed service:
 
 - `FIREBASE_PROJECT_ID`: the Firebase project ID.
 - `FIREBASE_STORAGE_BUCKET`: the exact private Cloud Storage bucket name for that project (do not guess between legacy `.appspot.com` and newer `.firebasestorage.app` bucket names).
+- `PRESCRIPTION_CODE_PEPPER`: a randomly generated secret of at least 32 characters, stored in Secret Manager and injected into the API service. Generate it with `openssl rand -hex 32`. Never commit it or store it in Firestore. Eight-digit codes are HMAC-SHA256 hashed with this secret; plain SHA-256 is not sufficient for low-entropy codes.
 
 The API's service account must have least-privilege Firestore access to the workflow collections and Storage object create/get/delete permissions for the `customer-prescriptions/` prefix. Do not grant public bucket access or create public object ACLs. Signed upload URLs are create-only (generation-match zero); signed read URLs are pinned to the verified object generation and expire after five minutes.
 
