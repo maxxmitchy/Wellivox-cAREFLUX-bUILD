@@ -46,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -295,15 +294,9 @@ fun PharmacyHomeContent(
         it.exceptionData.type == OperationalExceptionType.SYNC_FAILURE
     }
 
-    // The home carousel is intentionally capped at the eight highest-priority
-    // exceptions. The full queue remains accessible through View All.
-    val carouselExceptions = displayExceptions.take(8)
-    var attentionPage by remember { mutableIntStateOf(0) }
-    val attentionPageCount = (carouselExceptions.size + 1) / 2
-    val safeAttentionPage = attentionPage.coerceIn(0, (attentionPageCount - 1).coerceAtLeast(0))
-    val visibleExceptions = carouselExceptions
-        .drop(safeAttentionPage * 2)
-        .take(2)
+    // Keep Home focused on the two highest-priority actionable exceptions.
+    // The complete queue remains available from the operational work areas.
+    val visibleExceptions = displayExceptions.take(2)
 
     // 2. My Work Queue Derivation (Max 3)
     val myWorkTasks = remember(operationTasks, currentUserId) {
@@ -439,49 +432,7 @@ fun PharmacyHomeContent(
                     }
                 }
 
-                if (attentionPageCount > 1) {
-                    item(key = "needs_attention_pagination") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(24.dp)
-                                .testTag("needs_attention_pagination"),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = { attentionPage = (safeAttentionPage - 1).coerceAtLeast(0) },
-                                enabled = safeAttentionPage > 0,
-                                modifier = Modifier.size(28.dp).testTag("needs_attention_previous")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Previous exceptions",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (safeAttentionPage > 0) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.35f)
-                                )
-                            }
-                            Text(
-                                text = "${safeAttentionPage + 1}/$attentionPageCount",
-                                style = CarefluxTheme.typography.metadata,
-                                color = CarefluxTheme.colors.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = CarefluxTheme.spacing.sm)
-                            )
-                            IconButton(
-                                onClick = { attentionPage = (safeAttentionPage + 1).coerceAtMost(attentionPageCount - 1) },
-                                enabled = safeAttentionPage < attentionPageCount - 1,
-                                modifier = Modifier.size(28.dp).testTag("needs_attention_next")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "Next exceptions",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (safeAttentionPage < attentionPageCount - 1) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.35f)
-                                )
-                            }
-                        }
-                    }
-                }
+
             }
         }
 
