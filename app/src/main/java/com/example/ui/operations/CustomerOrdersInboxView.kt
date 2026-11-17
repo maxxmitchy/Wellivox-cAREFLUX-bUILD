@@ -98,15 +98,16 @@ fun CustomerOrdersInboxView(
             if (prescriptionReviewsLoading) {
                 Text("Refreshing prescription reviews…", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
             }
-            if (sortedReviews.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Prescription reviews", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurface)
-                    TextButton(onClick = onRefreshPrescriptionReviews) { Text("Refresh") }
-                }
+            if (!errorMessage.isNullOrBlank()) {
+                InboxMessage(title = "Customer order inbox unavailable", message = errorMessage)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Prescription reviews", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurface)
+                TextButton(onClick = onRefreshPrescriptionReviews) { Text("Refresh") }
             }
             if (sortedReviews.isEmpty() && !prescriptionReviewsLoading && prescriptionReviewError.isNullOrBlank()) {
                 Text("No prescription reviews waiting for this branch.", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
