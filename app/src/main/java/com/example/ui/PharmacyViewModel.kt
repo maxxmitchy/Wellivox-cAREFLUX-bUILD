@@ -1148,6 +1148,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val branchId = getActiveBranchId()
         if (branchId.isBlank()) {
             _prescriptionReviewQueue.value = emptyList()
+            _prescriptionReviewLoading.value = false
             _prescriptionReviewError.value = "Select an authorised branch to view prescription reviews."
             return
         }
