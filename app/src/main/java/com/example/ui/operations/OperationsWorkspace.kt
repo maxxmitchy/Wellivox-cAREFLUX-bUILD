@@ -131,8 +131,10 @@ fun OperationsWorkspace(
     // Active sub-tab
     var activeSubTab by rememberSaveable { mutableStateOf(OperationsSubTab.OVERVIEW) }
 
-    LaunchedEffect(activeSubTab, currentBranchId) {
-        if (activeSubTab == OperationsSubTab.CUSTOMER_ORDERS && !currentBranchId.isNullOrBlank()) {
+    val canReviewPrescriptions = currentPharmacistRole.equals("Pharmacist", ignoreCase = true)
+
+    LaunchedEffect(activeSubTab, currentBranchId, canReviewPrescriptions) {
+        if (activeSubTab == OperationsSubTab.CUSTOMER_ORDERS && !currentBranchId.isNullOrBlank() && canReviewPrescriptions) {
             viewModel.loadPrescriptionReviewQueue()
         }
     }
@@ -553,6 +555,7 @@ fun OperationsWorkspace(
                         prescriptionReviewsLoading = prescriptionReviewLoading,
                         prescriptionReviewError = prescriptionReviewError,
                         prescriptionDecisionResult = prescriptionDecisionResult,
+                        canReviewPrescriptions = canReviewPrescriptions,
                         onRefreshPrescriptionReviews = { viewModel.loadPrescriptionReviewQueue() },
                         onOpenPrescriptionDocument = { reviewId -> viewModel.openPrescriptionDocument(reviewId) },
                         onDecidePrescriptionReview = { reviewId, decision, reason ->
