@@ -33,7 +33,7 @@ data class InventoryItem(
     val branchId: String = "",
     val originatingUserUid: String = "",
     /** Optional master-catalogue link; not the branch inventory or marketplace listing identity. */
-    val canonicalProductId: String = ""
+    val canonicalProductId: String = "",
     /** Last branch-level selling-price confirmation; independent of stock reconciliation. */
     val lastPriceVerifiedAt: Long = 0L,
     /** Branch-configurable selling-price review cadence. */
