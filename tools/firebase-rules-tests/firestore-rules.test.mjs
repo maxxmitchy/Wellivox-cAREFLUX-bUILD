@@ -31,9 +31,6 @@ service cloud.firestore {
     function profile() {
       return get(profilePath()).data;
     }
-    function branchMatches(data) {
-      return data.branchId == profile().branchId;
-    }
     function classificationAllowedOnCreate() {
       return !('prescriptionStatus' in request.resource.data) ||
         request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
@@ -49,13 +46,10 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid == uid;
     }
     match /branch_inventory/{docId} {
-      allow create: if hasProfile() &&
-        branchMatches(request.resource.data) &&
-        classificationAllowedOnCreate();
-      allow update: if hasProfile() &&
-        branchMatches(resource.data) &&
-        branchMatches(request.resource.data) &&
-        classificationAllowedOnUpdate();
+      // This suite isolates classification only. Tenant/branch authorization
+      // is tested by the production rules suite, not duplicated here.
+      allow create: if hasProfile() && classificationAllowedOnCreate();
+      allow update: if hasProfile() && classificationAllowedOnUpdate();
     }
   }
 }`;
