@@ -26,6 +26,7 @@ class CarefluxPharmacyPrescriptionApi(
         val offerId: String,
         val productId: String,
         val productName: String,
+        val quantity: Int,
     )
 
     data class Review(
@@ -98,6 +99,7 @@ class CarefluxPharmacyPrescriptionApi(
                             offerId = product.optString("offerId"),
                             productId = product.optString("productId"),
                             productName = product.optString("productName"),
+                            quantity = product.optInt("quantity", 1),
                         ))
                     }
                 }
