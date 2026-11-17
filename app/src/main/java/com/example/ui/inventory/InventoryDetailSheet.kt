@@ -35,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +80,7 @@ fun InventoryDetailSheet(
     onTransferStock: () -> Unit,
     onReconcileStock: () -> Unit,
     onEditDetails: () -> Unit,
+    onSetReplenishmentIntent: (String) -> Unit,
     onDelete: (item: InventoryItem, reason: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -375,6 +377,35 @@ fun InventoryDetailSheet(
                             fontWeight = FontWeight.Medium,
                             color = if (item.stockQuantity <= item.minRequiredStock) Color(0xFFB45309) else CarefluxTheme.colors.onSurface
                         )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(
+                            "Replenishment preference",
+                            style = CarefluxTheme.typography.body,
+                            fontWeight = FontWeight.Medium,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            "Controls whether this branch receives automatic restock prompts.",
+                            style = CarefluxTheme.typography.helperText,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(
+                                "AUTO" to "Automatic",
+                                "ACTIVE" to "Restock",
+                                "DO_NOT_RESTOCK" to "Do not restock",
+                                "SEASONAL" to "Seasonal"
+                            ).forEach { (value, label) ->
+                                FilterChip(
+                                    selected = item.replenishmentIntent == value,
+                                    onClick = { onSetReplenishmentIntent(value) },
+                                    label = { Text(label, fontSize = 10.sp) },
+                                    modifier = Modifier.testTag("replenishment_intent_${value.lowercase()}")
+                                )
+                            }
+                        }
                     }
 
                     Row(
