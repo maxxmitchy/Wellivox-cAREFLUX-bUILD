@@ -6258,7 +6258,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val saleableBatchQuantity = itemBatches
                         .filter {
                             it.status == com.example.data.BatchStatus.ACTIVE &&
-                                com.example.util.InventoryExpiryRules.isSaleable(it.expiryDate, now)
+                                com.example.data.InventoryExpiryRules.isSaleable(it.expiryDate, now)
                         }
                         .sumOf { it.stockQuantity.coerceAtLeast(0) }
                     val hasDepletedBatchHistory = itemBatches.any {
