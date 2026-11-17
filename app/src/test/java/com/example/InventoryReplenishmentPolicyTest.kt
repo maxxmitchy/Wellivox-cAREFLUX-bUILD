@@ -50,6 +50,14 @@ class InventoryReplenishmentPolicyTest {
     }
 
     @Test
+    fun previousSalesHistoryMakesZeroStockAutoEligibleEvenWithoutBatchRows() {
+        assertEquals(
+            InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE,
+            decide(history = true, depleted = true)
+        )
+    }
+
+    @Test
     fun explicitActiveIntentAllowsRestockWithoutPriorBatchHistory() {
         assertEquals(
             InventoryReplenishmentPolicy.Decision.RESTOCK_ELIGIBLE,
