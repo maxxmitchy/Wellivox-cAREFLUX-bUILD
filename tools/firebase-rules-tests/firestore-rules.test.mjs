@@ -19,6 +19,109 @@ const env = await initializeTestEnvironment({
 });
 after(async () => env.cleanup());
 
+const classificationIsolationRules = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profilePath() {
+      return /databases/$(database)/documents/registered_pharmacists/$(request.auth.uid);
+    }
+    function hasProfile() {
+      return request.auth != null && exists(profilePath());
+    }
+    function profile() {
+      return get(profilePath()).data;
+    }
+    function branchMatches(data) {
+      return data.branchId == profile().branchId;
+    }
+    function classificationAllowedOnCreate() {
+      return !('prescriptionStatus' in request.resource.data) ||
+        request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
+        profile().role == 'Pharmacist';
+    }
+    function classificationAllowedOnUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
+      return !changed ||
+        request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
+        profile().role == 'Pharmacist';
+    }
+    match /registered_pharmacists/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+    match /branch_inventory/{docId} {
+      allow create: if hasProfile() &&
+        branchMatches(request.resource.data) &&
+        classificationAllowedOnCreate();
+      allow update: if hasProfile() &&
+        branchMatches(resource.data) &&
+        branchMatches(request.resource.data) &&
+        classificationAllowedOnUpdate();
+    }
+  }
+}`;
+const isolationEnv = await initializeTestEnvironment({
+  projectId: 'demo-careflux-classification-isolation',
+  firestore: { rules: classificationIsolationRules },
+});
+after(async () => isolationEnv.cleanup());
+
+async function seedIsolationCase(suffix) {
+  const branchId = 'isolated-branch-' + suffix;
+  const uid = 'isolated-cashier-' + suffix;
+  const inventoryPath = 'branch_inventory/' + branchId + '_item';
+  await isolationEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('registered_pharmacists/' + uid).set({
+      uid, branchId, role: 'Cashier',
+    });
+    await db.doc(inventoryPath).set({
+      branchId, globalId: 'item', entityType: 'INVENTORY_ITEM',
+      name: 'Isolation test medicine', stockQuantity: 0,
+      prescriptionStatus: 'UNCLASSIFIED',
+    });
+  });
+  return { branchId, uid, inventoryPath };
+}
+
+test('isolated classification policy denies cashier update without evaluation errors', async () => {
+  const { uid, inventoryPath } = await seedIsolationCase('update');
+  const db = isolationEnv.authenticatedContext(uid).firestore();
+  await assertFails(updateDoc(doc(db, inventoryPath), {
+    prescriptionStatus: 'NON_PRESCRIPTION',
+  }));
+});
+
+test('isolated classification policy denies cashier create without evaluation errors', async () => {
+  const { branchId, uid } = await seedIsolationCase('create');
+  const db = isolationEnv.authenticatedContext(uid).firestore();
+  await assertFails(setDoc(doc(db, 'branch_inventory/' + branchId + '_new'), {
+    branchId, globalId: 'new', entityType: 'INVENTORY_ITEM',
+    name: 'New isolation medicine', stockQuantity: 0,
+    prescriptionStatus: 'NON_PRESCRIPTION',
+  }));
+});
+
+test('isolated classification policy permits pharmacist classification', async () => {
+  const branchId = 'isolated-branch-pharmacist';
+  const uid = 'isolated-pharmacist';
+  const inventoryPath = 'branch_inventory/' + branchId + '_item';
+  await isolationEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('registered_pharmacists/' + uid).set({
+      uid, branchId, role: 'Pharmacist',
+    });
+    await db.doc(inventoryPath).set({
+      branchId, globalId: 'item', entityType: 'INVENTORY_ITEM',
+      name: 'Isolation pharmacist medicine', stockQuantity: 0,
+      prescriptionStatus: 'UNCLASSIFIED',
+    });
+  });
+  const db = isolationEnv.authenticatedContext(uid).firestore();
+  await assertSucceeds(updateDoc(doc(db, inventoryPath), {
+    prescriptionStatus: 'NON_PRESCRIPTION',
+  }));
+});
+
 test('prescription Firestore records are inaccessible to authenticated clients', async () => {
   const db = env.authenticatedContext('pharmacist-1').firestore();
   const deniedPaths = [
