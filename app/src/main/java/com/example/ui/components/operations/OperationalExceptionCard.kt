@@ -315,6 +315,8 @@ fun OperationalExceptionCard(
 
             Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
 
+            // Home's compact Needs Attention cards intentionally show only the
+            // exception identity and action; explanatory paragraphs add clutter.
             if (!compact) {
                 Text(
                     text = "What happened?",
@@ -322,15 +324,14 @@ fun OperationalExceptionCard(
                     fontWeight = FontWeight.SemiBold,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
+                Text(
+                    text = exception.whatHappened,
+                    style = CarefluxTheme.typography.body,
+                    color = CarefluxTheme.colors.onSurface,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
             }
-            Text(
-                text = exception.whatHappened,
-                style = CarefluxTheme.typography.body,
-                color = CarefluxTheme.colors.onSurface,
-                maxLines = if (compact) 3 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = if (compact) 6.dp else 8.dp)
-            )
 
             if (!compact) {
                 Text(
