@@ -220,6 +220,9 @@ fun InventoryWorkspace(
             onSetReplenishmentIntent = { intent ->
                 viewModel.insertAndSyncInventoryItem(currentItem.copy(replenishmentIntent = intent))
             },
+            onSetPriceReviewInterval = { days ->
+                viewModel.insertAndSyncInventoryItem(currentItem.copy(priceReviewIntervalDays = days))
+            },
             onDelete = { item, reason ->
                 selectedItemForDetail = null
                 onDeleteMedicine(item, reason)
