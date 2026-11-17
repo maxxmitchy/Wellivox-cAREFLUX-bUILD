@@ -81,6 +81,7 @@ fun InventoryDetailSheet(
     onReconcileStock: () -> Unit,
     onEditDetails: () -> Unit,
     onSetReplenishmentIntent: (String) -> Unit,
+    onSetPriceReviewInterval: (Int) -> Unit,
     onDelete: (item: InventoryItem, reason: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -377,6 +378,33 @@ fun InventoryDetailSheet(
                             fontWeight = FontWeight.Medium,
                             color = if (item.stockQuantity <= item.minRequiredStock) Color(0xFFB45309) else CarefluxTheme.colors.onSurface
                         )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(
+                            "Selling-price review interval",
+                            style = CarefluxTheme.typography.body,
+                            fontWeight = FontWeight.Medium,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            "How often this branch asks staff to confirm the current selling price.",
+                            style = CarefluxTheme.typography.helperText,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(30, 60, 90, 120, 180).forEach { days ->
+                                FilterChip(
+                                    selected = item.priceReviewIntervalDays == days,
+                                    onClick = { onSetPriceReviewInterval(days) },
+                                    label = { Text("${days}d", fontSize = 10.sp) },
+                                    modifier = Modifier.testTag("price_review_interval_${days}")
+                                )
+                            }
+                        }
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
