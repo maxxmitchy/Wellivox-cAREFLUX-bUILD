@@ -201,7 +201,7 @@ async function runMatrixAllowedCase(collection, suffix) {
   const path = collection + '/item-' + suffix;
   await predicateMatrixEnv.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc(path).set({
-      branchId: 'matrix-branch', prescriptionStatus: persistedPrescriptionStatus,
+      branchId: 'matrix-branch', prescriptionStatus: 'UNCLASSIFIED',
       globalId: 'matrix-item', stockQuantity: 0,
     });
   });
@@ -215,7 +215,7 @@ async function runMatrixDeniedCase(collection, suffix, persistedPrescriptionStat
   await predicateMatrixEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await db.doc(path).set({
-      branchId: 'matrix-branch', prescriptionStatus: 'UNCLASSIFIED',
+      branchId: 'matrix-branch', prescriptionStatus: persistedPrescriptionStatus,
       globalId: 'matrix-item', stockQuantity: 0,
     });
     await db.doc('profiles/' + uid).set({ role: 'Cashier', branchId: 'matrix-branch' });
