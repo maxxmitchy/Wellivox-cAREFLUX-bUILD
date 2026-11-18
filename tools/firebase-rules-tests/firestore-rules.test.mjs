@@ -24,7 +24,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function classificationAllowed() {
       return request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') == 'UNCLASSIFIED' ||
-        request.auth.token.role == 'Pharmacist';
+        ('role' in request.auth.token) && request.auth.token.role == 'Pharmacist';
     }
     match /branch_inventory/{docId} {
       allow create, update: if request.auth != null && classificationAllowed();
