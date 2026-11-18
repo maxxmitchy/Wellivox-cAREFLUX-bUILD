@@ -37,6 +37,74 @@ const isolationEnv = await initializeTestEnvironment({
 });
 after(async () => isolationEnv.cleanup());
 
+const profileClassificationRules = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profileExists() {
+      return exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid));
+    }
+    function getProfile() {
+      return get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)).data;
+    }
+    function updateClassificationAllowed(profile) {
+      let branchId = profile.branchId;
+      let classificationChanged =
+        request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
+      return classificationChanged
+        ? (
+            branchId != null &&
+            resource.data.branchId == branchId &&
+            request.resource.data.branchId == resource.data.branchId &&
+            (
+              request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') == 'UNCLASSIFIED' ||
+              (('role' in profile) && profile.role == 'Pharmacist')
+            ) &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'rescueHandoffTransferId',
+              'rescueHandoffListingId',
+              'rescueHandoffSourceBatchGlobalId',
+              'rescueSaleEventId',
+              'rescueListingId'
+            ])
+          )
+        : false;
+    }
+    match /registered_pharmacists/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+    match /branch_inventory/{docId} {
+      allow update: if request.auth != null && profileExists() &&
+        updateClassificationAllowed(getProfile());
+    }
+  }
+}`;
+const profileIsolationEnv = await initializeTestEnvironment({
+  projectId: 'demo-careflux-profile-classification',
+  firestore: { rules: profileClassificationRules },
+});
+after(async () => profileIsolationEnv.cleanup());
+
+test('profile-backed classification predicate denies cashier without evaluator errors', async () => {
+  const uid = 'profile-cashier-update';
+  const branchId = 'profile-branch-update';
+  const path = 'branch_inventory/profile-item-update';
+  await profileIsolationEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc('registered_pharmacists/' + uid).set({
+      uid, branchId, role: 'Cashier', isApproved: true, isSuspended: false,
+    });
+    await db.doc(path).set({
+      branchId, globalId: 'profile-item', entityType: 'INVENTORY_ITEM',
+      name: 'Profile isolation medicine', stockQuantity: 0,
+      prescriptionStatus: 'UNCLASSIFIED',
+    });
+  });
+  const db = profileIsolationEnv.authenticatedContext(uid).firestore();
+  await assertFails(updateDoc(doc(db, path), {
+    prescriptionStatus: 'NON_PRESCRIPTION',
+  }));
+});
+
 async function seedIsolationCase(suffix) {
   const branchId = 'isolated-branch-' + suffix;
   const uid = 'isolated-cashier-' + suffix;
