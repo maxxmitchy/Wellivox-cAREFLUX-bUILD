@@ -129,11 +129,10 @@ service cloud.firestore {
 
     function isBranchInventoryUpdateAllowed(profile) {
       let branchId = getBranchIdForProfile(profile);
-      // Compare the resulting value with the stored value. This avoids diff()
-      // evaluation in the update candidate while preserving UNCLASSIFIED legacy defaults.
-      let classificationChanged = resource != null &&
-        request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') !=
-          resource.data.get('prescriptionStatus', 'UNCLASSIFIED');
+      // The match-level exists() guard ensures this update-only diff has a
+      // persisted resource and is never evaluated for a create candidate.
+      let classificationChanged =
+        request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
       // Use a conditional expression rather than OR-composing classification
       // and rescue paths. Only the selected branch is evaluated by the rules VM.
       return isSystemAdminProfile(profile) ||
@@ -144,11 +143,13 @@ service cloud.firestore {
                 resource.data.branchId == branchId &&
                 request.resource.data.branchId == resource.data.branchId &&
                 isBranchInventoryClassificationAllowed(profile) &&
-                ((!('rescueHandoffTransferId' in request.resource.data) && !('rescueHandoffTransferId' in resource.data)) || (('rescueHandoffTransferId' in request.resource.data) && ('rescueHandoffTransferId' in resource.data) && request.resource.data.rescueHandoffTransferId == resource.data.rescueHandoffTransferId)) &&
-                ((!('rescueHandoffListingId' in request.resource.data) && !('rescueHandoffListingId' in resource.data)) || (('rescueHandoffListingId' in request.resource.data) && ('rescueHandoffListingId' in resource.data) && request.resource.data.rescueHandoffListingId == resource.data.rescueHandoffListingId)) &&
-                ((!('rescueHandoffSourceBatchGlobalId' in request.resource.data) && !('rescueHandoffSourceBatchGlobalId' in resource.data)) || (('rescueHandoffSourceBatchGlobalId' in request.resource.data) && ('rescueHandoffSourceBatchGlobalId' in resource.data) && request.resource.data.rescueHandoffSourceBatchGlobalId == resource.data.rescueHandoffSourceBatchGlobalId)) &&
-                ((!('rescueSaleEventId' in request.resource.data) && !('rescueSaleEventId' in resource.data)) || (('rescueSaleEventId' in request.resource.data) && ('rescueSaleEventId' in resource.data) && request.resource.data.rescueSaleEventId == resource.data.rescueSaleEventId)) &&
-                ((!('rescueListingId' in request.resource.data) && !('rescueListingId' in resource.data)) || (('rescueListingId' in request.resource.data) && ('rescueListingId' in resource.data) && request.resource.data.rescueListingId == resource.data.rescueListingId))
+                !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                  'rescueHandoffTransferId',
+                  'rescueHandoffListingId',
+                  'rescueHandoffSourceBatchGlobalId',
+                  'rescueSaleEventId',
+                  'rescueListingId'
+                ])
               )
             : (
                 (
