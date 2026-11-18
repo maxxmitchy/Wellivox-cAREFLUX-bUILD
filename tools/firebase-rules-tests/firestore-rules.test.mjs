@@ -105,6 +105,79 @@ test('profile-backed classification predicate denies cashier without evaluator e
   }));
 });
 
+const predicateMatrixRules = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profile() {
+      return get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data;
+    }
+    match /matrix/{docId} {
+      // A: direct resulting-field read, no helpers or map methods.
+      allow update: if request.auth != null &&
+        request.resource.data.prescriptionStatus == 'UNCLASSIFIED';
+    }
+    match /matrix_get/{docId} {
+      // B: Map.get with a default, isolated from role/profile checks.
+      allow update: if request.auth != null &&
+        request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') == 'UNCLASSIFIED';
+    }
+    match /matrix_token/{docId} {
+      // C: role token access, isolated from document field reads.
+      allow update: if request.auth != null &&
+        request.auth.token.role == 'Pharmacist';
+    }
+    match /matrix_profile/{docId} {
+      // D: profile document fetch and field access only.
+      allow update: if request.auth != null &&
+        profile().role == 'Pharmacist';
+    }
+    match /matrix_diff/{docId} {
+      // E: affectedKeys diff only.
+      allow update: if request.auth != null &&
+        request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
+    }
+    match /profiles/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}`;
+const predicateMatrixEnv = await initializeTestEnvironment({
+  projectId: 'demo-careflux-predicate-matrix',
+  firestore: { rules: predicateMatrixRules },
+});
+after(async () => predicateMatrixEnv.cleanup());
+
+test('predicate matrix: direct resulting-field read denies cashier cleanly', async () => {
+  await runMatrixDeniedCase('matrix', 'direct');
+});
+test('predicate matrix: Map.get default denies cashier cleanly', async () => {
+  await runMatrixDeniedCase('matrix_get', 'get');
+});
+test('predicate matrix: role token access denies cashier cleanly', async () => {
+  await runMatrixDeniedCase('matrix_token', 'token');
+});
+test('predicate matrix: profile fetch and field access denies cashier cleanly', async () => {
+  await runMatrixDeniedCase('matrix_profile', 'profile');
+});
+test('predicate matrix: diff affectedKeys denies cashier cleanly', async () => {
+  await runMatrixDeniedCase('matrix_diff', 'diff');
+});
+
+async function runMatrixDeniedCase(collection, suffix) {
+  const uid = 'matrix-cashier-' + suffix;
+  const path = collection + '/item-' + suffix;
+  await predicateMatrixEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc(path).set({
+      branchId: 'matrix-branch', prescriptionStatus: 'UNCLASSIFIED',
+      globalId: 'matrix-item', stockQuantity: 0,
+    });
+    await db.doc('profiles/' + uid).set({ role: 'Cashier', branchId: 'matrix-branch' });
+  });
+  const db = predicateMatrixEnv.authenticatedContext(uid, { role: 'Cashier' }).firestore();
+  await assertFails(updateDoc(doc(db, path), { prescriptionStatus: 'NON_PRESCRIPTION' }));
+}
+
 async function seedIsolationCase(suffix) {
   const branchId = 'isolated-branch-' + suffix;
   const uid = 'isolated-cashier-' + suffix;
