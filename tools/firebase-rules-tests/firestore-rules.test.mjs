@@ -61,7 +61,7 @@ test('isolated classification policy denies cashier update without evaluation er
 
 test('isolated classification policy denies cashier create without evaluation errors', async () => {
   const { branchId, uid } = await seedIsolationCase('create');
-  const db = isolationEnv.authenticatedContext(uid).firestore();
+  const db = isolationEnv.authenticatedContext(uid, { role: 'Cashier' }).firestore();
   await assertFails(setDoc(doc(db, 'branch_inventory/' + branchId + '_new'), {
     branchId, globalId: 'new', entityType: 'INVENTORY_ITEM',
     name: 'New isolation medicine', stockQuantity: 0,
