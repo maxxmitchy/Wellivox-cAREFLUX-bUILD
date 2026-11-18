@@ -62,24 +62,28 @@ service cloud.firestore {
     // Effective tenant branch used by branch-scoped application data.
     // Resolve the profile and effective branch once per evaluation, then
     // validate an active branch against branch_access / manager / creator.
+    function isValidActiveBranchForProfile(profile, activeBranchId, rootBranchId) {
+      return activeBranchId != null &&
+        activeBranchId != "" &&
+        (
+          exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)) &&
+          get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)).data.isApproved == true
+          ||
+          isBranchManager(activeBranchId) ||
+          isBranchCreator(activeBranchId)
+        );
+    }
+
     function getBranchIdForProfile(profile) {
       let rootBranchId = getRootBranchIdFromProfile(profile);
       let activeBranchId = getActiveBranchIdFromProfile(profile, rootBranchId);
-      let accessPath = /databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId);
-      let accessExists = activeBranchId != null && activeBranchId != "" && exists(accessPath);
-      let accessApproved = accessExists && get(accessPath).data.isApproved == true;
-      let manager = isBranchManager(activeBranchId);
-      let creator = isBranchCreator(activeBranchId);
-      return (
-        activeBranchId != null &&
-        activeBranchId != "" &&
-        (
-          activeBranchId == rootBranchId ||
-          accessApproved ||
-          manager ||
-          creator
-        )
-      ) ? activeBranchId : rootBranchId;
+      // Root-branch users must not evaluate branch-access/manager/creator
+      // lookups. Rules let-bindings are eager, so keep this as a lazy ternary.
+      return activeBranchId == rootBranchId
+        ? rootBranchId
+        : (isValidActiveBranchForProfile(profile, activeBranchId, rootBranchId)
+            ? activeBranchId
+            : rootBranchId);
     }
 
     function getBranchId() {
@@ -91,6 +95,110 @@ service cloud.firestore {
         userExists() &&
         ('isSystemAdmin' in getProfile()) &&
         getProfile().isSystemAdmin == true;
+    }
+
+    function isSystemAdminProfile(profile) {
+      return ('isSystemAdmin' in profile) && profile.isSystemAdmin == true;
+    }
+
+    function isBranchInventoryClassificationAllowed(profile) {
+      // Do not read resource.data or diff() here: Firestore may evaluate the
+      // update candidate for a setDoc even when the target document is absent.
+      // The resulting value is the authority boundary: non-pharmacists may
+      // only write UNCLASSIFIED; pharmacists may write either classification.
+      return request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') == 'UNCLASSIFIED' ||
+        (('role' in profile) && profile.role == 'Pharmacist');
+    }
+
+    function isBranchInventoryCreateAllowed(profile) {
+      let branchId = getBranchIdForProfile(profile);
+      let classificationAllowed =
+        !('prescriptionStatus' in request.resource.data) ||
+        request.resource.data.prescriptionStatus == 'UNCLASSIFIED' ||
+        (('role' in profile) && profile.role == 'Pharmacist');
+      return isSystemAdminProfile(profile) || (
+        branchId != null &&
+        request.resource.data.branchId == branchId &&
+        classificationAllowed &&
+        (
+          !('rescueHandoffTransferId' in request.resource.data) ||
+          isRescueHandoffDestinationBatchMutation()
+        )
+      );
+    }
+
+    function isBranchInventoryUpdateAllowed(profile) {
+      let branchId = getBranchIdForProfile(profile);
+      // The match-level exists() guard ensures this update-only diff has a
+      // persisted resource and is never evaluated for a create candidate.
+      let classificationChanged =
+        request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
+      // Use a conditional expression rather than OR-composing classification
+      // and rescue paths. Only the selected branch is evaluated by the rules VM.
+      return isSystemAdminProfile(profile) ||
+        (
+          classificationChanged
+            ? (
+                branchId != null &&
+                resource.data.branchId == branchId &&
+                request.resource.data.branchId == resource.data.branchId &&
+                isBranchInventoryClassificationAllowed(profile) &&
+                !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                  'rescueHandoffTransferId',
+                  'rescueHandoffListingId',
+                  'rescueHandoffSourceBatchGlobalId',
+                  'rescueSaleEventId',
+                  'rescueListingId'
+                ])
+              )
+            : (
+                (
+                  branchId != null &&
+                  resource.data.branchId == branchId &&
+                  request.resource.data.branchId == resource.data.branchId &&
+                  (
+                    (
+                      !('rescueHandoffTransferId' in request.resource.data) &&
+                      !('rescueSaleEventId' in request.resource.data)
+                    ) ||
+                    isRescueSaleInventoryMutation() ||
+                    (
+                      request.resource.data.entityType != 'INVENTORY_BATCH' &&
+                      existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+                      getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
+                      request.resource.data.stockQuantity == resource.data.stockQuantity +
+                        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+                    ) ||
+                    (
+                      request.resource.data.entityType == 'INVENTORY_BATCH' &&
+                      isRescueHandoffDestinationBatchMutation()
+                    )
+                  )
+                ) ||
+                (
+                  request.resource.data.branchId == resource.data.branchId &&
+                  request.resource.data.entityType != 'INVENTORY_BATCH' &&
+                  ('rescueHandoffTransferId' in request.resource.data) &&
+                  request.resource.data.rescueHandoffTransferId is string &&
+                  request.resource.data.rescueHandoffTransferId != '' &&
+                  ('rescueHandoffListingId' in request.resource.data) &&
+                  ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
+                  isRescueHandoffSourceUpdate(resource.data.branchId) &&
+                  request.resource.data.stockQuantity == resource.data.stockQuantity -
+                    getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+                ) ||
+                (
+                  request.resource.data.branchId == resource.data.branchId &&
+                  request.resource.data.entityType == 'INVENTORY_BATCH' &&
+                  ('rescueHandoffTransferId' in request.resource.data) &&
+                  request.resource.data.rescueHandoffTransferId is string &&
+                  request.resource.data.rescueHandoffTransferId != '' &&
+                  ('rescueHandoffListingId' in request.resource.data) &&
+                  ('rescueHandoffSourceBatchGlobalId' in request.resource.data) &&
+                  isRescueHandoffSourceBatchUpdate(resource.data.branchId)
+                )
+              )
+        );
     }
 
     function isManager() {
@@ -936,54 +1044,13 @@ service cloud.firestore {
           resource.data.branchId == getBranchId()
         )
       );
-      allow create: if isAuth() && (
-        isAdmin() ||
-        (
-          getBranchId() != null &&
-          request.resource.data.branchId == getBranchId() &&
-          (
-            !('rescueHandoffTransferId' in request.resource.data) ||
-            isRescueHandoffDestinationBatchMutation()
-          )
-        )
-      );
-      allow update: if isAuth() && (
-        isAdmin() ||
-        (
-          getBranchId() != null &&
-          resource.data.branchId == getBranchId() &&
-          request.resource.data.branchId == resource.data.branchId &&
-          (
-            (
-              !('rescueHandoffTransferId' in request.resource.data) &&
-              !('rescueSaleEventId' in request.resource.data)
-            ) ||
-            isRescueSaleInventoryMutation() ||
-            (
-              request.resource.data.entityType != 'INVENTORY_BATCH' &&
-              existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
-              getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
-              request.resource.data.stockQuantity == resource.data.stockQuantity +
-                getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
-            ) ||
-            (
-              request.resource.data.entityType == 'INVENTORY_BATCH' &&
-              isRescueHandoffDestinationBatchMutation()
-            )
-          )
-        ) ||
-        (
-          request.resource.data.branchId == resource.data.branchId &&
-          isRescueHandoffSourceUpdate(resource.data.branchId) &&
-          request.resource.data.entityType != 'INVENTORY_BATCH' &&
-          request.resource.data.stockQuantity == resource.data.stockQuantity -
-            getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
-        ) ||
-        (
-          request.resource.data.branchId == resource.data.branchId &&
-          isRescueHandoffSourceBatchUpdate(resource.data.branchId)
-        )
-      );
+      allow create: if isAuth() && userExists() &&
+        isBranchInventoryCreateAllowed(getProfile());
+      // Explicitly exclude create candidates before evaluating update-only
+      // resource.data logic. Firestore may evaluate both rule clauses for setDoc.
+      allow update: if isAuth() && userExists() &&
+        exists(/databases/$(database)/documents/branch_inventory/$(docId)) &&
+        isBranchInventoryUpdateAllowed(getProfile());
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 
@@ -1639,6 +1706,33 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+
+    // Prescription review records contain clinical documents, customer identifiers,
+    // verification secrets and audit evidence. All access is mediated by the trusted
+    // Consumer API using Firebase Admin credentials; Android/customer clients must
+    // never read or mutate these collections directly. Admin SDK is not governed by
+    // these rules, so the API remains the sole authorised application boundary.
+    match /prescription_upload_intents/{documentId} {
+      allow read, write: if false;
+    }
+    match /prescription_reviews/{reviewId} {
+      allow read, write: if false;
+    }
+    match /branch_prescription_reviews/{reviewId} {
+      allow read, write: if false;
+    }
+    match /prescription_verification_codes/{reviewId} {
+      allow read, write: if false;
+    }
+    match /prescription_active_review_bindings/{bindingId} {
+      allow read, write: if false;
+    }
+    match /prescription_review_audit/{eventId} {
+      allow read, write: if false;
+    }
+    match /customer_profiles/{customerUid}/prescription_reviews/{reviewId} {
+      allow read, write: if false;
+    }
 
     // Consent Handshakes (NDPA Clinical Consent)
     match /consent_handshakes/{handshakeId} {

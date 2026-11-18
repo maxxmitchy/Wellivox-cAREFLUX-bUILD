@@ -106,6 +106,7 @@ class InventoryItemSchemaContractTest {
         rawDb.execSQL("ALTER TABLE `inventory_items` DROP COLUMN `lastPriceVerifiedAt`")
         rawDb.execSQL("ALTER TABLE `inventory_items` DROP COLUMN `priceReviewIntervalDays`")
         rawDb.execSQL("ALTER TABLE `inventory_items` DROP COLUMN `replenishmentIntent`")
+        rawDb.execSQL("ALTER TABLE `inventory_items` DROP COLUMN `prescriptionStatus`")
         // 78->79 adds the verification snapshot columns. Remove them from the v71 fixture
         // so MIGRATION_78_79 can add them exactly once during the upgrade.
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedCountedQuantity`")
@@ -131,7 +132,8 @@ class InventoryItemSchemaContractTest {
                 PharmacyDatabase.MIGRATION_77_78,
                 PharmacyDatabase.MIGRATION_78_79,
                 PharmacyDatabase.MIGRATION_79_80,
-                PharmacyDatabase.MIGRATION_80_81
+                PharmacyDatabase.MIGRATION_80_81,
+                PharmacyDatabase.MIGRATION_81_82
             )
             .allowMainThreadQueries()
             .build()

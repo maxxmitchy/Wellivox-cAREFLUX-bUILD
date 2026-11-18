@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,12 @@ fun OperationsWorkspace(
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val customerOrderInbox by viewModel.customerOrderInbox.collectAsStateWithLifecycle()
     val customerOrderInboxError by viewModel.customerOrderInboxError.collectAsStateWithLifecycle()
+    val prescriptionReviewQueue by viewModel.prescriptionReviewQueue.collectAsStateWithLifecycle()
+    val prescriptionReviewLoading by viewModel.prescriptionReviewLoading.collectAsStateWithLifecycle()
+    val prescriptionReviewError by viewModel.prescriptionReviewError.collectAsStateWithLifecycle()
+    val prescriptionDocumentUrl by viewModel.prescriptionDocumentUrl.collectAsStateWithLifecycle()
+    val prescriptionDecisionResult by viewModel.prescriptionDecisionResult.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
@@ -123,6 +130,22 @@ fun OperationsWorkspace(
 
     // Active sub-tab
     var activeSubTab by rememberSaveable { mutableStateOf(OperationsSubTab.OVERVIEW) }
+
+    val canReviewPrescriptions = currentPharmacistRole.equals("Pharmacist", ignoreCase = true)
+
+    LaunchedEffect(activeSubTab, currentBranchId, canReviewPrescriptions) {
+        if (activeSubTab == OperationsSubTab.CUSTOMER_ORDERS && !currentBranchId.isNullOrBlank() && canReviewPrescriptions) {
+            viewModel.loadPrescriptionReviewQueue()
+        }
+    }
+    LaunchedEffect(prescriptionDocumentUrl, canReviewPrescriptions) {
+        val url = prescriptionDocumentUrl
+        if (!url.isNullOrBlank()) {
+            if (canReviewPrescriptions) runCatching { uriHandler.openUri(url) }
+            viewModel.clearPrescriptionDocumentUrl()
+        }
+    }
+
     var highlightedTaskId by remember { mutableStateOf<Long?>(null) }
 
     // Dialog states
@@ -325,7 +348,7 @@ fun OperationsWorkspace(
                         OperationsSubTab.TASK_QUEUE -> queueTasksCount
                         OperationsSubTab.EXCEPTIONS -> exceptionsCount
                         OperationsSubTab.AUDITS -> auditsCount
-                        OperationsSubTab.CUSTOMER_ORDERS -> customerOrderInbox.count { (it["status"] as? String) == "pending_acceptance" }
+                        OperationsSubTab.CUSTOMER_ORDERS -> customerOrderInbox.count { (it["status"] as? String) == "pending_acceptance" } + (if (canReviewPrescriptions) prescriptionReviewQueue.count { it.status == "pending_review" } else 0)
                         else -> 0
                     }
 
@@ -527,7 +550,18 @@ fun OperationsWorkspace(
                     CustomerOrdersInboxView(
                         orders = customerOrderInbox,
                         isBranchAssigned = isBranchAssigned,
-                        errorMessage = customerOrderInboxError
+                        errorMessage = customerOrderInboxError,
+                        prescriptionReviews = prescriptionReviewQueue,
+                        prescriptionReviewsLoading = prescriptionReviewLoading,
+                        prescriptionReviewError = prescriptionReviewError,
+                        prescriptionDecisionResult = prescriptionDecisionResult,
+                        canReviewPrescriptions = canReviewPrescriptions,
+                        onRefreshPrescriptionReviews = { viewModel.loadPrescriptionReviewQueue() },
+                        onOpenPrescriptionDocument = { reviewId -> viewModel.openPrescriptionDocument(reviewId) },
+                        onDecidePrescriptionReview = { reviewId, decision, reason ->
+                            viewModel.decidePrescriptionReview(reviewId, decision, reason)
+                        },
+                        onDismissPrescriptionDecision = { viewModel.clearPrescriptionDecisionResult() }
                     )
                 }
 

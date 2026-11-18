@@ -42,6 +42,7 @@ private fun normalizeInventoryOutboxRecord(
     payload.put("lastPriceVerifiedAt", item.lastPriceVerifiedAt)
     payload.put("priceReviewIntervalDays", item.priceReviewIntervalDays)
     payload.put("replenishmentIntent", item.replenishmentIntent)
+    payload.put("prescriptionStatus", item.prescriptionStatus)
 
     return record.copy(
         entityId = item.globalId.ifBlank { item.id.toString() },

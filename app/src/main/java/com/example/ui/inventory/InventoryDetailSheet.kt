@@ -82,6 +82,8 @@ fun InventoryDetailSheet(
     onEditDetails: () -> Unit,
     onSetReplenishmentIntent: (String) -> Unit,
     onSetPriceReviewInterval: (Int) -> Unit,
+    onSetPrescriptionStatus: (String) -> Unit,
+    canEditPrescriptionStatus: Boolean = false,
     onDelete: (item: InventoryItem, reason: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -618,6 +620,44 @@ fun InventoryDetailSheet(
                             style = CarefluxTheme.typography.body,
                             fontWeight = FontWeight.Medium
                         )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Prescription classification", style = CarefluxTheme.typography.body, color = CarefluxTheme.colors.onSurfaceVariant)
+                        if (canEditPrescriptionStatus) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    "PRESCRIPTION_REQUIRED" to "Prescription",
+                                    "NON_PRESCRIPTION" to "Non-prescription",
+                                    "UNCLASSIFIED" to "Unclassified"
+                                ).forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = item.prescriptionStatus == value,
+                                        onClick = { onSetPrescriptionStatus(value) },
+                                        label = { Text(label, fontSize = 10.sp) },
+                                        modifier = Modifier.testTag("inventory_prescription_status_$value")
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                when (item.prescriptionStatus) {
+                                    "PRESCRIPTION_REQUIRED" -> "Prescription required"
+                                    "NON_PRESCRIPTION" -> "Non-prescription"
+                                    else -> "Unclassified"
+                                },
+                                style = CarefluxTheme.typography.body,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text("Only an approved pharmacist can change this classification.", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                        }
+                        if (item.prescriptionStatus == "UNCLASSIFIED") {
+                            Text(
+                                "Unclassified products are withheld from normal non-prescription checkout until a pharmacist classifies them.",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.error
+                            )
+                        }
                     }
 
                     Row(

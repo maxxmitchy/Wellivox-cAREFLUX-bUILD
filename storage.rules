@@ -124,6 +124,14 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // Prescription files are uploaded/read only through short-lived V4 signed
+    // Cloud Storage URLs issued by the trusted Consumer API. Firebase client SDK
+    // access is deliberately denied; signed URLs are governed by their signature,
+    // expiry and create-only generation precondition rather than these rules.
+    match /customer-prescriptions/{customerUid}/{branchId}/{uploadId} {
+      allow read, write: if false;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

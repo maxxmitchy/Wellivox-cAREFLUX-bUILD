@@ -43,7 +43,10 @@ data class InventoryItem(
     val priceReviewIntervalDays: Int = 90,
     /** AUTO, ACTIVE, REVIEW, DO_NOT_RESTOCK or SEASONAL; scoped to this branch item. */
     @ColumnInfo(defaultValue = "'AUTO'")
-    val replenishmentIntent: String = "AUTO"
+    val replenishmentIntent: String = "AUTO",
+    /** Explicit legal supply classification; unknown inventory must fail closed in customer checkout. */
+    @ColumnInfo(defaultValue = "'UNCLASSIFIED'")
+    val prescriptionStatus: String = "UNCLASSIFIED"
 ) {
     val isLowStock: Boolean
         get() = stockQuantity <= minRequiredStock
