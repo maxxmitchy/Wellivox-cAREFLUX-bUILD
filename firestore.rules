@@ -1045,7 +1045,10 @@ service cloud.firestore {
       );
       allow create: if isAuth() && userExists() &&
         isBranchInventoryCreateAllowed(getProfile());
+      // Explicitly exclude create candidates before evaluating update-only
+      // resource.data logic. Firestore may evaluate both rule clauses for setDoc.
       allow update: if isAuth() && userExists() &&
+        exists(/databases/$(database)/documents/branch_inventory/$(docId)) &&
         isBranchInventoryUpdateAllowed(getProfile());
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
