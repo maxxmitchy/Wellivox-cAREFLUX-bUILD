@@ -132,9 +132,10 @@ service cloud.firestore {
         profile().role == 'Pharmacist';
     }
     match /matrix_diff/{docId} {
-      // E: affectedKeys diff only.
+      // E: affectedKeys diff plus a resulting-value restriction; the diff alone only detects change.
       allow update: if request.auth != null &&
-        request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
+        request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']) &&
+        request.resource.data.prescriptionStatus == 'UNCLASSIFIED';
     }
     match /profiles/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
