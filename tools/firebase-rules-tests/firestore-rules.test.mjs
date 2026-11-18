@@ -137,6 +137,25 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']) &&
         request.resource.data.prescriptionStatus == 'UNCLASSIFIED';
     }
+    match /matrix_true/{docId} {
+      // F: baseline update rule; verifies request and document setup independently.
+      allow update: if request.auth != null && true;
+    }
+    match /matrix_resource/{docId} {
+      // G: read the persisted document field only.
+      allow update: if request.auth != null &&
+        resource.data.prescriptionStatus == 'UNCLASSIFIED';
+    }
+    match /matrix_keys/{docId} {
+      // H: inspect resulting map keys without reading a field value.
+      allow update: if request.auth != null &&
+        request.resource.data.keys().hasAny(['prescriptionStatus']);
+    }
+    match /matrix_get_no_default/{docId} {
+      // I: Map.get without a default.
+      allow update: if request.auth != null &&
+        request.resource.data.get('prescriptionStatus') == 'UNCLASSIFIED';
+    }
     match /profiles/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
     }
@@ -163,6 +182,32 @@ test('predicate matrix: profile fetch and field access denies cashier cleanly', 
 test('predicate matrix: diff affectedKeys denies cashier cleanly', async () => {
   await runMatrixDeniedCase('matrix_diff', 'diff');
 });
+
+test('predicate matrix: authenticated baseline update succeeds', async () => {
+  await runMatrixAllowedCase('matrix_true', 'baseline');
+});
+test('predicate matrix: persisted resource field read denies changed value cleanly', async () => {
+  await runMatrixDeniedCase('matrix_resource', 'resource');
+});
+test('predicate matrix: resulting map keys check denies nothing and succeeds', async () => {
+  await runMatrixAllowedCase('matrix_keys', 'keys');
+});
+test('predicate matrix: Map.get without default denies changed value cleanly', async () => {
+  await runMatrixDeniedCase('matrix_get_no_default', 'get-no-default');
+});
+
+async function runMatrixAllowedCase(collection, suffix) {
+  const uid = 'matrix-cashier-' + suffix;
+  const path = collection + '/item-' + suffix;
+  await predicateMatrixEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc(path).set({
+      branchId: 'matrix-branch', prescriptionStatus: 'UNCLASSIFIED',
+      globalId: 'matrix-item', stockQuantity: 0,
+    });
+  });
+  const db = predicateMatrixEnv.authenticatedContext(uid, { role: 'Cashier' }).firestore();
+  await assertSucceeds(updateDoc(doc(db, path), { stockQuantity: 1 }));
+}
 
 async function runMatrixDeniedCase(collection, suffix) {
   const uid = 'matrix-cashier-' + suffix;
