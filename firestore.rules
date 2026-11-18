@@ -144,11 +144,11 @@ service cloud.firestore {
                 resource.data.branchId == branchId &&
                 request.resource.data.branchId == resource.data.branchId &&
                 isBranchInventoryClassificationAllowed(profile) &&
-                request.resource.data.get('rescueHandoffTransferId', null) == resource.data.get('rescueHandoffTransferId', null) &&
-                request.resource.data.get('rescueHandoffListingId', null) == resource.data.get('rescueHandoffListingId', null) &&
-                request.resource.data.get('rescueHandoffSourceBatchGlobalId', null) == resource.data.get('rescueHandoffSourceBatchGlobalId', null) &&
-                request.resource.data.get('rescueSaleEventId', null) == resource.data.get('rescueSaleEventId', null) &&
-                request.resource.data.get('rescueListingId', null) == resource.data.get('rescueListingId', null)
+                ((!('rescueHandoffTransferId' in request.resource.data) && !('rescueHandoffTransferId' in resource.data)) || (('rescueHandoffTransferId' in request.resource.data) && ('rescueHandoffTransferId' in resource.data) && request.resource.data.rescueHandoffTransferId == resource.data.rescueHandoffTransferId)) &&
+                ((!('rescueHandoffListingId' in request.resource.data) && !('rescueHandoffListingId' in resource.data)) || (('rescueHandoffListingId' in request.resource.data) && ('rescueHandoffListingId' in resource.data) && request.resource.data.rescueHandoffListingId == resource.data.rescueHandoffListingId)) &&
+                ((!('rescueHandoffSourceBatchGlobalId' in request.resource.data) && !('rescueHandoffSourceBatchGlobalId' in resource.data)) || (('rescueHandoffSourceBatchGlobalId' in request.resource.data) && ('rescueHandoffSourceBatchGlobalId' in resource.data) && request.resource.data.rescueHandoffSourceBatchGlobalId == resource.data.rescueHandoffSourceBatchGlobalId)) &&
+                ((!('rescueSaleEventId' in request.resource.data) && !('rescueSaleEventId' in resource.data)) || (('rescueSaleEventId' in request.resource.data) && ('rescueSaleEventId' in resource.data) && request.resource.data.rescueSaleEventId == resource.data.rescueSaleEventId)) &&
+                ((!('rescueListingId' in request.resource.data) && !('rescueListingId' in resource.data)) || (('rescueListingId' in request.resource.data) && ('rescueListingId' in resource.data) && request.resource.data.rescueListingId == resource.data.rescueListingId))
               )
             : (
                 (
