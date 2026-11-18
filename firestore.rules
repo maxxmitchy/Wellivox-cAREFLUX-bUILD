@@ -129,11 +129,11 @@ service cloud.firestore {
 
     function isBranchInventoryUpdateAllowed(profile) {
       let branchId = getBranchIdForProfile(profile);
-      // Firestore can evaluate the update rule alongside create for setDoc on a
-      // missing document. Keep the diff lazy so create never dereferences resource.data.
-      let classificationChanged = resource == null
-        ? false
-        : request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
+      // Compare the resulting value with the stored value. This avoids diff()
+      // evaluation in the update candidate while preserving UNCLASSIFIED legacy defaults.
+      let classificationChanged = resource != null &&
+        request.resource.data.get('prescriptionStatus', 'UNCLASSIFIED') !=
+          resource.data.get('prescriptionStatus', 'UNCLASSIFIED');
       // Use a conditional expression rather than OR-composing classification
       // and rescue paths. Only the selected branch is evaluated by the rules VM.
       return isSystemAdminProfile(profile) ||
@@ -144,13 +144,11 @@ service cloud.firestore {
                 resource.data.branchId == branchId &&
                 request.resource.data.branchId == resource.data.branchId &&
                 isBranchInventoryClassificationAllowed(profile) &&
-                !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-                  'rescueHandoffTransferId',
-                  'rescueHandoffListingId',
-                  'rescueHandoffSourceBatchGlobalId',
-                  'rescueSaleEventId',
-                  'rescueListingId'
-                ])
+                request.resource.data.get('rescueHandoffTransferId', null) == resource.data.get('rescueHandoffTransferId', null) &&
+                request.resource.data.get('rescueHandoffListingId', null) == resource.data.get('rescueHandoffListingId', null) &&
+                request.resource.data.get('rescueHandoffSourceBatchGlobalId', null) == resource.data.get('rescueHandoffSourceBatchGlobalId', null) &&
+                request.resource.data.get('rescueSaleEventId', null) == resource.data.get('rescueSaleEventId', null) &&
+                request.resource.data.get('rescueListingId', null) == resource.data.get('rescueListingId', null)
               )
             : (
                 (
