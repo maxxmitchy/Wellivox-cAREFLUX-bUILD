@@ -129,7 +129,11 @@ service cloud.firestore {
 
     function isBranchInventoryUpdateAllowed(profile) {
       let branchId = getBranchIdForProfile(profile);
-      let classificationChanged = request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
+      // Firestore can evaluate the update rule alongside create for setDoc on a
+      // missing document. Keep the diff lazy so create never dereferences resource.data.
+      let classificationChanged = resource == null
+        ? false
+        : request.resource.data.diff(resource.data).affectedKeys().hasAny(['prescriptionStatus']);
       // Use a conditional expression rather than OR-composing classification
       // and rescue paths. Only the selected branch is evaluated by the rules VM.
       return isSystemAdminProfile(profile) ||
