@@ -76,7 +76,7 @@ jobs:
       # :backend:build depends on :backend:test, so keep the entire task graph
       # inside the emulator session to prevent a second test execution without it.
       - name: Build Backend and Run Firestore Integration Tests
-        run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon :backend:build --stacktrace"
+        run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon --max-workers=1 :backend:build --stacktrace"
 
       - name: Verify Test Reports
         if: always()
