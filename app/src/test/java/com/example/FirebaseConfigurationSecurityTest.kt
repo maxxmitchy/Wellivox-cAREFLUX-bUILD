@@ -21,14 +21,20 @@ class FirebaseConfigurationSecurityTest {
         val content = buildFile.readText()
         assertFalse("No hardcoded Google/Firebase API key may exist", content.contains("AIza"))
         assertFalse("Build must not silently assign an empty Firebase API key", Regex("\\\"current_key\\\"\\s*:\\s*\\\"\\s*\\\"").containsMatchIn(content))
-        assertTrue(content.contains("System.getenv(\"GOOGLE_API_KEY\")"))
-        assertTrue(content.contains("Firebase configuration invalid"))
-        assertTrue(content.contains("was not supplied"))
+        assertTrue(content.contains('providers.environmentVariable("GOOGLE_API_KEY")'))
+        val taskFile = File(projectRoot, "buildSrc/src/main/java/com/careflux/build/PrepareDebugFirebaseConfigTask.java")
+        assertTrue("Firebase preparation task must exist", taskFile.exists())
+        val taskContent = taskFile.readText()
+        assertTrue(taskContent.contains("Firebase configuration invalid"))
+        assertTrue(taskContent.contains("was not supplied"))
+        assertTrue(taskContent.contains("getGoogleApiKeyEnvironment()"))
     }
 
     @Test
     fun buildConfigPinsFirebaseProjectAndAndroidApplication() {
-        val content = File(projectRoot, "app/build.gradle.kts").readText()
+        val taskFile = File(projectRoot, "buildSrc/src/main/java/com/careflux/build/PrepareDebugFirebaseConfigTask.java")
+        assertTrue("Firebase preparation task must exist", taskFile.exists())
+        val content = taskFile.readText()
         assertTrue("Project ID must be pinned", content.contains("gen-lang-client-0437874007"))
         assertTrue("Mobile SDK App ID must be pinned", content.contains("1:214615316254:android:629c3a20ba99e292a19b0f"))
         assertTrue("CAREflux package must be pinned", content.contains("com.aistudio.pharmacytracker.kbnywx"))
@@ -94,7 +100,8 @@ class FirebaseConfigurationSecurityTest {
         val content = buildFile.readText()
         assertTrue("propertiesFileName must be .env", content.contains("propertiesFileName = \".env\""))
         assertTrue("defaultPropertiesFileName must be .env.example", content.contains("defaultPropertiesFileName = \".env.example\""))
-        assertTrue("Uses loadPropertiesFile mechanism", content.contains("loadPropertiesFile(secrets.propertiesFileName)"))
+        assertTrue("Secrets plugin is configured", content.contains("secrets {"))
+        assertTrue("Firebase properties are loaded by the dedicated preparation task", File(projectRoot, "buildSrc/src/main/java/com/careflux/build/PrepareDebugFirebaseConfigTask.java").exists())
     }
 }
 
