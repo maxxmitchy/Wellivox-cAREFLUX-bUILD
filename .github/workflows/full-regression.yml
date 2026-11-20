@@ -104,7 +104,7 @@ jobs:
           set -euo pipefail
           for attempt in 1 2 3; do
             set +e
-            gradle --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee full-test-output.log
+            gradle --no-daemon --max-workers=1 :app:testDebugUnitTest --stacktrace 2>&1 | tee full-test-output.log
             status=${PIPESTATUS[0]}
             set -e
 
@@ -162,7 +162,7 @@ jobs:
           if total <= 0 or failures or errors or skipped:
               sys.exit(1)
       - name: Build Backend and Run Firestore Integration Tests
-        run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon :backend:build --stacktrace"
+        run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon --max-workers=1 :backend:build --stacktrace"
       - name: Print Backend Test Failure Details
         if: ${{ always() }}
         shell: python
@@ -206,7 +206,7 @@ jobs:
           if total <= 0 or failures or errors or skipped:
               sys.exit(1)
       - name: Build Debug APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
+        run: gradle --no-daemon --max-workers=1 :app:assembleDebug --stacktrace
       - name: Verify APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload Test Reports
