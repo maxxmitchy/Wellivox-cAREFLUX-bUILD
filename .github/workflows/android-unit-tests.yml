@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "buildSrc/**"
       - "gradle/**"
       - "gradle.properties"
       - "settings.gradle.kts"
@@ -63,10 +64,55 @@ jobs:
             fi
           done
           exit 1
-      - name: Upload test log
+      - name: Print Android Test Failure Details
+        if: ${{ always() }}
+        shell: python
+        run: |
+          import glob
+          import xml.etree.ElementTree as ET
+
+          found = False
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError as exc:
+                  print(f"Unable to parse {path}: {exc}")
+                  continue
+              for case in root.iter("testcase"):
+                  for failure in list(case.findall("failure")) + list(case.findall("error")):
+                      found = True
+                      print(f"\\n=== ANDROID FAILURE: {case.attrib.get('classname', '')}.{case.attrib.get('name', '')} ===")
+                      print(f"Type: {failure.attrib.get('type', '')}")
+                      print(f"Message: {failure.attrib.get('message', '')}")
+                      print(failure.text or "<no stack trace in XML>")
+          if not found:
+              print("No Android JUnit failures found in XML reports.")
+      - name: Verify Android Test Reports
+        if: ${{ always() }}
+        shell: python
+        run: |
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          if not files:
+              print("ERROR: No Android JUnit XML reports were produced.")
+              sys.exit(1)
+          total = failures = errors = skipped = 0
+          for path in files:
+              root = ET.parse(path).getroot()
+              total += int(root.attrib.get("tests", "0"))
+              failures += int(root.attrib.get("failures", "0"))
+              errors += int(root.attrib.get("errors", "0"))
+              skipped += int(root.attrib.get("skipped", "0"))
+          print(f"ANDROID UNIT TESTS: total={total} failures={failures} errors={errors} skipped={skipped}")
+          if total <= 0 or failures or errors or skipped:
+              sys.exit(1)
+      - name: Upload test reports and log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-unit-test-log
-          path: android-unit-tests.log
+          name: android-unit-test-reports
+          path: |
+            android-unit-tests.log
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore

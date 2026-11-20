@@ -1,12 +1,25 @@
 name: Full Regression Suite
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'backend/**'
+      - 'buildSrc/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle/libs.versions.toml'
+      - '.github/workflows/full-regression.yml'
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
     paths:
       - 'app/**'
       - 'backend/**'
+      - 'buildSrc/**'
       - 'gradle/**'
       - 'gradle.properties'
       - 'settings.gradle.kts'
@@ -39,7 +52,7 @@ jobs:
   full-suite:
     name: Complete Application Regression Suite
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -51,6 +64,17 @@ jobs:
           java-version: "21"
           distribution: temurin
           cache: gradle
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.35.0
+      - name: Cache Firebase emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-firestore-v1
       - name: Create ephemeral CI signing keystore
         shell: bash
         run: |
@@ -137,6 +161,50 @@ jobs:
           print(f"FULL SUITE: total={total} failures={failures} errors={errors} skipped={skipped}")
           if total <= 0 or failures or errors or skipped:
               sys.exit(1)
+      - name: Build Backend and Run Firestore Integration Tests
+        run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon :backend:build --stacktrace"
+      - name: Print Backend Test Failure Details
+        if: ${{ always() }}
+        shell: python
+        run: |
+          import glob
+          import xml.etree.ElementTree as ET
+
+          found = False
+          for path in glob.glob("backend/build/test-results/test/TEST-*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError as exc:
+                  print(f"Unable to parse {path}: {exc}")
+                  continue
+              for case in root.iter("testcase"):
+                  for failure in list(case.findall("failure")) + list(case.findall("error")):
+                      found = True
+                      print(f"\\n=== BACKEND FAILURE: {case.attrib.get('classname', '')}.{case.attrib.get('name', '')} ===")
+                      print(f"Type: {failure.attrib.get('type', '')}")
+                      print(f"Message: {failure.attrib.get('message', '')}")
+                      print(failure.text or "<no stack trace in XML>")
+          if not found:
+              print("No backend JUnit failures found in XML reports.")
+      - name: Verify Backend Test Reports
+        if: ${{ always() }}
+        shell: python
+        run: |
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("backend/build/test-results/test/TEST-*.xml")
+          if not files:
+              print("ERROR: No backend JUnit XML reports were produced.")
+              sys.exit(1)
+          total = failures = errors = skipped = 0
+          for path in files:
+              root = ET.parse(path).getroot()
+              total += int(root.attrib.get("tests", "0"))
+              failures += int(root.attrib.get("failures", "0"))
+              errors += int(root.attrib.get("errors", "0"))
+              skipped += int(root.attrib.get("skipped", "0"))
+          print(f"BACKEND SUITE: total={total} failures={failures} errors={errors} skipped={skipped}")
+          if total <= 0 or failures or errors or skipped:
+              sys.exit(1)
       - name: Build Debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
       - name: Verify APK
@@ -148,9 +216,10 @@ jobs:
         with:
           name: full-regression-test-reports
           path: |
-            app/src/test-results/testDebugUnitTest/**
             app/build/test-results/testDebugUnitTest/**
             app/build/reports/tests/testDebugUnitTest/**
+            backend/build/test-results/test/**
+            backend/build/reports/tests/test/**
             full-test-output.log
           if-no-files-found: ignore
       - name: Upload Debug APK

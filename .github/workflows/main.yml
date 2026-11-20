@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "buildSrc/**"
       - "gradle/**"
       - "gradle.properties"
       - "settings.gradle.kts"

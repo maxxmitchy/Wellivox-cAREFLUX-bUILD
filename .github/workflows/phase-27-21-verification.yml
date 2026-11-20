@@ -28,6 +28,11 @@ concurrency:
   group: phase-27-21-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GRADLE_VERSION: "9.3.1"
+  GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+  FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
+
 jobs:
   verify:
     name: 27.21 Near-Expiry AI Verification

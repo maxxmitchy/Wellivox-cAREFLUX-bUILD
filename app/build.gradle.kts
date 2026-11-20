@@ -1,7 +1,6 @@
 import java.io.File
 import java.util.Base64
-import java.util.Properties
-import com.google.android.libraries.mapsplatform.secrets_gradle_plugin.loadPropertiesFile
+import com.careflux.build.PrepareDebugFirebaseConfigTask
 
 plugins {
   alias(libs.plugins.android.application)
@@ -101,109 +100,34 @@ secrets {
   defaultPropertiesFileName = ".env.example"
 }
 
-// Firebase client configuration is supplied at build time only.
-// Never commit a real Firebase API key and never silently generate an unusable
-// google-services.json. Missing or invalid Firebase configuration must fail closed.
-fun resolveSecret(key: String): String? {
-  (project.findProperty(key) as? String)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
-  System.getenv(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
-  System.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
-  val targetProjects = listOf(rootProject, project)
-  for (targetProject in targetProjects) {
-    try {
-      val envProps = targetProject.loadPropertiesFile(secrets.propertiesFileName)
-      envProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
-    } catch (_: java.io.FileNotFoundException) {
-      // Local .env file is optional in source control
-    } catch (e: Exception) {
-      logger.warn("Could not read secrets from ${targetProject.name}/${secrets.propertiesFileName}: ${e.message}")
-    }
-    try {
-      val f = targetProject.file(secrets.propertiesFileName)
-      if (f.exists() && f.isFile) {
-        val p = Properties()
-        val stream: java.io.InputStream = f.inputStream()
-        p.load(stream)
-        stream.close()
-        p.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
-      }
-    } catch (_: Exception) {}
-  }
-  return null
+// Firebase configuration is prepared only when an Android variant is actually built.
+// Backend-only Gradle invocations must not need Android Firebase credentials or mutate app files.
+val prepareDebugFirebaseConfig = tasks.register<PrepareDebugFirebaseConfigTask>("prepareDebugFirebaseConfig") {
+  googleApiKeyProject.set(providers.gradleProperty("GOOGLE_API_KEY").orElse(""))
+  googleApiKeyEnvironment.set(providers.environmentVariable("GOOGLE_API_KEY").orElse(""))
+  googleApiKeySystem.set(providers.systemProperty("GOOGLE_API_KEY").orElse(""))
+
+  firebaseApiKeyProject.set(providers.gradleProperty("FIREBASE_API_KEY").orElse(""))
+  firebaseApiKeyEnvironment.set(providers.environmentVariable("FIREBASE_API_KEY").orElse(""))
+  firebaseApiKeySystem.set(providers.systemProperty("FIREBASE_API_KEY").orElse(""))
+
+  webClientIdProject.set(providers.gradleProperty("GOOGLE_WEB_CLIENT_ID").orElse(""))
+  webClientIdEnvironment.set(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orElse(""))
+  webClientIdSystem.set(providers.systemProperty("GOOGLE_WEB_CLIENT_ID").orElse(""))
+
+  rootEnvFile.set(rootProject.layout.projectDirectory.file(".env"))
+  appEnvFile.set(layout.projectDirectory.file(".env"))
+  baseGoogleServicesFile.set(layout.projectDirectory.file("google-services.json"))
+  debugGoogleServicesFile.set(layout.projectDirectory.file("src/debug/google-services.json"))
 }
 
-val googleServicesFile = file("google-services.json")
-val debugGoogleServicesDir = file("src/debug")
-val debugGoogleServicesFile = file("src/debug/google-services.json")
-
-val envApiKey = resolveSecret("GOOGLE_API_KEY")
-  ?: resolveSecret("FIREBASE_API_KEY")
-  ?: System.getenv("GOOGLE_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
-  ?: System.getenv("FIREBASE_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
-val webClientId = resolveSecret("GOOGLE_WEB_CLIENT_ID")
-  ?: System.getenv("GOOGLE_WEB_CLIENT_ID")?.trim()?.takeIf { it.isNotEmpty() }
-  ?: "000000000000-ci-placeholder.apps.googleusercontent.com"
-
-fun firebaseConfigFailure(message: String): Nothing =
-  throw GradleException("FATAL: Firebase configuration invalid: $message")
-
-fun validateGoogleServicesFile(file: File) {
-  if (!file.exists() || !file.isFile) firebaseConfigFailure("app/google-services.json is missing")
-  val json = file.readText()
-  if (!json.contains("\"project_id\": \"gen-lang-client-0437874007\"") && !json.contains("\"project_id\":\"gen-lang-client-0437874007\"")) {
-    firebaseConfigFailure("unexpected Firebase project_id")
-  }
-  if (!json.contains("\"mobilesdk_app_id\": \"1:214615316254:android:629c3a20ba99e292a19b0f\"") && !json.contains("\"mobilesdk_app_id\":\"1:214615316254:android:629c3a20ba99e292a19b0f\"")) {
-    firebaseConfigFailure("expected Android Firebase app is missing")
-  }
-  if (!json.contains("\"package_name\": \"com.aistudio.pharmacytracker.kbnywx\"") && !json.contains("\"package_name\":\"com.aistudio.pharmacytracker.kbnywx\"")) {
-    firebaseConfigFailure("Android package does not match CAREflux applicationId")
-  }
-  val keyMatch = Regex("\\\"current_key\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"").find(json)
-  if (keyMatch?.groupValues?.getOrNull(1).isNullOrBlank()) {
-    firebaseConfigFailure("api_key.current_key is missing or empty; GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied via .env, project properties, or environment")
+// preBuild/preDebugBuild cover normal debug compile, test, lint and packaging task graphs.
+// The explicit Google Services dependency also protects direct invocation of the processing task.
+tasks.configureEach {
+  if (name == "preBuild" || name == "preDebugBuild" || name == "processDebugGoogleServices") {
+    dependsOn(prepareDebugFirebaseConfig)
   }
 }
-
-if (envApiKey != null) {
-  debugGoogleServicesDir.mkdirs()
-  val template = if (googleServicesFile.exists()) {
-    googleServicesFile.readText()
-  } else {
-    """
-    {
-      "project_info": {
-        "project_number": "214615316254",
-        "project_id": "gen-lang-client-0437874007",
-        "storage_bucket": "gen-lang-client-0437874007.firebasestorage.app"
-      },
-      "client": [{
-        "client_info": {
-          "mobilesdk_app_id": "1:214615316254:android:629c3a20ba99e292a19b0f",
-          "android_client_info": { "package_name": "com.aistudio.pharmacytracker.kbnywx" }
-        },
-        "oauth_client": [{ "client_id": "$webClientId", "client_type": 3 }],
-        "api_key": [{ "current_key": "$envApiKey" }]
-      }],
-      "configuration_version": "1"
-    }
-    """.trimIndent()
-  }
-  debugGoogleServicesFile.writeText(
-    template.replace(Regex("\\\"current_key\\\"\\s*:\\s*\\\"[^\\\"]*\\\""), "\"current_key\": \"$envApiKey\"")
-  )
-  logger.lifecycle("Configured debug google-services.json from build-time Firebase configuration.")
-} else {
-  if (debugGoogleServicesFile.exists()) {
-    debugGoogleServicesFile.delete()
-  }
-  if (!googleServicesFile.exists()) {
-    firebaseConfigFailure("google-services.json is absent and GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied")
-  }
-}
-
-val effectiveGoogleServicesFile = if (debugGoogleServicesFile.exists()) debugGoogleServicesFile else googleServicesFile
-validateGoogleServicesFile(effectiveGoogleServicesFile)
 
 abstract class ValidateProductionSigningTask : DefaultTask() {
   @get:Input abstract val targetKeystorePath: Property<String>

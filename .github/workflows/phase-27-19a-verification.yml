@@ -28,6 +28,8 @@ concurrency:
 
 env:
   GRADLE_VERSION: "9.3.1"
+  GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+  FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
 
 jobs:
   verify:

@@ -34,10 +34,15 @@ concurrency:
   group: phase-27-22-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+  FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
+
 jobs:
   verify:
     name: 27.22 External Messaging Integration Verification
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -45,6 +50,16 @@ jobs:
           java-version: "21"
           distribution: temurin
           cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.35.0
+      - name: Cache Firebase emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-firestore-v1
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
@@ -53,8 +68,27 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_22ExternalMessagingIntegrationTest" --stacktrace
       - name: Run Phase 27.22B Credential Boundary Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_22BCredentialBoundaryTest" --stacktrace
-      - name: Run Backend Security and Integration Tests
-        run: gradle --no-daemon :backend:test --stacktrace
+      - name: Run Backend Build and Firestore Integration Tests
+        run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon :backend:build --stacktrace"
+      - name: Verify Backend Test Reports
+        if: ${{ always() }}
+        shell: python
+        run: |
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("backend/build/test-results/test/TEST-*.xml")
+          if not files:
+              print("ERROR: No backend JUnit XML reports were produced.")
+              sys.exit(1)
+          total = failures = errors = skipped = 0
+          for path in files:
+              root = ET.parse(path).getroot()
+              total += int(root.attrib.get("tests", "0"))
+              failures += int(root.attrib.get("failures", "0"))
+              errors += int(root.attrib.get("errors", "0"))
+              skipped += int(root.attrib.get("skipped", "0"))
+          print(f"BACKEND TESTS: total={total} failures={failures} errors={errors} skipped={skipped}")
+          if total <= 0 or failures or errors or skipped:
+              sys.exit(1)
       - name: Build Debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
       - name: Verify APK

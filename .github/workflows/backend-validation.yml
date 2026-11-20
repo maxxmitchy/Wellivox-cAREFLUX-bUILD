@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "app/build.gradle.kts"
+      - "buildSrc/**"
       - "gradle/**"
       - "gradle.properties"
       - "settings.gradle.kts"
@@ -15,6 +17,8 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "app/build.gradle.kts"
+      - "buildSrc/**"
       - "gradle/**"
       - "gradle.properties"
       - "settings.gradle.kts"
@@ -35,9 +39,9 @@ env:
 
 jobs:
   test:
-    name: Backend Unit Tests
+    name: Backend Unit and Firestore Integration Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -49,19 +53,33 @@ jobs:
           distribution: temurin
           cache: gradle
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.35.0
+
+      - name: Cache Firebase emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-firestore-v1
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
           validate-wrappers: false
 
-      - name: Run Backend Tests
-        run: gradle --no-daemon :backend:test --stacktrace
-
-      - name: Build Backend
-        run: gradle --no-daemon :backend:build --stacktrace
+      # :backend:build depends on :backend:test, so keep the entire task graph
+      # inside the emulator session to prevent a second test execution without it.
+      - name: Build Backend and Run Firestore Integration Tests
+        run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon :backend:build --stacktrace"
 
       - name: Verify Test Reports
+        if: always()
         shell: python
         run: |
           import glob
