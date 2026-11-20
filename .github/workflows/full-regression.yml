@@ -152,6 +152,9 @@ jobs:
               print("ERROR: No JUnit XML reports were produced.")
               sys.exit(1)
           total = failures = errors = skipped = 0
+          firestore_integration_report_found = any(
+              "FirestoreBackendPersistenceStoreTest" in path for path in files
+          )
           for path in files:
               root = ET.parse(path).getroot()
               total += int(root.attrib.get("tests", "0"))
@@ -202,8 +205,8 @@ jobs:
               failures += int(root.attrib.get("failures", "0"))
               errors += int(root.attrib.get("errors", "0"))
               skipped += int(root.attrib.get("skipped", "0"))
-          print(f"BACKEND SUITE: total={total} failures={failures} errors={errors} skipped={skipped}")
-          if total <= 0 or failures or errors or skipped:
+          print(f"BACKEND SUITE: total={total} failures={failures} errors={errors} skipped={skipped} firestore_integration_report={firestore_integration_report_found}")
+          if total <= 0 or failures or errors or skipped or not firestore_integration_report_found:
               sys.exit(1)
       - name: Build Debug APK
         run: gradle --no-daemon --max-workers=1 :app:assembleDebug --stacktrace
