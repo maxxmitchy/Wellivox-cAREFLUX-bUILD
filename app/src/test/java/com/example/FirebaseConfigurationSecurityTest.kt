@@ -21,7 +21,7 @@ class FirebaseConfigurationSecurityTest {
         val content = buildFile.readText()
         assertFalse("No hardcoded Google/Firebase API key may exist", content.contains("AIza"))
         assertFalse("Build must not silently assign an empty Firebase API key", Regex("\\\"current_key\\\"\\s*:\\s*\\\"\\s*\\\"").containsMatchIn(content))
-        assertTrue(content.contains('providers.environmentVariable("GOOGLE_API_KEY")'))
+        assertTrue(content.contains("""providers.environmentVariable("GOOGLE_API_KEY")"""))
         val taskFile = File(projectRoot, "buildSrc/src/main/java/com/careflux/build/PrepareDebugFirebaseConfigTask.java")
         assertTrue("Firebase preparation task must exist", taskFile.exists())
         val taskContent = taskFile.readText()
