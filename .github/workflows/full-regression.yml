@@ -152,9 +152,6 @@ jobs:
               print("ERROR: No JUnit XML reports were produced.")
               sys.exit(1)
           total = failures = errors = skipped = 0
-          firestore_integration_report_found = any(
-              "FirestoreBackendPersistenceStoreTest" in path for path in files
-          )
           for path in files:
               root = ET.parse(path).getroot()
               total += int(root.attrib.get("tests", "0"))
@@ -199,6 +196,9 @@ jobs:
               print("ERROR: No backend JUnit XML reports were produced.")
               sys.exit(1)
           total = failures = errors = skipped = 0
+          firestore_integration_report_found = any(
+              "FirestoreBackendPersistenceStoreTest" in path for path in files
+          )
           for path in files:
               root = ET.parse(path).getroot()
               total += int(root.attrib.get("tests", "0"))
