@@ -2,11 +2,11 @@ package com.careflux.build;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
+import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
-import org.gradle.api.tasks.InputFile;
-import org.gradle.api.tasks.Optional;
+import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
@@ -47,28 +47,28 @@ public abstract class PrepareDebugFirebaseConfigTask extends DefaultTask {
     @Input public abstract Property<String> getWebClientIdEnvironment();
     @Input public abstract Property<String> getWebClientIdSystem();
 
-    @InputFile
-    @Optional
+    // @InputFiles ignores absent paths but tracks their appearance and contents.
+    // This supports local builds where credentials come from environment variables
+    // and no checked-in google-services.json or app/.env is present.
+    @InputFiles
     @PathSensitive(PathSensitivity.NONE)
-    public abstract RegularFileProperty getRootEnvFile();
+    public abstract ConfigurableFileCollection getRootEnvFiles();
 
-    @InputFile
-    @Optional
+    @InputFiles
     @PathSensitive(PathSensitivity.NONE)
-    public abstract RegularFileProperty getAppEnvFile();
+    public abstract ConfigurableFileCollection getAppEnvFiles();
 
-    @InputFile
-    @Optional
+    @InputFiles
     @PathSensitive(PathSensitivity.NONE)
-    public abstract RegularFileProperty getBaseGoogleServicesFile();
+    public abstract ConfigurableFileCollection getBaseGoogleServicesFiles();
 
     @OutputFile
     public abstract RegularFileProperty getDebugGoogleServicesFile();
 
     @TaskAction
     public void prepare() {
-        Properties rootProperties = loadProperties(getRootEnvFile().getAsFile().getOrNull());
-        Properties appProperties = loadProperties(getAppEnvFile().getAsFile().getOrNull());
+        Properties rootProperties = loadProperties(firstExistingFile(getRootEnvFiles()));
+        Properties appProperties = loadProperties(firstExistingFile(getAppEnvFiles()));
 
         // Preserve the previous resolution precedence: GOOGLE_API_KEY first, then
         // FIREBASE_API_KEY; within each key, project property, environment, system
@@ -87,7 +87,7 @@ public abstract class PrepareDebugFirebaseConfigTask extends DefaultTask {
         );
 
         File output = getDebugGoogleServicesFile().get().getAsFile();
-        File base = getBaseGoogleServicesFile().getAsFile().getOrNull();
+        File base = firstExistingFile(getBaseGoogleServicesFiles());
 
         if (apiKey == null) {
             try {
@@ -135,6 +135,13 @@ public abstract class PrepareDebugFirebaseConfigTask extends DefaultTask {
         } catch (IOException exception) {
             throw new GradleException("FATAL: Could not prepare debug Google Services configuration.", exception);
         }
+    }
+
+    private static File firstExistingFile(ConfigurableFileCollection files) {
+        return files.getFiles().stream()
+                .filter(File::isFile)
+                .findFirst()
+                .orElse(null);
     }
 
     private static Properties loadProperties(File file) {

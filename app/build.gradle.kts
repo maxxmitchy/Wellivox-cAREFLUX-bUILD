@@ -115,9 +115,11 @@ val prepareDebugFirebaseConfig = tasks.register<PrepareDebugFirebaseConfigTask>(
   webClientIdEnvironment.set(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orElse(""))
   webClientIdSystem.set(providers.systemProperty("GOOGLE_WEB_CLIENT_ID").orElse(""))
 
-  rootEnvFile.set(rootProject.layout.projectDirectory.file(".env"))
-  appEnvFile.set(layout.projectDirectory.file(".env"))
-  baseGoogleServicesFile.set(layout.projectDirectory.file("google-services.json"))
+  // File collections deliberately tolerate absent optional local files while still
+  // tracking them if they are created later (e.g. a developer adds app/google-services.json).
+  rootEnvFiles.from(rootProject.layout.projectDirectory.file(".env"))
+  appEnvFiles.from(layout.projectDirectory.file(".env"))
+  baseGoogleServicesFiles.from(layout.projectDirectory.file("google-services.json"))
   debugGoogleServicesFile.set(layout.projectDirectory.file("src/debug/google-services.json"))
 }
 
