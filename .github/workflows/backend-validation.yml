@@ -92,6 +92,9 @@ jobs:
               sys.exit(1)
 
           total = failures = errors = skipped = 0
+          firestore_integration_report_found = any(
+              "FirestoreBackendPersistenceStoreTest" in path for path in files
+          )
           for path in files:
               root = ET.parse(path).getroot()
               total += int(root.attrib.get("tests", "0"))
@@ -101,10 +104,11 @@ jobs:
 
           print(
               f"BACKEND TESTS: total={total} failures={failures} "
-              f"errors={errors} skipped={skipped}"
+              f"errors={errors} skipped={skipped} "
+              f"firestore_integration_report={firestore_integration_report_found}"
           )
 
-          if total <= 0 or failures or errors or skipped:
+          if total <= 0 or failures or errors or skipped or not firestore_integration_report_found:
               sys.exit(1)
 
       - name: Upload Backend Test Reports
