@@ -95,7 +95,7 @@ class ProductionSecurityGate1Test {
         // through Gradle providers and no real key is embedded in either source file.
         assertTrue(
             "google-services generator must receive the GOOGLE_API_KEY environment provider",
-            content.contains('providers.environmentVariable("GOOGLE_API_KEY")')
+            content.contains("""providers.environmentVariable("GOOGLE_API_KEY")""")
         )
         assertTrue(
             "Firebase task must consume the environment-provided API key",
