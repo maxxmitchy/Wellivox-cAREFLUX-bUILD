@@ -87,16 +87,22 @@ class ProductionSecurityGate1Test {
     fun generatedCiGoogleServicesDoesNotContainFallbackSecret() {
         val buildGradle = File(projectRoot, "app/build.gradle.kts")
         val content = buildGradle.readText()
+        val taskFile = File(projectRoot, "buildSrc/src/main/java/com/careflux/build/PrepareDebugFirebaseConfigTask.java")
+        assertTrue("Firebase preparation task must exist", taskFile.exists())
+        val taskContent = taskFile.readText()
 
-        // Verify google-services.json auto-generation uses environment only with no fallback real secret
+        // Credential resolution is delegated to the dedicated task; values are supplied
+        // through Gradle providers and no real key is embedded in either source file.
         assertTrue(
-            "google-services generator must source from System.getenv",
-            content.contains("System.getenv(\"GOOGLE_API_KEY\")")
+            "google-services generator must receive the GOOGLE_API_KEY environment provider",
+            content.contains('providers.environmentVariable("GOOGLE_API_KEY")')
         )
-        assertFalse(
-            "google-services generator must not have a fallback real key string",
-            content.contains("AIza")
+        assertTrue(
+            "Firebase task must consume the environment-provided API key",
+            taskContent.contains("getGoogleApiKeyEnvironment()")
         )
+        assertFalse("Build script must not contain a fallback real key", content.contains("AIza"))
+        assertFalse("Firebase task must not contain a fallback real key", taskContent.contains("AIza"))
     }
 
     @Test
