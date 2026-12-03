@@ -356,6 +356,15 @@ class PharmacyRepository(
     suspend fun updateInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.updateInventoryItemAndOutbox(item, outbox)
 
+    suspend fun updateInventoryPriceAndTaskWithOutboxes(
+        item: InventoryItem,
+        inventoryOutbox: com.example.data.sync.SyncOutboxRecord,
+        task: OperationTask,
+        taskOutbox: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.updateInventoryPriceAndTaskWithOutboxes(
+        item, inventoryOutbox, task, taskOutbox
+    )
+
     suspend fun deleteInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteInventoryItemAndOutbox(item, outbox)
 
