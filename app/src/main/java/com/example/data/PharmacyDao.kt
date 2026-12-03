@@ -1554,7 +1554,8 @@ interface PharmacyDao {
         ledgerEntry: InventoryLedgerEntry,
         outboxRecord: com.example.data.sync.SyncOutboxRecord,
         taskToUpdate: OperationTask? = null,
-        taskOutboxRecord: com.example.data.sync.SyncOutboxRecord? = null
+        taskOutboxRecord: com.example.data.sync.SyncOutboxRecord? = null,
+        expectedBatchStocks: Map<String, Int> = emptyMap()
     ) {
         if (updatedItem.id <= 0) {
             throw IllegalArgumentException("Target InventoryItem id must be a positive integer: ${updatedItem.id}")
@@ -1576,6 +1577,12 @@ interface PharmacyDao {
         val canonicalItemGlobalId = existingItem.globalId
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for physical inventory mutation")
+        }
+        if (expectedBatchStocks.isNotEmpty()) {
+            val submittedIds = updatedBatches.map { it.globalId }.toSet()
+            if (submittedIds != expectedBatchStocks.keys) {
+                throw IllegalArgumentException("Batch count snapshot does not match the submitted batch mutation set")
+            }
         }
         // Validate every batch-parent relationship before claiming a ledger idempotency key
         // or writing any inventory/outbox state. A nonblank mismatch is never repaired by
@@ -1608,6 +1615,10 @@ interface PharmacyDao {
                 }
                 if (persistedBatch.globalId.isBlank()) {
                     throw IllegalArgumentException("Persisted batch has no stable global identity")
+                }
+                val expectedStock = expectedBatchStocks[persistedBatch.globalId]
+                if (expectedStock != null && persistedBatch.stockQuantity != expectedStock) {
+                    throw IllegalStateException("Batch ${persistedBatch.batchNumber} changed during physical counting (expected $expectedStock, current ${persistedBatch.stockQuantity}). Refresh the count and retry.")
                 }
             }
         }
