@@ -49,7 +49,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LaboratoryResult::class,
         LaboratoryAuditEvent::class
     ],
-    version = 82,
+    version = 83,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -81,6 +81,12 @@ abstract class PharmacyDatabase : RoomDatabase() {
         val MIGRATION_81_82 = object : Migration(81, 82) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE inventory_items ADD COLUMN prescriptionStatus TEXT NOT NULL DEFAULT 'UNCLASSIFIED'")
+            }
+        }
+
+        val MIGRATION_82_83 = object : Migration(82, 83) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE operations_tasks ADD COLUMN verifiedBatchCountsJson TEXT")
             }
         }
 
@@ -1591,7 +1597,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70,
-                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77, MIGRATION_77_78, MIGRATION_78_79, MIGRATION_79_80, MIGRATION_80_81, MIGRATION_81_82
+                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77, MIGRATION_77_78, MIGRATION_78_79, MIGRATION_79_80, MIGRATION_80_81, MIGRATION_81_82, MIGRATION_82_83
                 )
                 .addCallback(DB_CALLBACK)
                 .build()
