@@ -1021,4 +1021,72 @@ class OperationsSlice3InventoryWorkflowsTest {
         assertNotNull("Task outbox record must exist", taskOutbox)
         assertEquals("UPSERT", taskOutbox!!.operationType)
     }
+
+    @Test
+    fun replenishmentDecisionPersistsAndDeliversCallbackOnMainThread() = runBlocking {
+        val item = InventoryItem(
+            id = 160,
+            name = "Replenishment Callback Test",
+            dosage = "10mg",
+            stockQuantity = 2,
+            minRequiredStock = 5,
+            category = "Tablet",
+            price = 100.0,
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            globalId = "ITEM_GLOBAL_160"
+        )
+        dao.insertInventoryItem(item)
+
+        val task = OperationTask(
+            id = 161,
+            taskGlobalId = "TASK_GLOBAL_161",
+            title = "Choose replenishment policy",
+            description = "Confirm branch replenishment preference",
+            urgency = "High",
+            category = "Inventory",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = item.id,
+            inventoryItemGlobalId = item.globalId,
+            taskType = "RESTOCK_DECISION"
+        )
+        dao.insertOperationTask(task)
+
+        var callbackResult: Pair<Boolean, String>? = null
+        var callbackOnMainThread = false
+        viewModel.resolveReplenishmentDecision(
+            task = task,
+            intent = com.example.util.InventoryReplenishmentPolicy.ACTIVE,
+            notes = "Maintain minimum stock"
+        ) { success, message ->
+            callbackOnMainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+            callbackResult = success to message
+        }
+
+        for (attempt in 0 until 100) {
+            ShadowLooper.idleMainLooper()
+            if (callbackResult != null) break
+            kotlinx.coroutines.delay(25)
+        }
+        ShadowLooper.idleMainLooper()
+
+        assertNotNull("The replenishment operation must finish", callbackResult)
+        assertTrue("The operation must persist successfully: ${callbackResult?.second}", callbackResult!!.first)
+        assertTrue("The completion callback must run on Android's main thread", callbackOnMainThread)
+
+        val persistedItem = dao.getInventoryItemByIdAndBranch(item.id, branchA)
+        val persistedTask = dao.getOperationTaskById(task.id)
+        assertEquals(com.example.util.InventoryReplenishmentPolicy.ACTIVE, persistedItem?.replenishmentIntent)
+        assertTrue("The decision task must be completed atomically", persistedTask?.isCompleted == true)
+
+        val outbox = dao.getOutboxRecordsForBranch(branchA).first()
+        assertTrue("The inventory change must be queued", outbox.any {
+            it.entityType == "INVENTORY" && it.entityId == item.globalId
+        })
+        assertTrue("The task completion must be queued", outbox.any {
+            it.entityType == "TASK" && it.entityId == task.id.toString()
+        })
+    }
+
 }
