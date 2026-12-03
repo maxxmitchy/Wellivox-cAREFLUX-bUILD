@@ -2741,8 +2741,8 @@ interface PharmacyDao {
         ) { "Price verification inventory outbox identity is invalid" }
 
         require(task.id > 0 && task.taskType == "PRICE_VERIFICATION" &&
-            task.branchId == item.branchId && task.originatingUserUid.isNotBlank()
-        ) { "Price verification task identity is invalid" }
+            task.isCompleted && task.branchId == item.branchId && task.originatingUserUid.isNotBlank()
+        ) { "Price verification task identity or completion state is invalid" }
         require(task.inventoryItemId == item.id || task.inventoryItemGlobalId == item.globalId) {
             "Price verification task is not linked to the target inventory item"
         }
@@ -2763,8 +2763,19 @@ interface PharmacyDao {
             inventoryOutbox.clientTransactionId == taskOutbox.clientTransactionId
         ) { "Price verification outboxes must share one transaction identity" }
 
-        org.json.JSONObject(inventoryOutbox.payloadJson)
-        org.json.JSONObject(taskOutbox.payloadJson)
+        val inventoryPayload = org.json.JSONObject(inventoryOutbox.payloadJson)
+        require(
+            inventoryPayload.optInt("id", -1) == item.id &&
+                inventoryPayload.optString("globalId") == item.globalId &&
+                inventoryPayload.optString("branchId") == item.branchId &&
+                inventoryPayload.optDouble("price", Double.NaN) == item.price
+        ) { "Price verification inventory outbox payload does not match the committed item" }
+        val taskPayload = org.json.JSONObject(taskOutbox.payloadJson)
+        require(
+            taskPayload.optInt("id", -1) == task.id &&
+                taskPayload.optString("branchId") == task.branchId &&
+                taskPayload.optBoolean("isCompleted", false)
+        ) { "Price verification task outbox payload does not match the completed task" }
 
         val persistedItem = getInventoryItemByIdAndBranch(item.id, item.branchId)
             ?: throw IllegalStateException("Price verification inventory item no longer exists in this branch")
