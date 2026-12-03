@@ -144,6 +144,7 @@ jobs:
           if not found:
               print('No JUnit test failures found in XML reports.')
       - name: Summarize Complete Test Suite
+        if: ${{ !cancelled() }}
         shell: python
         run: |
           import glob, sys, xml.etree.ElementTree as ET
@@ -162,6 +163,7 @@ jobs:
           if total <= 0 or failures or errors or skipped:
               sys.exit(1)
       - name: Build Backend and Run Firestore Integration Tests
+        if: ${{ !cancelled() }}
         run: firebase emulators:exec --only firestore --project demo-careflux-backend-ci "gradle --no-daemon --max-workers=1 :backend:build --stacktrace"
       - name: Print Backend Test Failure Details
         if: ${{ always() }}
@@ -209,8 +211,10 @@ jobs:
           if total <= 0 or failures or errors or skipped or not firestore_integration_report_found:
               sys.exit(1)
       - name: Build Debug APK
+        if: ${{ !cancelled() }}
         run: gradle --no-daemon --max-workers=1 :app:assembleDebug --stacktrace
       - name: Verify APK
+        if: ${{ !cancelled() }}
         run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload Test Reports
         if: always()
