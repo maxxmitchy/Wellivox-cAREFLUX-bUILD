@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.OperationTask
 import com.example.ui.components.operations.isInventoryWorkflowTask
+import com.example.ui.components.operations.isLinkedProcurementTask
 import com.example.ui.components.operations.requiresVerification
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +19,14 @@ class InventoryReplenishmentTaskSemanticsTest {
         inventoryItemGlobalId = "inventory-7",
         taskType = type
     )
+
+    @Test
+    fun linkedProcurementTasksUseSingleProductIdentityPresentation() {
+        assertTrue(task("RESTOCK").isLinkedProcurementTask)
+        assertTrue(task("RESTOCK_DECISION").isLinkedProcurementTask)
+        assertFalse(task("RESTOCK").copy(inventoryItemId = null).isLinkedProcurementTask)
+        assertFalse(task("PRICE_VERIFICATION").isLinkedProcurementTask)
+    }
 
     @Test
     fun staffDecisionRequiresVerificationButDoesNotEnterStockReconciliation() {
