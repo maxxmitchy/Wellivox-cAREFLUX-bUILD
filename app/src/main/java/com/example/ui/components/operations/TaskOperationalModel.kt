@@ -191,7 +191,7 @@ data class TaskInventoryReconciliationResult(
  * - LOW_STOCK_VERIFICATION
  * - INVENTORY_RECONCILE
  * - QUARANTINE_ACTION
- * - PRICE_VERIFICATION
+ * - PRICE_VERIFICATION (requires a stable linked inventory item, like other inventory workflows)
  *
  * Preserves supported categories: "Audits", "Inventory".
  * Avoids title-string matching as primary source of truth (only legacy fallback when taskType is blank).
