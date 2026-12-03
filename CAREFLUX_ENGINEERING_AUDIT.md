@@ -1,7 +1,8 @@
 # Careflux Engineering Audit & Stabilization
 
-**Baseline:** `main` at `8a80493abbd65376ae22ec68b9abcdb2404f1fb6` (PR #123 merge)
+**Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
+**Latest implementation commit:** `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`
 **Status:** In progress — not release-certified
 
 ## Operating rules
@@ -14,40 +15,49 @@
 6. Never represent a local Room save as a confirmed cloud synchronization.
 7. Update this document with commit SHAs, test evidence, remaining risks, and next action.
 
-## Baseline findings
+## Findings and remediation
 
-| ID | Priority | Finding | Evidence | Status |
+| ID | Priority | Finding | Remediation / evidence | Status |
 |---|---|---|---|---|
-| CI-001 | P1 | Android unit-test workflow used JDK 17 while Robolectric Android SDK 36 requires Java 21 | `.github/workflows/android-unit-tests.yml`; prior run 47166474579 | Fixed on main; rerun in progress |
-| CI-002 | P1 | Full regression is a sequential job; an Android failure prevents backend validation from running | `.github/workflows/full-regression.yml` | Open |
-| INV-001 | P1 | Price verification persists inventory and task/outbox in separate Room transactions; task helper can silently return on missing lineage | `PharmacyViewModel.verifyInventoryPrice`; `updateOperationTaskAndOutboxHelper` | Open |
-| INV-002 | P1 | Stock-intake regression test failed at active-branch validation in the previous JDK 17 run; test fixture does not seed an authoritative local user/branch membership | `InventoryTransactionIntegrityCorrectionTest.setUp`; previous run 47166474579 | Revalidate under JDK 21; correct fixture without weakening authorization |
-| DB-001 | P2 | Room schema export is disabled | `PharmacyDatabase.kt`, `exportSchema = false` | Open |
-| SEC-001 | P1 | Exported boot/alarm receiver accepts a custom internal alarm action; review separation of system boot entrypoint and internal alarm receiver | `AndroidManifest.xml`, `AlarmAndBootReceiver.kt` | Open; design review required |
-| SEC-002 | P2 | FCM service exported status needs validation against Firebase delivery requirements before changing | `AndroidManifest.xml`, `MyFirebaseMessagingService.kt` | Open; do not change without proof |
-| ARCH-001 | P2 | Very large ViewModel and Activity concentrate unrelated feature responsibilities | `PharmacyViewModel.kt` (13k+ lines), `MainActivity.kt` (7k+ lines) | Open; incremental extraction only |
+| CI-001 | P1 | Android unit-test workflow used JDK 17 while Robolectric Android SDK 36 requires Java 21 | Updated `.github/workflows/android-unit-tests.yml` to Temurin 21 in `1761bead3402da7c4388d6185c8fdc81cb00d375`. | Fixed in code; final JDK 21 run pending |
+| CI-002 | P1 | Full regression's sequential steps skipped backend and APK checks after Android failures | Added `if: !cancelled()` to suite summary, backend build, APK build and APK verification in `df9a6cc9e36abfb230290b1c8322d664486e8c3b`. A failure still fails the overall job, but later evidence is collected. | Fixed in code; workflow rerun pending |
+| INV-001 | P1 | Price verification previously persisted inventory and task/outbox in separate Room transactions; task helper could silently return on missing lineage | Added DAO transaction `updateInventoryPriceAndTaskWithOutboxes`, repository operation, and ViewModel integration. Both outbox rows share one transaction ID; stale completed tasks are rejected. Commits `ca57df666b7e601b9e3b91ee579334ac32657be3`, `73bb1d3b84c7e1794d2c0ec7fc8af51f127a6f1e`, `bca6d25998be3510e8db86ff3be5b40ba3cbd1af`. | Fixed in code; regression run pending |
+| INV-002 | P1 | Stock-intake test fixture did not establish the local branch membership required by startup authorization and used blank inventory global IDs | Seeded an active local user and branch membership; assigned stable global IDs to stock-intake fixtures in `3afa9850adbffab38de46711f6e69b0f92edf637`. Added atomic price transaction and stale retry regression in `d409a5c2aa54f425d850f48ab18637ce9f11ab07`. | Fixed in tests; regression run pending |
+| SEC-001 | P1 | Internal alarm receiver was externally exported despite receiving an app-specific alarm action | Set `AlarmAndBootReceiver` to `exported=false` in `613f1991d31c733b37231b2a280c88be38911313`. System boot/package-replaced broadcasts and app-created explicit alarm PendingIntents remain the intended entry points. | Fixed in code; build verification pending |
+| SEC-002 | P1 | Firebase messaging service was externally exported | Set `MyFirebaseMessagingService` to `exported=false` in `613f1991d31c733b37231b2a280c88be38911313`, matching Firebase's official Android manifest guidance: https://firebase.google.com/docs/cloud-messaging/android/receive-messages | Fixed in code; build verification pending |
+| SYNC-001 | P2 | CloudSyncWorker caught `Throwable`, which can swallow coroutine cancellation and fatal JVM errors | Rethrow `CancellationException`; catch recoverable `Exception` only in `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`. | Fixed in code; test/build verification pending |
+| DB-001 | P2 | Room schema export is disabled | `PharmacyDatabase.kt` still has `exportSchema = false`; enable only together with KSP schemaLocation and committed generated schema history. | Open |
+| ARCH-001 | P2 | Very large ViewModel and Activity concentrate unrelated feature responsibilities | `PharmacyViewModel.kt` (13k+ lines), `MainActivity.kt` (7k+ lines). Extract feature boundaries incrementally without a rewrite. | Open |
 
 ## Change log
 
-### 2026-12-03 — CI-001
+### 2026-12-03 — CI and inventory integrity
 
-- Updated `.github/workflows/android-unit-tests.yml` to use Temurin JDK 21.
-- Commit: `1761bead3402da7c4388d6185c8fdc81cb00d375`
-- GitHub Actions run: [Android unit tests](https://github.com/maxxmitchy/Wellivox-cAREFLUX-BUILD/actions/runs/47169440772)
-- Status at last check: in progress. No pass claim until completion and report inspection.
+- JDK 21 configured for Android unit tests.
+- Full regression now continues to backend validation and APK build after a test failure, unless the run is cancelled.
+- Price verification now commits inventory, task completion, and both outbox records in one Room transaction.
+- Added regression coverage for atomic persistence and stale retry rejection.
+- Stock-intake test fixture now seeds authoritative local branch membership and stable inventory IDs.
+- Android messaging service and alarm receiver are no longer exported.
+- CloudSyncWorker now propagates coroutine cancellation rather than converting it into a retry.
 
 ## Verification ledger
 
 | Verification | Required evidence | Current state |
 |---|---|---|
-| Android unit tests | JDK 21; JUnit XML; zero failures/errors/skips | Running after CI-001 |
-| Full regression | Android + backend + Firestore integration + APK | Previous run failed; rerun required |
-| Backend validation | Firestore emulator tests and JUnit XML | Must run independently |
-| Debug APK | Successful assemble and non-empty APK | Previous run failed; rerun required |
+| Android unit tests | JDK 21; JUnit XML; zero failures/errors/skips | Run queued/in progress on latest main SHA |
+| Full regression | Android + backend + Firestore integration + APK | Run queued/in progress on latest main SHA |
+| Change-aware validation | Selector harness and selected test/build tasks | Run queued/in progress on latest main SHA |
+| Debug APK | Successful assemble and non-empty APK | Run queued/in progress on latest main SHA |
+| Backend validation | Firestore emulator tests and JUnit XML | Full regression includes backend emulator suite; must verify report |
 | Room migrations | Historical schema fixtures and migration tests | Not yet re-certified |
-| Security | Branch isolation, session invalidation, exported component tests | Not yet re-certified |
-| Outbox | Atomic persistence, idempotency, retry/recovery, branch isolation | Not yet re-certified |
+| Security | Branch isolation, session invalidation, exported component tests | Export declarations corrected; broader tests not yet re-certified |
+| Outbox | Atomic persistence, idempotency, retry/recovery, branch isolation | Price verification hardened; full outbox suite not yet re-certified |
 
 ## Release gate
 
 Do not mark this baseline production-ready until all required verification rows are backed by successful runs on the same final `main` SHA. Any skipped, missing, or infrastructure-blocked suite remains unverified.
+
+## Next action
+
+Wait for the workflows associated with `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`. Inspect test reports and logs, fix each reproducible failure, rerun all required checks on the final resulting `main` SHA, then address Room schema export and remaining architecture/security certification.
