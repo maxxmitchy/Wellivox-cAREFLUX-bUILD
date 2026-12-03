@@ -2602,6 +2602,10 @@ class CloudSyncWorker(
                             assignedToUid = remoteAssignedToUid,
                             verifiedBy = doc["verifiedBy"] as? String,
                             verificationNotes = doc["verificationNotes"] as? String,
+                            verifiedCountedQuantity = (doc["verifiedCountedQuantity"] as? Number)?.toInt(),
+                            verifiedSystemQuantity = (doc["verifiedSystemQuantity"] as? Number)?.toInt(),
+                            verifiedStockVariance = (doc["verifiedStockVariance"] as? Number)?.toInt(),
+                            verifiedBatchCountsJson = (doc["verifiedBatchCountsJson"] as? String)?.takeIf { it.isNotBlank() },
                             verificationChannel = doc["verificationChannel"] as? String,
                             verificationCustomerName = doc["verificationCustomerName"] as? String,
                             verifiedAt = (doc["verifiedAt"] as? Number)?.toLong(),
@@ -2656,6 +2660,7 @@ class CloudSyncWorker(
                                 remoteTask.inventoryItemGlobalId != localTask.inventoryItemGlobalId -> true
                                 remoteTask.patientGlobalId != localTask.patientGlobalId -> true
                                 remoteTask.patientId != localTask.patientId -> true
+                                remoteTask.verifiedBatchCountsJson != localTask.verifiedBatchCountsJson -> true
                                 remoteTask.inventoryItemId != localTask.inventoryItemId -> true
                                 else -> false
                             }
