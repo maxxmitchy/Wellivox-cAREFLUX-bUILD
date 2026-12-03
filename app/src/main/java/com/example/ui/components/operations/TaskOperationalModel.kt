@@ -195,6 +195,14 @@ data class TaskInventoryReconciliationResult(
  * Preserves supported categories: "Audits", "Inventory".
  * Avoids title-string matching as primary source of truth (only legacy fallback when taskType is blank).
  */
+/**
+ * Procurement tasks with a stable inventory link render their product identity in the
+ * dedicated operational panel rather than repeating it in the generic task header.
+ */
+val OperationTask.isLinkedProcurementTask: Boolean
+    get() = inventoryItemId != null && inventoryItemId > 0 &&
+        taskType in setOf("RESTOCK", "RESTOCK_DECISION")
+
 val OperationTask.isInventoryWorkflowTask: Boolean
     get() {
         if (inventoryItemId == null || inventoryItemId <= 0) return false
