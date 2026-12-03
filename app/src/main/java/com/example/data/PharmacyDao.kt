@@ -2743,6 +2743,9 @@ interface PharmacyDao {
         require(task.id > 0 && task.taskType == "PRICE_VERIFICATION" &&
             task.branchId == item.branchId && task.originatingUserUid.isNotBlank()
         ) { "Price verification task identity is invalid" }
+        require(task.inventoryItemId == item.id || task.inventoryItemGlobalId == item.globalId) {
+            "Price verification task is not linked to the target inventory item"
+        }
         require(task.inventoryItemId == null || task.inventoryItemId == item.id) {
             "Price verification task points to a different inventory item"
         }
@@ -2775,6 +2778,12 @@ interface PharmacyDao {
             persistedTask.taskType == "PRICE_VERIFICATION" &&
             persistedTask.originatingUserUid == task.originatingUserUid
         ) { "Price verification task lineage changed; refresh and retry" }
+        require(
+            persistedTask.inventoryItemId == task.inventoryItemId &&
+                persistedTask.inventoryItemGlobalId == task.inventoryItemGlobalId &&
+                (persistedTask.inventoryItemId == item.id ||
+                    persistedTask.inventoryItemGlobalId == item.globalId)
+        ) { "Persisted price verification task is not linked to the target inventory item" }
         require(!persistedTask.isCompleted) {
             "Price verification task has already been completed"
         }
