@@ -2,7 +2,7 @@
 
 **Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
-**Latest implementation commit:** `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`
+**Latest implementation commit:** `18d7b7dd4604f10748acecba4233956b8c541df6`
 **Status:** In progress — not release-certified
 
 ## Operating rules
@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | CI-001 | P1 | Android unit-test workflow used JDK 17 while Robolectric Android SDK 36 requires Java 21 | Updated `.github/workflows/android-unit-tests.yml` to Temurin 21 in `1761bead3402da7c4388d6185c8fdc81cb00d375`. | Fixed in code; final JDK 21 run pending |
 | CI-002 | P1 | Full regression's sequential steps skipped backend and APK checks after Android failures | Added `if: !cancelled()` to suite summary, backend build, APK build and APK verification in `df9a6cc9e36abfb230290b1c8322d664486e8c3b`. A failure still fails the overall job, but later evidence is collected. | Fixed in code; workflow rerun pending |
-| INV-001 | P1 | Price verification previously persisted inventory and task/outbox in separate Room transactions; task helper could silently return on missing lineage | Added DAO transaction `updateInventoryPriceAndTaskWithOutboxes`, repository operation, and ViewModel integration. Both outbox rows share one transaction ID; stale completed tasks are rejected. Commits `ca57df666b7e601b9e3b91ee579334ac32657be3`, `73bb1d3b84c7e1794d2c0ec7fc8af51f127a6f1e`, `bca6d25998be3510e8db86ff3be5b40ba3cbd1af`. | Fixed in code; regression run pending |
+| INV-001 | P1 | Price verification previously persisted inventory and task/outbox in separate Room transactions; task helper could silently return on missing lineage | Added DAO transaction `updateInventoryPriceAndTaskWithOutboxes`, repository operation, and ViewModel integration. Both outbox rows share one transaction ID; stale completed tasks are rejected. Commits `ca57df666b7e601b9e3b91ee579334ac32657be3`, `73bb1d3b84c7e1794d2c0ec7fc8af51f127a6f1e`, `bca6d25998be3510e8db86ff3be5b40ba3cbd1af`, `c1220f88b238257fabf164e893d405e2e2f7ba1f`, `18d7b7dd4604f10748acecba4233956b8c541df6`. The transaction now also verifies the persisted task-to-item link and checks that both outbox payloads match the committed entities. | Fixed in code; regression run pending |
 | INV-002 | P1 | Stock-intake test fixture did not establish the local branch membership required by startup authorization and used blank inventory global IDs | Seeded an active local user and branch membership; assigned stable global IDs to stock-intake fixtures in `3afa9850adbffab38de46711f6e69b0f92edf637`. Added atomic price transaction and stale retry regression in `d409a5c2aa54f425d850f48ab18637ce9f11ab07`. | Fixed in tests; regression run pending |
 | SEC-001 | P1 | Internal alarm receiver was externally exported despite receiving an app-specific alarm action | Set `AlarmAndBootReceiver` to `exported=false` in `613f1991d31c733b37231b2a280c88be38911313`. System boot/package-replaced broadcasts and app-created explicit alarm PendingIntents remain the intended entry points. | Fixed in code; build verification pending |
 | SEC-002 | P1 | Firebase messaging service was externally exported | Set `MyFirebaseMessagingService` to `exported=false` in `613f1991d31c733b37231b2a280c88be38911313`, matching Firebase's official Android manifest guidance: https://firebase.google.com/docs/cloud-messaging/android/receive-messages | Fixed in code; build verification pending |
@@ -42,6 +42,7 @@
 - Stock-intake test fixture now seeds authoritative local branch membership and stable inventory IDs.
 - Android messaging service and alarm receiver are no longer exported.
 - CloudSyncWorker now propagates coroutine cancellation rather than converting it into a retry.
+- Price-verification transaction validation now checks persisted task-to-item linkage, task completion state, and both outbox payloads against the records being committed.
 
 ## Verification ledger
 
@@ -62,4 +63,4 @@ Do not mark this baseline production-ready until all required verification rows 
 
 ## Next action
 
-Wait for the workflows associated with `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`. Inspect test reports and logs, fix each reproducible failure, rerun all required checks on the final resulting `main` SHA, then address Room schema export and remaining architecture/security certification.
+Wait for the workflows associated with `18d7b7dd4604f10748acecba4233956b8c541df6`. Inspect test reports and logs, fix each reproducible failure, rerun all required checks on the final resulting `main` SHA, then address Room schema export and remaining architecture/security certification.
