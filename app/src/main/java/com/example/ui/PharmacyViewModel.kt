@@ -5545,20 +5545,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
+        viewModelScope.launch {
+            val outcome: Pair<Boolean, String> = try {
+                withContext(Dispatchers.IO) {
                 val item = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
                     repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
                 } ?: task.inventoryItemId?.let {
                     repository.getInventoryItemByIdAndBranch(it, task.branchId)
                 }
                 if (item == null || item.branchId != task.branchId || item.globalId.isBlank()) {
-                    onFinished(false, "The linked medication could not be found in this branch.")
-                    return@launch
+                    throw IllegalStateException("The linked medication could not be found in this branch.")
                 }
                 if (item.originatingUserUid.isBlank()) {
-                    onFinished(false, "The linked medication is missing its originating-user lineage. No changes were saved.")
-                    return@launch
+                    throw IllegalStateException("The linked medication is missing its originating-user lineage. No changes were saved.")
                 }
                 val now = System.currentTimeMillis()
                 val updatedItem = item.copy(
@@ -5656,10 +5655,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 repository.resolveReplenishmentDecisionWithOutboxes(
                     updatedItem, inventoryOutbox, updatedTask, taskOutbox
                 )
-                onFinished(true, "Branch replenishment preference saved and task completed.")
+                true to "Branch replenishment preference saved and task completed."
+                }
             } catch (error: Exception) {
                 android.util.Log.e("PharmacyViewModel", "Replenishment decision failed", error)
-                onFinished(false, "Could not save replenishment decision: ${error.message ?: "unknown error"}")
+                false to "Could not save replenishment decision: ${error.message ?: "unknown error"}"
+            }
+            // Keep UI callbacks on Main and outside the persistence try/catch.
+            withContext(Dispatchers.Main.immediate) {
+                onFinished(outcome.first, outcome.second)
             }
         }
     }
