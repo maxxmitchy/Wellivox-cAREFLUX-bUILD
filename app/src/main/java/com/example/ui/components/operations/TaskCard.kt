@@ -252,7 +252,7 @@ fun CarefluxTaskCard(
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 // Task identity leads; deadline and controls share a compact rail.
-                if (!task.isInventoryWorkflowTask && task.taskType != "PRICE_VERIFICATION" && task.title.isNotBlank()) {
+                if (!task.isInventoryWorkflowTask && task.title.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
@@ -322,7 +322,7 @@ fun CarefluxTaskCard(
                         }
                     }
                 } else {
-                    if (!isOverdue && !task.isInventoryWorkflowTask && task.taskType != "PRICE_VERIFICATION") {
+                    if (!isOverdue && !task.isInventoryWorkflowTask) {
                         TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                     }
                 }
