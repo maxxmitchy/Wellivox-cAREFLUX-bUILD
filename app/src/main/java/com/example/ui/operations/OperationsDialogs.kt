@@ -64,6 +64,7 @@ fun OperationsComplianceDialog(
     var isSavingCompliance by remember { mutableStateOf(false) }
     var reconciliationError by remember { mutableStateOf<String?>(null) }
     var auditCountedQuantityString by remember { mutableStateOf("") }
+    var cycleCountBatchInputs by remember(task.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var selectedLowStockBatchGlobalId by remember(task.id) { mutableStateOf(task.inventoryBatchGlobalId.orEmpty()) }
     var lowStockBatchMenuExpanded by remember { mutableStateOf(false) }
     var selectedFollowUpOutcome by remember { mutableStateOf("Follow-up completed") }
@@ -192,7 +193,8 @@ fun OperationsComplianceDialog(
             cycleCountItem != null &&
                 it.inventoryItemId == cycleCountItem.id &&
                 it.branchId == task.branchId &&
-                it.status == com.example.data.BatchStatus.ACTIVE
+                it.status == com.example.data.BatchStatus.ACTIVE &&
+                com.example.data.InventoryExpiryRules.isSaleable(it.expiryDate, System.currentTimeMillis())
         }
     }
     val cycleCountTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, cycleCountActiveBatches) {
@@ -205,11 +207,27 @@ fun OperationsComplianceDialog(
         }
     }
     val cycleCountUsesBatchQuantity = isCycleCount && cycleCountTargetBatch != null
-    val cycleCountVariance = auditCountedQuantityString.toIntOrNull()?.let { counted ->
+    val cycleCountUsesMultiBatchCount = isCycleCount &&
+        !cycleCountUsesBatchQuantity &&
+        task.inventoryBatchId == null && task.inventoryBatchGlobalId.isNullOrBlank() &&
+        cycleCountActiveBatches.size > 1
+    val cycleCountParsedBatchCounts = cycleCountBatchInputs.mapNotNull { (globalId, value) ->
+        value.toIntOrNull()?.takeIf { it >= 0 }?.let { globalId to it }
+    }.toMap()
+    val cycleCountBatchCountComplete = cycleCountUsesMultiBatchCount &&
+        cycleCountActiveBatches.isNotEmpty() &&
+        cycleCountActiveBatches.all { batch -> cycleCountParsedBatchCounts.containsKey(batch.globalId) } &&
+        cycleCountParsedBatchCounts.size == cycleCountActiveBatches.size
+    val cycleCountBatchCountTotal = cycleCountParsedBatchCounts.values.sum()
+    val cycleCountEnteredQuantity = if (cycleCountUsesMultiBatchCount) {
+        cycleCountBatchCountTotal.takeIf { cycleCountBatchCountComplete }
+    } else auditCountedQuantityString.toIntOrNull()
+    val cycleCountVariance = cycleCountEnteredQuantity?.let { counted ->
         counted - (cycleCountTargetBatch?.stockQuantity ?: cycleCountItem?.stockQuantity ?: 0)
     }
     val cycleCountNeedsBatchSpecificTask = isCycleCount &&
         !cycleCountUsesBatchQuantity &&
+        !cycleCountUsesMultiBatchCount &&
         cycleCountActiveBatches.size > 1 &&
         cycleCountVariance != null &&
         cycleCountVariance != 0
@@ -499,28 +517,46 @@ fun OperationsComplianceDialog(
                                 )
                             }
 
-                            Text(
-                                "How many units are on the shelf?",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            OutlinedTextField(
-                                value = auditCountedQuantityString,
-                                onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
-                                placeholder = { Text("Enter counted quantity") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = TealPrimary,
-                                    focusedLabelColor = TealPrimary,
-                                    unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 58.dp)
-                                    .testTag("cycle_count_qty_input")
-                            )
+                            if (cycleCountUsesMultiBatchCount) {
+                                Text("Count each batch separately", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                cycleCountActiveBatches.forEach { batch ->
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                            .border(1.dp, AppThemeManager.unfocusedTextFieldBorder, RoundedCornerShape(10.dp)).padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text("Batch ${batch.batchNumber}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Recorded: ${batch.stockQuantity} units", fontSize = 10.sp, color = AppThemeManager.slateTextMedium)
+                                        OutlinedTextField(
+                                            value = cycleCountBatchInputs[batch.globalId].orEmpty(),
+                                            onValueChange = { value -> cycleCountBatchInputs = cycleCountBatchInputs + (batch.globalId to value.filter { it.isDigit() }) },
+                                            placeholder = { Text("Physical quantity for this batch") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.fillMaxWidth().testTag("cycle_count_batch_${batch.id}_input")
+                                        )
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Total physical count", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (cycleCountBatchCountComplete) "${cycleCountBatchCountTotal} units" else "Complete all batch counts",
+                                        fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                        color = if (cycleCountBatchCountComplete) TealPrimary else AppThemeManager.slateTextMedium
+                                    )
+                                }
+                            } else {
+                                Text("How many units are on the shelf?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                OutlinedTextField(
+                                    value = auditCountedQuantityString,
+                                    onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
+                                    placeholder = { Text("Enter counted quantity") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = TealPrimary, focusedLabelColor = TealPrimary, unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("cycle_count_qty_input")
+                                )
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1126,7 +1162,9 @@ fun OperationsComplianceDialog(
                                 }
                             }
                         } else {
-                            val countedQty = auditCountedQuantityString.trim().toIntOrNull()
+                            val countedQty = if (isCycleCount && cycleCountUsesMultiBatchCount) {
+                                cycleCountBatchCountTotal.takeIf { cycleCountBatchCountComplete }
+                            } else auditCountedQuantityString.trim().toIntOrNull()
                             if (countedQty == null) {
                                 Toast.makeText(context, "Please enter the counted physical stock quantity to resolve this audit task", Toast.LENGTH_SHORT).show()
                                 return@Button
@@ -1152,9 +1190,24 @@ fun OperationsComplianceDialog(
                                 return@Button
                             }
                             isSavingCompliance = true
-                            val taskForReconciliation = if (isLowStockVerification && lowStockTargetBatch != null) {
-                                task.copy(inventoryBatchId = lowStockTargetBatch.id, inventoryBatchGlobalId = lowStockTargetBatch.globalId)
-                            } else task
+                            val taskForReconciliation = when {
+                                isLowStockVerification && lowStockTargetBatch != null ->
+                                    task.copy(inventoryBatchId = lowStockTargetBatch.id, inventoryBatchGlobalId = lowStockTargetBatch.globalId)
+                                isCycleCount && cycleCountUsesMultiBatchCount -> {
+                                    val snapshot = org.json.JSONArray()
+                                    cycleCountActiveBatches.forEach { batch ->
+                                        val physicalCount = cycleCountParsedBatchCounts[batch.globalId] ?: return@forEach
+                                        snapshot.put(org.json.JSONObject()
+                                            .put("batchGlobalId", batch.globalId)
+                                            .put("batchNumber", batch.batchNumber)
+                                            .put("recordedQuantity", batch.stockQuantity)
+                                            .put("countedQuantity", physicalCount)
+                                            .put("variance", physicalCount - batch.stockQuantity))
+                                    }
+                                    task.copy(verifiedBatchCountsJson = snapshot.toString())
+                                }
+                                else -> task
+                            }
                             viewModel.verifiablyCompleteOperationTask(
                                 task = taskForReconciliation,
                                 notes = cleanNotes,
@@ -1225,7 +1278,7 @@ fun OperationsComplianceDialog(
                 },
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && transferReceivedQuantityString.trim().toIntOrNull() == transferRequestedQuantity && transferRequestedQuantity > 0 && complianceNotes.trim().length >= 5) ||
-                    (((isExpiryTask && expiryItem != null) || (isCycleCount && cycleCountItem != null && (cycleCountTargetBatch?.stockQuantity != null || cycleCountItem.stockQuantity != null)) || (isInventoryTask && !isLowStockVerification && !isCycleCount)) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
+                    (((isExpiryTask && expiryItem != null) || (isCycleCount && cycleCountItem != null && (cycleCountTargetBatch?.stockQuantity != null || cycleCountItem.stockQuantity != null) && (if (cycleCountUsesMultiBatchCount) cycleCountBatchCountComplete else auditCountedQuantityString.trim().toIntOrNull() != null)) || (isInventoryTask && !isLowStockVerification && !isCycleCount)) && (isCycleCount || auditCountedQuantityString.trim().toIntOrNull() != null) && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
                     (isQuarantineTask && task.inventoryItemId != null && task.inventoryItemId > 0 && complianceNotes.trim().length >= 5) ||
                     (isLowStockVerification && lowStockItem != null && lowStockSystemQuantity != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && selectedFollowUpOutcome != "Unable to reach patient" && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
