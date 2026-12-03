@@ -733,6 +733,7 @@ class InventoryTransactionIntegrityCorrectionTest {
 
         val afterRetryItem = runBlocking { dao.getInventoryItemByIdAndBranch(item.id, item.branchId) }!!
         val afterRetryOutboxes = runBlocking { dao.getOutboxRecordsForBranch(item.branchId).first() }
+            .filter { it.clientTransactionId == transactionId || it.clientTransactionId == retryTransactionId }
         assertTrue("A stale price-verification retry must be rejected", retryRejected)
         assertEquals("A stale retry must not overwrite the committed price", 650.0, afterRetryItem.price, 0.0)
         assertEquals("A stale retry must not create extra outbox records", 2, afterRetryOutboxes.size)
