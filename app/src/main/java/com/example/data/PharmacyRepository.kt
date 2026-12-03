@@ -226,9 +226,13 @@ class PharmacyRepository(
         ledgerEntry: InventoryLedgerEntry,
         outboxRecord: com.example.data.sync.SyncOutboxRecord,
         taskToUpdate: OperationTask? = null,
-        taskOutboxRecord: com.example.data.sync.SyncOutboxRecord? = null
+        taskOutboxRecord: com.example.data.sync.SyncOutboxRecord? = null,
+        expectedBatchStocks: Map<String, Int> = emptyMap()
     ) {
-        pharmacyDao.executeInventoryBatchMutationTransaction(updatedItem, updatedBatches, ledgerEntry, outboxRecord, taskToUpdate, taskOutboxRecord)
+        pharmacyDao.executeInventoryBatchMutationTransaction(
+            updatedItem, updatedBatches, ledgerEntry, outboxRecord,
+            taskToUpdate, taskOutboxRecord, expectedBatchStocks
+        )
     }
 
     suspend fun executeQuarantineTaskAuthoritativeTransaction(
