@@ -38,8 +38,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: full-regression-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: full-regression-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   GRADLE_VERSION: "9.3.1"
