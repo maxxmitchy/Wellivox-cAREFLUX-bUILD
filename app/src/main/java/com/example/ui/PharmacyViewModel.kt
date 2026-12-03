@@ -5605,49 +5605,59 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            try {
+            // Keep persistence and its exception boundary on IO. UI callbacks are
+            // deliberately delivered after this try/catch so a Toast/UI exception
+            // cannot be misreported as an inventory transaction failure.
+            val outcome = try {
                 val item = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
                     repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
                 } ?: task.inventoryItemId?.let {
                     repository.getInventoryItemByIdAndBranch(it, task.branchId)
                 }
+
                 if (item == null || item.branchId != task.branchId || item.globalId.isBlank()) {
-                    onFinished(false, "The linked medication could not be verified in this branch.")
-                    return@launch
-                }
-
-                val now = System.currentTimeMillis()
-                val oldPrice = item.price
-                val updatedItem = item.copy(
-                    price = confirmedPrice,
-                    lastPriceVerifiedAt = now,
-                    priceReviewIntervalDays = item.priceReviewIntervalDays.coerceIn(30, 365)
-                )
-                val savedId = saveAndSyncInventoryItemDirectly(updatedItem)
-                if (savedId <= 0) {
-                    onFinished(false, "The selling price could not be saved. The task remains open.")
-                    return@launch
-                }
-
-                val actor = _currentPharmacistName.value ?: "Staff Pharmacist"
-                val updatedTask = task.copy(
-                    isCompleted = true,
-                    verifiedBy = actor,
-                    verificationNotes = notes.trim() +
-                        " | Price: " + String.format(java.util.Locale.US, "%.2f", oldPrice) +
-                        " → " + String.format(java.util.Locale.US, "%.2f", confirmedPrice),
-                    verificationChannel = "Selling price confirmation",
-                    verifiedAt = now
-                )
-                updateOperationTaskAndOutboxHelper(updatedTask)
-                onFinished(true, if (oldPrice == confirmedPrice) {
-                    "Selling price confirmed and review date updated."
+                    false to "The linked medication could not be verified in this branch."
                 } else {
-                    "Selling price updated and synchronized for this branch."
-                })
+                    val now = System.currentTimeMillis()
+                    val oldPrice = item.price
+                    val updatedItem = item.copy(
+                        price = confirmedPrice,
+                        lastPriceVerifiedAt = now,
+                        priceReviewIntervalDays = item.priceReviewIntervalDays.coerceIn(30, 365)
+                    )
+                    val savedId = saveAndSyncInventoryItemDirectly(updatedItem)
+
+                    if (savedId <= 0) {
+                        false to "The selling price could not be saved. The task remains open."
+                    } else {
+                        val actor = _currentPharmacistName.value ?: "Staff Pharmacist"
+                        val updatedTask = task.copy(
+                            isCompleted = true,
+                            verifiedBy = actor,
+                            verificationNotes = notes.trim() +
+                                " | Price: " + String.format(java.util.Locale.US, "%.2f", oldPrice) +
+                                " → " + String.format(java.util.Locale.US, "%.2f", confirmedPrice),
+                            verificationChannel = "Selling price confirmation",
+                            verifiedAt = now
+                        )
+                        updateOperationTaskAndOutboxHelper(updatedTask)
+
+                        true to if (oldPrice == confirmedPrice) {
+                            "Selling price confirmed and review date updated."
+                        } else {
+                            "Selling price updated and synchronized for this branch."
+                        }
+                    }
+                }
             } catch (error: Exception) {
                 android.util.Log.e("PharmacyViewModel", "Price verification failed", error)
-                onFinished(false, "Price verification failed: ${error.message ?: "unknown error"}")
+                false to "Price verification failed: ${error.message ?: "unknown error"}"
+            }
+
+            // The Compose callback displays Toasts and updates UI state. Always
+            // invoke it on Android's main thread, outside the persistence catch.
+            withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                onFinished(outcome.first, outcome.second)
             }
         }
     }
