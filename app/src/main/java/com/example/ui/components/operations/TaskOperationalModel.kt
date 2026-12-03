@@ -191,7 +191,6 @@ data class TaskInventoryReconciliationResult(
  * - LOW_STOCK_VERIFICATION
  * - INVENTORY_RECONCILE
  * - QUARANTINE_ACTION
- * - PRICE_VERIFICATION (requires a stable linked inventory item, like other inventory workflows)
  *
  * Preserves supported categories: "Audits", "Inventory".
  * Avoids title-string matching as primary source of truth (only legacy fallback when taskType is blank).
@@ -205,8 +204,7 @@ val OperationTask.isInventoryWorkflowTask: Boolean
             "CYCLE_COUNT",
             "LOW_STOCK_VERIFICATION",
             "INVENTORY_RECONCILE",
-            "QUARANTINE_ACTION",
-            "PRICE_VERIFICATION"
+            "QUARANTINE_ACTION"
         )
         if (taskType in supportedTypes) return true
         if (category in listOf("Audits", "Inventory")) return true
