@@ -839,6 +839,9 @@ class OperationsSlice3InventoryWorkflowsTest {
         assertEquals("Immutable per-batch count evidence must persist with the completed task", verifiedMultiBatchTask.verifiedBatchCountsJson, persistedVerifiedTask.verifiedBatchCountsJson)
         assertEquals("Task must preserve the submitted product-level count", 43, persistedVerifiedTask.verifiedCountedQuantity)
         assertEquals("Task must preserve the pre-reconciliation product quantity", 40, persistedVerifiedTask.verifiedSystemQuantity)
+        val batchCountLedger = viewModel.repository.getLedgerEntryByReferenceId("TASK_RECON_121_120")
+        assertEquals("Multi-batch count must use the established reconciliation ledger type", "RECONCILIATION_ADJUSTMENT", batchCountLedger!!.transactionType)
+        assertEquals("Ledger must capture gross batch movement even when batch variances offset", 7, batchCountLedger.quantity)
 
         val incompleteTask = task2.copy(id = 122, title = "Cycle Count Multi Batch - Missing Evidence")
         dao.insertOperationTask(incompleteTask)
