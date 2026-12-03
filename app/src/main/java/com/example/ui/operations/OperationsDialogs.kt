@@ -1363,6 +1363,20 @@ fun OperationsManagerApprovalDialog(
     val counted = task.verifiedCountedQuantity
     val original = task.verifiedSystemQuantity
     val variance = task.verifiedStockVariance
+    val verifiedBatchCounts = remember(task.id, task.verifiedBatchCountsJson) {
+        runCatching {
+            val rows = org.json.JSONArray(task.verifiedBatchCountsJson.orEmpty())
+            (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                listOf(
+                    row.optString("batchNumber", "Unnamed batch"),
+                    row.optInt("recordedQuantity").toString(),
+                    row.optInt("countedQuantity").toString(),
+                    row.optInt("variance").toString()
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
     val defaultApprovalNote = remember(task.id, counted, original, variance) {
         if (isInventoryVerification && counted != null) {
             "Physical count of $counted units reviewed against the original record of ${original ?: "unavailable"} units. Reconciliation reviewed and approved."
@@ -1443,6 +1457,42 @@ fun OperationsManagerApprovalDialog(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    if (isInventoryVerification && verifiedBatchCounts.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                "VERIFIED BATCH BREAKDOWN",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                            verifiedBatchCounts.forEach { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(row[0], fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurface)
+                                        Text("Recorded ${row[1]} · Counted ${row[2]}", fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                                    }
+                                    Text(
+                                        if (row[3].toIntOrNull() ?: 0 > 0) "+${row[3]}" else row[3],
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if ((row[3].toIntOrNull() ?: 0) == 0) TealPrimary else CarefluxTheme.colors.error
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
