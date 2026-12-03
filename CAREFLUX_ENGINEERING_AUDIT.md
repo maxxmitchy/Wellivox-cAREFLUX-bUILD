@@ -2,7 +2,7 @@
 
 **Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
-**Latest implementation commit:** `f4d5e3747ce74e4ab01370253b38895cb72761af`
+**Latest implementation commit:** `294d9afdf4ef153d31107cbe2ef692ec5dcb28ef`
 **Status:** In progress — regression baseline verified on `d76548f56904f70eb7b2a2c2da01a5e416defb87`; not release-certified
 
 ## Operating rules
@@ -65,6 +65,18 @@
 - Price-verification cards without a valid linked item still suppress the generic duplicate title and retain the existing unresolved-link warning and compliance action path.
 - The primary action label is task-specific (`Verify selling price`); the existing compliance callback, lifecycle controls, branch checks, and persistence flow are unchanged.
 - Added operational-model regression coverage for linked price-verification classification and verification requirement. UI rendering and full CI evidence are pending.
+
+
+### 2026-12-03 — Price-verification card refinement and verification run
+
+- Final source commit for this change: `294d9afdf4ef153d31107cbe2ef692ec5dcb28ef`.
+- Follow-up safeguard preserves the original task title and SLA context when a price-verification task has no valid linked inventory item; linked tasks use the compact price-review layout.
+- Verification runs started against the final source commit:
+  - Android unit tests: `47204672951`
+  - Full Regression Suite: `47204674225`
+  - Change-Aware Validation: `47204672713`
+  - Build Android APK: `47204672830`
+- At audit update time, all four runs were in progress and no failure had been reported. Results and test counts remain pending; do not mark this change CI-verified until all required runs complete successfully.
 
 ## Verification ledger
 
