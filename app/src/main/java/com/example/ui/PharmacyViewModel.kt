@@ -5982,6 +5982,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             "verifiedCountedQuantity" to (updated.verifiedCountedQuantity ?: -1),
                             "verifiedSystemQuantity" to (updated.verifiedSystemQuantity ?: -1),
                             "verifiedStockVariance" to (updated.verifiedStockVariance ?: 0),
+                            "verifiedBatchCountsJson" to (updated.verifiedBatchCountsJson ?: ""),
                             "verificationChannel" to (updated.verificationChannel ?: ""),
                             "verificationCustomerName" to (updated.verificationCustomerName ?: ""),
                             "verifiedAt" to (updated.verifiedAt ?: 0L),
