@@ -26,6 +26,8 @@
 | SEC-001 | P1 | Internal alarm receiver was externally exported despite receiving an app-specific alarm action | Set `AlarmAndBootReceiver` to `exported=false` in `613f1991d31c733b37231b2a280c88be38911313`. System boot/package-replaced broadcasts and app-created explicit alarm PendingIntents remain the intended entry points. | Fixed in code; build verification pending |
 | SEC-002 | P1 | Firebase messaging service was externally exported | Set `MyFirebaseMessagingService` to `exported=false` in `613f1991d31c733b37231b2a280c88be38911313`, matching Firebase's official Android manifest guidance: https://firebase.google.com/docs/cloud-messaging/android/receive-messages | Fixed in code; build verification pending |
 | SYNC-001 | P2 | CloudSyncWorker caught `Throwable`, which can swallow coroutine cancellation and fatal JVM errors | Rethrow `CancellationException`; catch recoverable `Exception` only in `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`. | Fixed in code; test/build verification pending |
+| INV-003 | P1 | Shared task outbox helper still silently returns for missing branch/user lineage; multiple non-price workflows call it and some continue to log/report success | Price verification bypasses the helper and is atomic. Audit all remaining call sites and change the helper contract to explicit failure with caller handling. | Open; next transaction-integrity workstream |
+| CI-003 | P2 | Rapid pushes created many overlapping historical workflow runs and queued duplicate validation | Added branch-scoped `cancel-in-progress` concurrency to Android unit tests, full regression, and change-aware validation in `ecd375802c76ff851e8e6817092478f47ebc898d`, `ec3491ea4a40684e8ae135b7f67b82c173ec0af7`, `161888e275cdb0ef58ef99e994392e9eb0f4d462`. | Fixed for future runs; current historical queue still draining |
 | DB-001 | P2 | Room schema export is disabled | `PharmacyDatabase.kt` still has `exportSchema = false`; enable only together with KSP schemaLocation and committed generated schema history. | Open |
 | ARCH-001 | P2 | Very large ViewModel and Activity concentrate unrelated feature responsibilities | `PharmacyViewModel.kt` (13k+ lines), `MainActivity.kt` (7k+ lines). Extract feature boundaries incrementally without a rewrite. | Open |
 | GOV-001 | P2 | GitHub `main` branch currently has no branch protection or required status checks | Repository branch metadata reports `protected=false`. Configure required checks only after the final workflow check names are stable and green. | Open |
@@ -42,6 +44,7 @@
 - Stock-intake test fixture now seeds authoritative local branch membership and stable inventory IDs.
 - Android messaging service and alarm receiver are no longer exported.
 - CloudSyncWorker now propagates coroutine cancellation rather than converting it into a retry.
+- Added branch-scoped concurrency controls so future pushes cancel superseded validation runs instead of accumulating duplicate CI work.
 - Price-verification transaction validation now checks persisted task-to-item linkage, task completion state, and both outbox payloads against the records being committed.
 
 ## Verification ledger
