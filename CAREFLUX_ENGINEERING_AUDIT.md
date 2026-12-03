@@ -2,7 +2,7 @@
 
 **Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
-**Latest implementation commit:** `d76548f56904f70eb7b2a2c2da01a5e416defb87`
+**Latest implementation commit:** `f4d5e3747ce74e4ab01370253b38895cb72761af`
 **Status:** In progress — regression baseline verified on `d76548f56904f70eb7b2a2c2da01a5e416defb87`; not release-certified
 
 ## Operating rules
@@ -27,7 +27,7 @@
 | SEC-002 | P1 | Firebase messaging service was externally exported | Set `MyFirebaseMessagingService` to `exported=false` in `613f1991d31c733b37231b2a280c88be38911313`, matching Firebase's Android manifest guidance; Android tests and APK build passed on `d76548f`. | Verified fixed |
 | SYNC-001 | P2 | CloudSyncWorker caught `Throwable`, which can swallow coroutine cancellation and fatal JVM errors | Rethrow `CancellationException`; catch recoverable `Exception` only in `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`; full Android regression passed on `d76548f`. | Verified fixed |
 | INV-003 | P1 | Shared task outbox helper still silently returns for missing branch/user lineage; multiple non-price workflows call it and some continue to log/report success | Price verification bypasses the helper and is atomic. Audit all remaining call sites and change the helper contract to explicit failure with caller handling. | Open; next transaction-integrity workstream |
-| INV-004 | P1 | Replenishment decision persists the inventory preference and task completion in separate transactions | `resolveReplenishmentDecision` saves the inventory/outbox first and then calls the shared task helper. Convert this to one inventory+task+outbox transaction and certify retry behaviour. | Open; next transaction-integrity workstream |
+| INV-004 | P1 | Replenishment decision persists the inventory preference and task completion in separate transactions | Added `resolveReplenishmentDecisionWithOutboxes` DAO transaction and repository/ViewModel integration in `d05b66e`, `1f33289`, `f4d5e37`; all four CI workflows passed on `f4d5e37`. Dedicated transaction tests and remaining helper-caller audit still required. | Implemented; test/caller certification pending |
 | CI-003 | P2 | Rapid pushes created many overlapping historical workflow runs and queued duplicate validation | Added branch-scoped `cancel-in-progress` concurrency to Android unit tests, full regression, and change-aware validation in `ecd375802c76ff851e8e6817092478f47ebc898d`, `ec3491ea4a40684e8ae135b7f67b82c173ec0af7`, `161888e275cdb0ef58ef99e994392e9eb0f4d462`. | Fixed for future runs; current historical queue still draining |
 | DB-001 | P2 | Room schema export is disabled | `PharmacyDatabase.kt` still has `exportSchema = false`; enable only together with KSP schemaLocation and committed generated schema history. | Open |
 | ARCH-001 | P2 | Very large ViewModel and Activity concentrate unrelated feature responsibilities | `PharmacyViewModel.kt` (13k+ lines), `MainActivity.kt` (7k+ lines). Extract feature boundaries incrementally without a rewrite. | Open |
@@ -57,6 +57,15 @@
 - Added branch-scoped concurrency controls so future pushes cancel superseded validation runs instead of accumulating duplicate CI work.
 - Price-verification transaction validation now checks persisted task-to-item linkage, task completion state, and both outbox payloads against the records being committed.
 
+
+### 2026-12-03 — Price-verification operational card refinement
+
+- Standardized `PRICE_VERIFICATION` as an inventory workflow task when it has a valid linked inventory item, so it no longer renders both the generic task title/description path and the inventory-specific panel.
+- Price-verification cards now show the product identity once, formulation details once, the current recorded selling price, and a concise branch-specific instruction. Stock quantity/minimum-stock metadata is retained for stock-oriented task types but omitted from price review.
+- Price-verification cards without a valid linked item still suppress the generic duplicate title and retain the existing unresolved-link warning and compliance action path.
+- The primary action label is task-specific (`Verify selling price`); the existing compliance callback, lifecycle controls, branch checks, and persistence flow are unchanged.
+- Added operational-model regression coverage for linked price-verification classification and verification requirement. UI rendering and full CI evidence are pending.
+
 ## Verification ledger
 
 | Verification | Required evidence | Current state |
@@ -76,4 +85,4 @@ Do not mark this baseline production-ready until all required verification rows 
 
 ## Next action
 
-The regression baseline is now verified on `d76548f56904f70eb7b2a2c2da01a5e416defb87`. Next, audit and correct INV-003/INV-004 with explicit failure propagation and a single Room transaction for replenishment choice + task completion + outboxes. Then address Room schema export and remaining architecture/security certification.
+Correct the operational task-card duplication for `PRICE_VERIFICATION` without changing the shared card lifecycle or callbacks. Run focused operational-model and Compose/UI tests, then all four CI workflows. Continue INV-003 caller auditing and add dedicated INV-004 transaction tests before marking those findings fully resolved.
