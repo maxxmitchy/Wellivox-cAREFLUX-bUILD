@@ -7146,19 +7146,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 val updated = item.copy(stockQuantity = physicalTotal, lastReconciledAt = taskTime, lastUpdated = now)
+                val grossBatchAdjustment = updatedBatches.sumOf { batch ->
+                    kotlin.math.abs(batch.stockQuantity - expectedBatchStocks[batch.globalId]!!)
+                }
                 val ledgerEntry = com.example.data.InventoryLedgerEntry(
                     inventoryItemId = item.id,
                     itemName = item.name,
                     batchNumber = "MULTI_BATCH",
-                    transactionType = if (delta >= 0) "RECONCILIATION_GAIN" else "RECONCILIATION_LOSS",
-                    debitAccount = if (delta >= 0) "BRANCH:$currentBranchName" else "EXPENSE:TaskReconciliation",
-                    creditAccount = if (delta >= 0) "SYSTEM:TaskReconciliationSurplus" else "BRANCH:$currentBranchName",
-                    quantity = kotlin.math.abs(delta),
+                    transactionType = "CYCLE_COUNT_RECONCILIATION",
+                    debitAccount = "BRANCH:$currentBranchName",
+                    creditAccount = "SYSTEM:PhysicalCountReconciliation",
+                    quantity = grossBatchAdjustment,
                     unitPrice = item.price,
-                    totalValue = kotlin.math.abs(delta) * item.price,
+                    totalValue = grossBatchAdjustment * item.price,
                     referenceId = reconRefId,
                     actorName = task.verifiedBy ?: "Pharmacist",
-                    notes = "Multi-batch physical cycle count. Product total: ${item.stockQuantity} -> $physicalTotal. " + batchAuditLines.joinToString("; "),
+                    notes = "Multi-batch physical cycle count. Product total: ${item.stockQuantity} -> $physicalTotal (net variance $delta; gross batch adjustment $grossBatchAdjustment). " + batchAuditLines.joinToString("; "),
                     timestamp = now,
                     branchId = itemBranchId
                 )
@@ -7182,13 +7185,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "id" to verifiedTask.id, "taskGlobalId" to verifiedTask.taskGlobalId,
                         "title" to verifiedTask.title, "description" to verifiedTask.description,
                         "urgency" to verifiedTask.urgency, "category" to verifiedTask.category,
-                        "isCompleted" to true, "branchId" to verifiedTask.branchId,
+                        "isCompleted" to true, "createdAt" to verifiedTask.createdAt,
+                        "branchId" to verifiedTask.branchId,
                         "originatingUserUid" to verifiedTask.originatingUserUid,
+                        "assignedToName" to (verifiedTask.assignedToName ?: ""),
+                        "assignedToUid" to (verifiedTask.assignedToUid ?: ""),
                         "inventoryItemId" to (verifiedTask.inventoryItemId ?: 0),
                         "inventoryItemGlobalId" to (verifiedTask.inventoryItemGlobalId ?: ""),
                         "taskType" to (verifiedTask.taskType ?: ""),
+                        "dueTimestamp" to (verifiedTask.dueTimestamp ?: 0L),
                         "inventoryBatchId" to (verifiedTask.inventoryBatchId ?: 0),
                         "inventoryBatchGlobalId" to (verifiedTask.inventoryBatchGlobalId ?: ""),
+                        "patientGlobalId" to (verifiedTask.patientGlobalId ?: ""),
                         "verifiedBy" to (verifiedTask.verifiedBy ?: ""),
                         "verifiedAt" to (verifiedTask.verifiedAt ?: now),
                         "verificationNotes" to (verifiedTask.verificationNotes ?: ""),
@@ -7197,7 +7205,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "verifiedCountedQuantity" to (verifiedTask.verifiedCountedQuantity ?: -1),
                         "verifiedSystemQuantity" to (verifiedTask.verifiedSystemQuantity ?: -1),
                         "verifiedStockVariance" to (verifiedTask.verifiedStockVariance ?: 0),
-                        "verifiedBatchCountsJson" to (verifiedTask.verifiedBatchCountsJson ?: "")
+                        "verifiedBatchCountsJson" to (verifiedTask.verifiedBatchCountsJson ?: ""),
+                        "isApproved" to verifiedTask.isApproved,
+                        "approvedBy" to (verifiedTask.approvedBy ?: ""),
+                        "approvedAt" to (verifiedTask.approvedAt ?: 0L),
+                        "approvalNotes" to (verifiedTask.approvalNotes ?: "")
                     )
                     com.example.data.sync.SyncOutboxRecord(
                         branchId = verifiedTask.branchId, entityType = "TASK",
