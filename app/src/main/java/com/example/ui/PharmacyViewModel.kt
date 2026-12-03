@@ -5603,11 +5603,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(true, "Price verification is already complete.")
             return
         }
+        if (getCurrentUserUid().isBlank()) {
+            onFinished(false, "Price verification requires an authenticated user.")
+            return
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
-            // Keep persistence and its exception boundary on IO. UI callbacks are
-            // deliberately delivered after this try/catch so a Toast/UI exception
-            // cannot be misreported as an inventory transaction failure.
+            // Inventory, task completion, and both durable outbox records must commit
+            // together. Never report success when only one side of the workflow saved.
             val outcome = try {
                 val item = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
                     repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
@@ -5615,47 +5618,131 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     repository.getInventoryItemByIdAndBranch(it, task.branchId)
                 }
 
-                if (item == null || item.branchId != task.branchId || item.globalId.isBlank()) {
-                    false to "The linked medication could not be verified in this branch."
+                if (item == null || item.branchId != task.branchId || item.globalId.isBlank() ||
+                    item.originatingUserUid.isBlank() || task.originatingUserUid.isBlank()
+                ) {
+                    false to "The linked medication or task lineage could not be verified in this branch."
                 } else {
                     val now = System.currentTimeMillis()
                     val oldPrice = item.price
                     val updatedItem = item.copy(
                         price = confirmedPrice,
+                        lastUpdated = now,
                         lastPriceVerifiedAt = now,
                         priceReviewIntervalDays = item.priceReviewIntervalDays.coerceIn(30, 365)
                     )
-                    val savedId = saveAndSyncInventoryItemDirectly(updatedItem)
+                    val actor = _currentPharmacistName.value ?: "Staff Pharmacist"
+                    val updatedTask = task.copy(
+                        isCompleted = true,
+                        verifiedBy = actor,
+                        verificationNotes = notes.trim() +
+                            " | Price: " + String.format(java.util.Locale.US, "%.2f", oldPrice) +
+                            " → " + String.format(java.util.Locale.US, "%.2f", confirmedPrice),
+                        verificationChannel = "Selling price confirmation",
+                        verifiedAt = now
+                    )
+                    val clientTransactionId =
+                        "PRICE_VERIFICATION_${task.taskGlobalId.ifBlank { task.id.toString() }}_${java.util.UUID.randomUUID()}"
 
-                    if (savedId <= 0) {
-                        false to "The selling price could not be saved. The task remains open."
+                    val inventoryPayload: Map<String, Any> = mapOf(
+                        "id" to updatedItem.id,
+                        "globalId" to updatedItem.globalId,
+                        "name" to updatedItem.name,
+                        "dosage" to updatedItem.dosage,
+                        "stockQuantity" to updatedItem.stockQuantity,
+                        "minRequiredStock" to updatedItem.minRequiredStock,
+                        "category" to updatedItem.category,
+                        "price" to updatedItem.price,
+                        "expiryDate" to updatedItem.expiryDate,
+                        "batchNumber" to updatedItem.batchNumber,
+                        "supplier" to updatedItem.supplier,
+                        "unitForm" to updatedItem.unitForm,
+                        "lastSoldDate" to updatedItem.lastSoldDate,
+                        "totalSoldQuantity" to updatedItem.totalSoldQuantity,
+                        "brand" to updatedItem.brand,
+                        "canonicalProductId" to updatedItem.canonicalProductId,
+                        "salesStrategy" to updatedItem.salesStrategy,
+                        "lastUpdated" to updatedItem.lastUpdated,
+                        "lastReconciledAt" to updatedItem.lastReconciledAt,
+                        "branchId" to updatedItem.branchId,
+                        "originatingUserUid" to updatedItem.originatingUserUid,
+                        "imageUri" to (updatedItem.imageUri ?: ""),
+                        "prescriptionStatus" to updatedItem.prescriptionStatus,
+                        "lastPriceVerifiedAt" to updatedItem.lastPriceVerifiedAt,
+                        "priceReviewIntervalDays" to updatedItem.priceReviewIntervalDays
+                    )
+                    val inventoryOutbox = com.example.data.sync.SyncOutboxRecord(
+                        branchId = updatedItem.branchId,
+                        entityType = "INVENTORY",
+                        entityId = updatedItem.id.toString(),
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(inventoryPayload).toString(),
+                        clientTransactionId = clientTransactionId,
+                        originatingUserUid = updatedItem.originatingUserUid
+                    )
+                    val taskPayload: Map<String, Any> = mapOf(
+                        "id" to updatedTask.id,
+                        "taskGlobalId" to updatedTask.taskGlobalId,
+                        "title" to updatedTask.title,
+                        "description" to updatedTask.description,
+                        "urgency" to updatedTask.urgency,
+                        "category" to updatedTask.category,
+                        "isCompleted" to updatedTask.isCompleted,
+                        "createdAt" to updatedTask.createdAt,
+                        "branchId" to updatedTask.branchId,
+                        "originatingUserUid" to updatedTask.originatingUserUid,
+                        "assignedToName" to (updatedTask.assignedToName ?: ""),
+                        "assignedToUid" to (updatedTask.assignedToUid ?: ""),
+                        "verifiedBy" to (updatedTask.verifiedBy ?: ""),
+                        "verificationNotes" to (updatedTask.verificationNotes ?: ""),
+                        "verifiedCountedQuantity" to (updatedTask.verifiedCountedQuantity ?: -1),
+                        "verifiedSystemQuantity" to (updatedTask.verifiedSystemQuantity ?: -1),
+                        "verifiedStockVariance" to (updatedTask.verifiedStockVariance ?: 0),
+                        "verificationChannel" to (updatedTask.verificationChannel ?: ""),
+                        "verificationCustomerName" to (updatedTask.verificationCustomerName ?: ""),
+                        "verifiedAt" to (updatedTask.verifiedAt ?: 0L),
+                        "isApproved" to updatedTask.isApproved,
+                        "approvedBy" to (updatedTask.approvedBy ?: ""),
+                        "approvedAt" to (updatedTask.approvedAt ?: 0L),
+                        "approvalNotes" to (updatedTask.approvalNotes ?: ""),
+                        "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
+                        "inventoryItemGlobalId" to (updatedTask.inventoryItemGlobalId ?: ""),
+                        "taskType" to (updatedTask.taskType ?: ""),
+                        "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
+                        "inventoryBatchId" to (updatedTask.inventoryBatchId ?: 0),
+                        "inventoryBatchGlobalId" to (updatedTask.inventoryBatchGlobalId ?: ""),
+                        "patientGlobalId" to (updatedTask.patientGlobalId ?: "")
+                    )
+                    val taskOutbox = com.example.data.sync.SyncOutboxRecord(
+                        branchId = updatedTask.branchId,
+                        entityType = "TASK",
+                        entityId = updatedTask.id.toString(),
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(taskPayload).toString(),
+                        clientTransactionId = clientTransactionId,
+                        originatingUserUid = updatedTask.originatingUserUid
+                    )
+
+                    repository.updateInventoryPriceAndTaskWithOutboxes(
+                        item = updatedItem,
+                        inventoryOutbox = inventoryOutbox,
+                        task = updatedTask,
+                        taskOutbox = taskOutbox
+                    )
+
+                    true to if (oldPrice == confirmedPrice) {
+                        "Selling price confirmed and review date updated. Synchronization queued."
                     } else {
-                        val actor = _currentPharmacistName.value ?: "Staff Pharmacist"
-                        val updatedTask = task.copy(
-                            isCompleted = true,
-                            verifiedBy = actor,
-                            verificationNotes = notes.trim() +
-                                " | Price: " + String.format(java.util.Locale.US, "%.2f", oldPrice) +
-                                " → " + String.format(java.util.Locale.US, "%.2f", confirmedPrice),
-                            verificationChannel = "Selling price confirmation",
-                            verifiedAt = now
-                        )
-                        updateOperationTaskAndOutboxHelper(updatedTask)
-
-                        true to if (oldPrice == confirmedPrice) {
-                            "Selling price confirmed and review date updated."
-                        } else {
-                            "Selling price updated and synchronized for this branch."
-                        }
+                        "Selling price updated. Inventory and task changes queued for synchronization."
                     }
                 }
             } catch (error: Exception) {
-                android.util.Log.e("PharmacyViewModel", "Price verification failed", error)
+                android.util.Log.e("PharmacyViewModel", "Price verification transaction failed", error)
                 false to "Price verification failed: ${error.message ?: "unknown error"}"
             }
 
-            // The Compose callback displays Toasts and updates UI state. Always
-            // invoke it on Android's main thread, outside the persistence catch.
+            // Compose callbacks and Toasts must always execute on Android's main thread,
+            // outside the persistence exception boundary.
             withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                 onFinished(outcome.first, outcome.second)
             }
