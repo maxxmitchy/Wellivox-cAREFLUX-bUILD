@@ -98,3 +98,11 @@ Do not mark this baseline production-ready until all required verification rows 
 ## Next action
 
 Correct the operational task-card duplication for `PRICE_VERIFICATION` without changing the shared card lifecycle or callbacks. Run focused operational-model and Compose/UI tests, then all four CI workflows. Continue INV-003 caller auditing and add dedicated INV-004 transaction tests before marking those findings fully resolved.
+
+
+### CI finding — price-review classification regression
+
+- Run `47204672951` exposed one failing test: `PriceVerificationTaskSemanticsTest.priceReviewRequiresVerificationWithoutEnteringStockReconciliationWorkflow` (1,250 tests, 1 failure).
+- Root cause: the card-only refinement incorrectly added `PRICE_VERIFICATION` to `isInventoryWorkflowTask`, violating the existing domain contract.
+- Correction in progress: restore the original classification and make the UI suppress the generic title/SLA duplication only for linked price-review tasks. Keep the dedicated price-review panel and action label.
+- Backend/Firestore tests passed (131/131); APK build and verification passed. Full regression remains blocked until Android unit suite passes.
