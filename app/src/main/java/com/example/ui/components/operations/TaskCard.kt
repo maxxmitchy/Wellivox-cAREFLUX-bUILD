@@ -137,6 +137,8 @@ fun CarefluxTaskCard(
     val status = task.resolveOperationalStatus()
     val priority = resolveTaskPriority(task.urgency)
     val isAssignedToMe = !task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId
+    // Linked procurement tasks use the product-aware panel as their single identity surface.
+    val isLinkedProcurementTask = task.isLinkedProcurementTask && inventoryItem != null
     val isBranchValid = isBranchAssigned && task.branchId.isNotBlank() && (currentBranchId.isNullOrBlank() || task.branchId == currentBranchId)
 
     val isManagerReviewCard = isUserSupervisor &&
@@ -252,7 +254,7 @@ fun CarefluxTaskCard(
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 // Task identity leads; deadline and controls share a compact rail.
-                if (!(task.taskType == "PRICE_VERIFICATION" && (task.inventoryItemId ?: 0) > 0) && !task.isInventoryWorkflowTask && task.title.isNotBlank()) {
+                if (!(task.taskType == "PRICE_VERIFICATION" && (task.inventoryItemId ?: 0) > 0) && !isLinkedProcurementTask && !task.isInventoryWorkflowTask && task.title.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
@@ -322,7 +324,7 @@ fun CarefluxTaskCard(
                         }
                     }
                 } else {
-                    if (!isOverdue && !(task.taskType == "PRICE_VERIFICATION" && (task.inventoryItemId ?: 0) > 0) && !task.isInventoryWorkflowTask) {
+                    if (!isOverdue && !(task.taskType == "PRICE_VERIFICATION" && (task.inventoryItemId ?: 0) > 0) && !isLinkedProcurementTask && !task.isInventoryWorkflowTask) {
                         TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                     }
                 }
@@ -415,7 +417,7 @@ fun CarefluxTaskCard(
                 }
                 // Compact task context: patient identity (when present), short
                 // instructions, and schedule stay visible without expanding the card.
-                if (!task.isInventoryWorkflowTask && !isExpanded) {
+                if (!task.isInventoryWorkflowTask && !isLinkedProcurementTask && !isExpanded) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -624,13 +626,18 @@ fun CarefluxTaskCard(
                             "INVENTORY_RECONCILE" -> "Investigate discrepancy"
                             "QUARANTINE_ACTION" -> "Verify quarantine"
                             "PRICE_VERIFICATION" -> "Confirm selling price"
-                            "RESTOCK" -> "Restock medication"
-                            "RESTOCK_DECISION" -> "Decide replenishment intent"
+                            "RESTOCK" -> "RESTOCK"
+                            "RESTOCK_DECISION" -> "REPLENISHMENT DECISION"
                             "STOCK_TRANSFER" -> "Verify stock transfer"
                             else -> "Inventory verification"
                         }
                         Text(
-                            text = if (task.taskType == "PRICE_VERIFICATION") "PRICE REVIEW" else operationLabel,
+                            text = when (task.taskType) {
+                                "PRICE_VERIFICATION" -> "PRICE REVIEW"
+                                "RESTOCK" -> "RESTOCK"
+                                "RESTOCK_DECISION" -> "REPLENISHMENT DECISION"
+                                else -> operationLabel.uppercase(Locale.getDefault())
+                            },
                             style = CarefluxTheme.typography.taskStatus.copy(fontSize = 10.sp, lineHeight = 13.sp),
                             fontWeight = FontWeight.SemiBold,
                             color = CarefluxTheme.colors.onSurfaceVariant,
@@ -702,14 +709,14 @@ fun CarefluxTaskCard(
                                     modifier = Modifier.padding(top = 2.dp)
                                 ) {
                                     Text(
-                                        text = "Recorded: ${inventoryItem.stockQuantity} units",
+                                        text = "On hand: ${inventoryItem.stockQuantity} units",
                                         style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (inventoryItem.stockQuantity <= 0) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
                                         modifier = Modifier.testTag("${testTag}_inventory_recorded_stock")
                                     )
                                     Text(
-                                        text = "Min: ${inventoryItem.minRequiredStock}",
+                                        text = "Minimum: ${inventoryItem.minRequiredStock}",
                                         style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
                                         color = CarefluxTheme.colors.onSurfaceVariant
                                     )
@@ -725,6 +732,8 @@ fun CarefluxTaskCard(
                         }
                         val instruction = when (task.taskType) {
                             "PRICE_VERIFICATION" -> "Confirm the current selling price at this branch."
+                            "RESTOCK" -> "Receive the replenishment and update the branch stock."
+                            "RESTOCK_DECISION" -> "Decide whether this branch should replenish this item."
                             "CYCLE_COUNT", "LOW_STOCK_VERIFICATION" -> "Count the physical stock and reconcile any difference."
                             "EXPIRY_AUDIT" -> "Check the linked batch expiry and record the verified outcome."
                             "INVENTORY_RECONCILE" -> "Investigate the recorded discrepancy before adjusting stock."
