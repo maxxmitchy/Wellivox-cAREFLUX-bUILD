@@ -5485,6 +5485,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "verifiedCountedQuantity" to (task.verifiedCountedQuantity ?: -1),
             "verifiedSystemQuantity" to (task.verifiedSystemQuantity ?: -1),
             "verifiedStockVariance" to (task.verifiedStockVariance ?: 0),
+            "verifiedBatchCountsJson" to (task.verifiedBatchCountsJson ?: ""),
             "verificationChannel" to (task.verificationChannel ?: ""),
             "verificationCustomerName" to (task.verificationCustomerName ?: ""),
             "verifiedAt" to (task.verifiedAt ?: 0L),
