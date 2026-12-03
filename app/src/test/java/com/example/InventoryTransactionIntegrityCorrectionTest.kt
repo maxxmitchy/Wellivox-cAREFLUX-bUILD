@@ -49,15 +49,17 @@ class InventoryTransactionIntegrityCorrectionTest {
         // Startup branch validation is deliberately fail-closed. Seed the same
         // authoritative local membership that a real offline pharmacist session
         // must possess before the ViewModel restores the cached branch.
-        val localUser = repository.getOrCreateLocalUser(
-            globalId = "user-pharmacist-001",
-            fullName = "Pharm. Emeka",
-            phoneNumber = "+2348000000001",
-            role = "Pharmacist"
-        )
-        repository.insertUserBranchAccess(
-            UserBranchAccess(userId = localUser.id, branchId = "branch-lagos-central")
-        )
+        runBlocking {
+            val localUser = repository.getOrCreateLocalUser(
+                globalId = "user-pharmacist-001",
+                fullName = "Pharm. Emeka",
+                phoneNumber = "+2348000000001",
+                role = "Pharmacist"
+            )
+            repository.insertUserBranchAccess(
+                UserBranchAccess(userId = localUser.id, branchId = "branch-lagos-central")
+            )
+        }
         viewModel = PharmacyViewModel(context as Application)
         // The active-branch StateFlow takes precedence over cached preferences.
         // Set it explicitly after construction so other Robolectric tests that
