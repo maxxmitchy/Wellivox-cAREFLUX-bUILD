@@ -590,4 +590,151 @@ class InventoryTransactionIntegrityCorrectionTest {
         val updatedBatch1 = activeBatches.first { it.id == 101 }
         assertEquals(20, updatedBatch1.stockQuantity)
     }
+    /**
+     * TEST 10 — PRICE VERIFICATION IS ATOMIC AND SINGLE-COMMIT
+     * Inventory price, completed task, and both outbox records must persist together.
+     * A stale retry must not apply a second price mutation.
+     */
+    @Test
+    fun testPriceVerificationCommitsInventoryTaskAndOutboxesAtomically() {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 601,
+            globalId = "inventory-price-601",
+            name = "Amoxicillin",
+            dosage = "500mg",
+            stockQuantity = 20,
+            minRequiredStock = 5,
+            category = "Antibiotic",
+            unitForm = "Capsule",
+            price = 500.0,
+            branchId = "branch-lagos-central",
+            originatingUserUid = "user-pharmacist-001"
+        )
+        val taskTemplate = OperationTask(
+            title = "Verify Amoxicillin selling price",
+            description = "Confirm current supplier and shelf price.",
+            urgency = "Medium",
+            category = "Inventory",
+            branchId = "branch-lagos-central",
+            originatingUserUid = "user-pharmacist-001",
+            inventoryItemId = item.id,
+            inventoryItemGlobalId = item.globalId,
+            taskType = "PRICE_VERIFICATION",
+            taskGlobalId = "price-task-601"
+        )
+
+        val persistedTask = runBlocking {
+            dao.insertInventoryItem(item)
+            val taskId = dao.insertOperationTask(taskTemplate).toInt()
+            dao.getOperationTaskById(taskId)!!
+        }
+        val updatedItem = item.copy(price = 650.0, lastUpdated = now, lastPriceVerifiedAt = now)
+        val updatedTask = persistedTask.copy(
+            isCompleted = true,
+            verifiedBy = "Pharm. Emeka",
+            verificationNotes = "Confirmed against current supplier invoice.",
+            verificationChannel = "Selling price confirmation",
+            verifiedAt = now
+        )
+        val transactionId = "PRICE_VERIFICATION_${persistedTask.taskGlobalId}_test"
+        val inventoryOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = item.branchId,
+            entityType = "INVENTORY",
+            entityId = item.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = JSONObject(
+                mapOf(
+                    "id" to updatedItem.id,
+                    "globalId" to updatedItem.globalId,
+                    "price" to updatedItem.price,
+                    "branchId" to updatedItem.branchId,
+                    "originatingUserUid" to updatedItem.originatingUserUid
+                )
+            ).toString(),
+            clientTransactionId = transactionId,
+            originatingUserUid = item.originatingUserUid
+        )
+        val taskOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = updatedTask.branchId,
+            entityType = "TASK",
+            entityId = updatedTask.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = JSONObject(
+                mapOf(
+                    "id" to updatedTask.id,
+                    "taskGlobalId" to updatedTask.taskGlobalId,
+                    "isCompleted" to updatedTask.isCompleted,
+                    "branchId" to updatedTask.branchId,
+                    "originatingUserUid" to updatedTask.originatingUserUid
+                )
+            ).toString(),
+            clientTransactionId = transactionId,
+            originatingUserUid = updatedTask.originatingUserUid
+        )
+
+        runBlocking {
+            repository.updateInventoryPriceAndTaskWithOutboxes(
+                updatedItem, inventoryOutbox, updatedTask, taskOutbox
+            )
+        }
+
+        val committedItem = runBlocking { dao.getInventoryItemByIdAndBranch(item.id, item.branchId) }!!
+        val committedTask = runBlocking { dao.getOperationTaskById(persistedTask.id) }!!
+        val committedOutboxes = runBlocking { dao.getOutboxRecordsForBranch(item.branchId).first() }
+            .filter { it.clientTransactionId == transactionId }
+
+        assertEquals(650.0, committedItem.price, 0.0)
+        assertTrue("Price verification task must complete in the same transaction", committedTask.isCompleted)
+        assertEquals("Both durable outbox records must be committed", 2, committedOutboxes.size)
+        assertEquals(setOf("INVENTORY", "TASK"), committedOutboxes.map { it.entityType }.toSet())
+
+        val retryTransactionId = "${transactionId}_retry"
+        val retryItem = committedItem.copy(price = 700.0, lastUpdated = now + 1)
+        val retryTask = committedTask.copy(verifiedAt = now + 1)
+        val retryInventoryOutbox = inventoryOutbox.copy(
+            outboxId = java.util.UUID.randomUUID().toString(),
+            payloadJson = JSONObject(
+                mapOf(
+                    "id" to retryItem.id,
+                    "globalId" to retryItem.globalId,
+                    "price" to retryItem.price,
+                    "branchId" to retryItem.branchId,
+                    "originatingUserUid" to retryItem.originatingUserUid
+                )
+            ).toString(),
+            clientTransactionId = retryTransactionId
+        )
+        val retryTaskOutbox = taskOutbox.copy(
+            outboxId = java.util.UUID.randomUUID().toString(),
+            payloadJson = JSONObject(
+                mapOf(
+                    "id" to retryTask.id,
+                    "taskGlobalId" to retryTask.taskGlobalId,
+                    "isCompleted" to retryTask.isCompleted,
+                    "branchId" to retryTask.branchId,
+                    "originatingUserUid" to retryTask.originatingUserUid
+                )
+            ).toString(),
+            clientTransactionId = retryTransactionId
+        )
+
+        var retryRejected = false
+        try {
+            runBlocking {
+                repository.updateInventoryPriceAndTaskWithOutboxes(
+                    retryItem, retryInventoryOutbox, retryTask, retryTaskOutbox
+                )
+            }
+        } catch (_: IllegalArgumentException) {
+            retryRejected = true
+        }
+
+        val afterRetryItem = runBlocking { dao.getInventoryItemByIdAndBranch(item.id, item.branchId) }!!
+        val afterRetryOutboxes = runBlocking { dao.getOutboxRecordsForBranch(item.branchId).first() }
+        assertTrue("A stale price-verification retry must be rejected", retryRejected)
+        assertEquals("A stale retry must not overwrite the committed price", 650.0, afterRetryItem.price, 0.0)
+        assertEquals("A stale retry must not create extra outbox records", 2, afterRetryOutboxes.size)
+    }
 }
