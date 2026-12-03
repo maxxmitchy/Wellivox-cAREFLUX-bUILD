@@ -134,3 +134,14 @@ Correct the operational task-card duplication for `PRICE_VERIFICATION` without c
 | Change-aware validation | Passed, run `47206675364` |
 | Debug APK build/upload | Passed, run `47206675454`; artifact `careflux-debug-apk` |
 | Device installation and journey testing | Pending user/device execution |
+
+
+### 2026-12-03 — Procurement task-card duplication correction
+
+- Updated `CarefluxTaskCard` so linked `RESTOCK` and `RESTOCK_DECISION` tasks use the product-aware operational panel as their single product identity surface.
+- Suppressed the repeated generic task title, generic SLA fallback, and description preview only when the task has a stable inventory item ID and the inventory item is resolved for the card. Tasks with unresolved product links retain their generic identity and explicit unresolved-link warning.
+- Kept task status/priority/assignment metadata, due/overdue lifecycle, expansion state, claim/verification/approval/delete controls, branch checks, and persistence callbacks unchanged.
+- Reframed inventory facts as `On hand` and `Minimum`; added concise task-specific instructions for restock and replenishment-decision actions instead of repeating the generated long-form description.
+- Added operational-model coverage for linked and unlinked procurement task identity semantics.
+- Implementation commits: `9af2ccbd62c8a9317fa4155f07bd7a0cd7110361`, `41b929bdba1620605bfdb36e105662382d4a6068`, `c64d73ac1d5ea56c4fdf508fd3369a78adb89189`.
+- CI runs were triggered during the three sequential commits; the final commit SHA still requires a complete, same-SHA verification cycle. Do not mark this UI correction CI-verified until Android unit tests, full regression, change-aware validation, and APK build all pass on the final main SHA.
