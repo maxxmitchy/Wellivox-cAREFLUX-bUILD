@@ -2709,6 +2709,85 @@ interface PharmacyDao {
         return id
     }
 
+    /**
+     * Atomically commits a price verification: inventory price, inventory outbox,
+     * completed operational task, and task outbox are one local transaction.
+     *
+     * Both current rows are re-read inside the transaction so a stale screen or
+     * concurrent verification cannot silently overwrite a completed task or a
+     * different inventory identity.
+     */
+    @Transaction
+    suspend fun updateInventoryPriceAndTaskWithOutboxes(
+        item: InventoryItem,
+        inventoryOutbox: com.example.data.sync.SyncOutboxRecord,
+        task: OperationTask,
+        taskOutbox: com.example.data.sync.SyncOutboxRecord
+    ) {
+        require(item.id > 0 && item.branchId.isNotBlank() && item.globalId.isNotBlank()) {
+            "Price verification inventory identity is incomplete"
+        }
+        require(item.price.isFinite() && item.price > 0.0) {
+            "Price verification requires a valid positive selling price"
+        }
+        require(item.originatingUserUid.isNotBlank()) {
+            "Price verification inventory lineage is missing"
+        }
+        require(inventoryOutbox.entityType == "INVENTORY" &&
+            inventoryOutbox.branchId == item.branchId &&
+            inventoryOutbox.originatingUserUid == item.originatingUserUid &&
+            inventoryOutbox.operationType == "UPSERT" &&
+            inventoryOutbox.payloadJson.isNotBlank()
+        ) { "Price verification inventory outbox identity is invalid" }
+
+        require(task.id > 0 && task.taskType == "PRICE_VERIFICATION" &&
+            task.branchId == item.branchId && task.originatingUserUid.isNotBlank()
+        ) { "Price verification task identity is invalid" }
+        require(task.inventoryItemId == null || task.inventoryItemId == item.id) {
+            "Price verification task points to a different inventory item"
+        }
+        require(task.inventoryItemGlobalId.isNullOrBlank() || task.inventoryItemGlobalId == item.globalId) {
+            "Price verification task points to a different inventory global identity"
+        }
+        require(taskOutbox.entityType == "TASK" &&
+            taskOutbox.entityId == task.id.toString() &&
+            taskOutbox.branchId == task.branchId &&
+            taskOutbox.originatingUserUid == task.originatingUserUid &&
+            taskOutbox.operationType == "UPSERT" &&
+            taskOutbox.payloadJson.isNotBlank()
+        ) { "Price verification task outbox identity is invalid" }
+        require(inventoryOutbox.clientTransactionId.isNotBlank() &&
+            inventoryOutbox.clientTransactionId == taskOutbox.clientTransactionId
+        ) { "Price verification outboxes must share one transaction identity" }
+
+        org.json.JSONObject(inventoryOutbox.payloadJson)
+        org.json.JSONObject(taskOutbox.payloadJson)
+
+        val persistedItem = getInventoryItemByIdAndBranch(item.id, item.branchId)
+            ?: throw IllegalStateException("Price verification inventory item no longer exists in this branch")
+        require(persistedItem.globalId.isNotBlank() && persistedItem.globalId == item.globalId) {
+            "Price verification inventory identity changed; refresh and retry"
+        }
+
+        val persistedTask = getOperationTaskById(task.id)
+            ?: throw IllegalStateException("Price verification task no longer exists")
+        require(persistedTask.branchId == task.branchId &&
+            persistedTask.taskType == "PRICE_VERIFICATION" &&
+            persistedTask.originatingUserUid == task.originatingUserUid
+        ) { "Price verification task lineage changed; refresh and retry" }
+        require(!persistedTask.isCompleted) {
+            "Price verification task has already been completed"
+        }
+        require(persistedTask.taskGlobalId.isBlank() || task.taskGlobalId == persistedTask.taskGlobalId) {
+            "Price verification task identity changed; refresh and retry"
+        }
+
+        updateInventoryItem(item)
+        insertOutboxRecord(normalizeInventoryOutboxRecord(inventoryOutbox, item))
+        updateOperationTask(task)
+        insertOutboxRecord(taskOutbox)
+    }
+
     @Transaction
     suspend fun updateInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
