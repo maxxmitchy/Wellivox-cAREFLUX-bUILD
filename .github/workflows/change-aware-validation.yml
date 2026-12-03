@@ -46,8 +46,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: change-aware-${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: change-aware-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   GRADLE_VERSION: '9.3.1'
