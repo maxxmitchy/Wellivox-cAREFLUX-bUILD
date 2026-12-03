@@ -520,6 +520,8 @@ fun OperationsComplianceDialog(
                             if (cycleCountUsesMultiBatchCount) {
                                 Text("Count each batch separately", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 cycleCountActiveBatches.forEach { batch ->
+                                    val enteredBatchCount = cycleCountBatchInputs[batch.globalId]?.toIntOrNull()
+                                    val batchVariance = enteredBatchCount?.minus(batch.stockQuantity)
                                     Column(
                                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                                             .border(1.dp, AppThemeManager.unfocusedTextFieldBorder, RoundedCornerShape(10.dp)).padding(10.dp),
@@ -535,6 +537,14 @@ fun OperationsComplianceDialog(
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.fillMaxWidth().testTag("cycle_count_batch_${batch.id}_input")
                                         )
+                                        if (batchVariance != null) {
+                                            Text(
+                                                text = "Variance: ${if (batchVariance > 0) "+" else ""}$batchVariance units",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (batchVariance == 0) TealPrimary else AppThemeManager.warningRed
+                                            )
+                                        }
                                     }
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
