@@ -5463,9 +5463,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun updateOperationTaskAndOutboxHelper(task: OperationTask) {
-        if (task.branchId.isBlank() || task.originatingUserUid.isBlank()) {
-            android.util.Log.e("PharmacyViewModel", "Cannot update task ${task.id}: missing lineage. Failing closed.")
-            return
+        require(task.id > 0) { "Cannot update an operation task without a persisted ID" }
+        require(task.branchId.isNotBlank() && task.originatingUserUid.isNotBlank()) {
+            "Cannot update task ${task.id}: branch or originating-user lineage is missing"
         }
         val map: Map<String, Any> = mapOf(
             "id" to task.id,
@@ -5540,6 +5540,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(true, "This replenishment decision is already complete.")
             return
         }
+        if (task.id <= 0 || task.originatingUserUid.isBlank() || getCurrentUserUid().isBlank()) {
+            onFinished(false, "This task is missing its saved identity or user lineage. Refresh the task before retrying.")
+            return
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val item = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
@@ -5551,12 +5556,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onFinished(false, "The linked medication could not be found in this branch.")
                     return@launch
                 }
-                val savedId = saveAndSyncInventoryItemDirectly(item.copy(replenishmentIntent = intent))
-                if (savedId <= 0) {
-                    onFinished(false, "The replenishment choice could not be saved. The task remains open.")
+                if (item.originatingUserUid.isBlank()) {
+                    onFinished(false, "The linked medication is missing its originating-user lineage. No changes were saved.")
                     return@launch
                 }
                 val now = System.currentTimeMillis()
+                val updatedItem = item.copy(
+                    replenishmentIntent = intent,
+                    lastUpdated = now
+                )
                 val updatedTask = task.copy(
                     isCompleted = true,
                     verifiedBy = _currentPharmacistName.value ?: "Staff Pharmacist",
@@ -5564,8 +5572,91 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     verificationChannel = "Branch replenishment decision",
                     verifiedAt = now
                 )
-                updateOperationTaskAndOutboxHelper(updatedTask)
-                onFinished(true, "Branch replenishment preference saved.")
+                val transactionId = "RESTOCK_DECISION_${task.taskGlobalId.ifBlank { task.id.toString() }}_${java.util.UUID.randomUUID()}"
+                val inventoryMap: Map<String, Any> = mapOf(
+                    "id" to updatedItem.id,
+                    "globalId" to updatedItem.globalId,
+                    "name" to updatedItem.name,
+                    "dosage" to updatedItem.dosage,
+                    "stockQuantity" to updatedItem.stockQuantity,
+                    "minRequiredStock" to updatedItem.minRequiredStock,
+                    "category" to updatedItem.category,
+                    "price" to updatedItem.price,
+                    "expiryDate" to updatedItem.expiryDate,
+                    "batchNumber" to updatedItem.batchNumber,
+                    "supplier" to updatedItem.supplier,
+                    "unitForm" to updatedItem.unitForm,
+                    "lastSoldDate" to updatedItem.lastSoldDate,
+                    "totalSoldQuantity" to updatedItem.totalSoldQuantity,
+                    "brand" to updatedItem.brand,
+                    "canonicalProductId" to updatedItem.canonicalProductId,
+                    "salesStrategy" to updatedItem.salesStrategy,
+                    "lastUpdated" to updatedItem.lastUpdated,
+                    "lastReconciledAt" to updatedItem.lastReconciledAt,
+                    "lastPriceVerifiedAt" to updatedItem.lastPriceVerifiedAt,
+                    "priceReviewIntervalDays" to updatedItem.priceReviewIntervalDays,
+                    "replenishmentIntent" to updatedItem.replenishmentIntent,
+                    "prescriptionStatus" to updatedItem.prescriptionStatus,
+                    "branchId" to updatedItem.branchId,
+                    "originatingUserUid" to updatedItem.originatingUserUid,
+                    "imageUri" to (updatedItem.imageUri ?: "")
+                )
+                val inventoryOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = updatedItem.branchId,
+                    entityType = "INVENTORY",
+                    entityId = updatedItem.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(inventoryMap).toString(),
+                    clientTransactionId = transactionId,
+                    originatingUserUid = updatedItem.originatingUserUid
+                )
+                val taskMap: Map<String, Any> = mapOf(
+                    "id" to updatedTask.id,
+                    "taskGlobalId" to updatedTask.taskGlobalId,
+                    "title" to updatedTask.title,
+                    "description" to updatedTask.description,
+                    "urgency" to updatedTask.urgency,
+                    "category" to updatedTask.category,
+                    "isCompleted" to updatedTask.isCompleted,
+                    "createdAt" to updatedTask.createdAt,
+                    "branchId" to updatedTask.branchId,
+                    "originatingUserUid" to updatedTask.originatingUserUid,
+                    "assignedToName" to (updatedTask.assignedToName ?: ""),
+                    "assignedToUid" to (updatedTask.assignedToUid ?: ""),
+                    "verifiedBy" to (updatedTask.verifiedBy ?: ""),
+                    "verificationNotes" to (updatedTask.verificationNotes ?: ""),
+                    "verifiedCountedQuantity" to (updatedTask.verifiedCountedQuantity ?: -1),
+                    "verifiedSystemQuantity" to (updatedTask.verifiedSystemQuantity ?: -1),
+                    "verifiedStockVariance" to (updatedTask.verifiedStockVariance ?: 0),
+                    "verificationChannel" to (updatedTask.verificationChannel ?: ""),
+                    "verificationCustomerName" to (updatedTask.verificationCustomerName ?: ""),
+                    "verifiedAt" to (updatedTask.verifiedAt ?: 0L),
+                    "isApproved" to updatedTask.isApproved,
+                    "approvedBy" to (updatedTask.approvedBy ?: ""),
+                    "approvedAt" to (updatedTask.approvedAt ?: 0L),
+                    "approvalNotes" to (updatedTask.approvalNotes ?: ""),
+                    "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
+                    "inventoryItemGlobalId" to (updatedTask.inventoryItemGlobalId ?: ""),
+                    "taskType" to (updatedTask.taskType ?: ""),
+                    "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
+                    "inventoryBatchId" to (updatedTask.inventoryBatchId ?: 0),
+                    "inventoryBatchGlobalId" to (updatedTask.inventoryBatchGlobalId ?: ""),
+                    "patientGlobalId" to (updatedTask.patientGlobalId ?: "")
+                )
+                val taskOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = updatedTask.branchId,
+                    entityType = "TASK",
+                    entityId = updatedTask.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(taskMap).toString(),
+                    clientTransactionId = transactionId,
+                    originatingUserUid = updatedTask.originatingUserUid
+                )
+
+                repository.resolveReplenishmentDecisionWithOutboxes(
+                    updatedItem, inventoryOutbox, updatedTask, taskOutbox
+                )
+                onFinished(true, "Branch replenishment preference saved and task completed.")
             } catch (error: Exception) {
                 android.util.Log.e("PharmacyViewModel", "Replenishment decision failed", error)
                 onFinished(false, "Could not save replenishment decision: ${error.message ?: "unknown error"}")
