@@ -212,7 +212,11 @@ class CloudSyncWorker(
             } else {
                 Result.success()
             }
-        } catch (e: Throwable) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // WorkManager cancellation is a control signal, not a sync failure.
+            // Propagate it so stopped/replaced workers release their resources promptly.
+            throw e
+        } catch (e: Exception) {
             android.util.Log.e("CloudSyncWorker", "Error in CloudSyncWorker: ${e.message}", e)
             Result.retry()
         }
