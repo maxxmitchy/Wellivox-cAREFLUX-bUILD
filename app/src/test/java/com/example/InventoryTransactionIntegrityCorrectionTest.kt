@@ -46,6 +46,18 @@ class InventoryTransactionIntegrityCorrectionTest {
             dao.clearSyncOutbox()
         }
         repository = PharmacyRepository(database.pharmacyDao())
+        // Startup branch validation is deliberately fail-closed. Seed the same
+        // authoritative local membership that a real offline pharmacist session
+        // must possess before the ViewModel restores the cached branch.
+        val localUser = repository.getOrCreateLocalUser(
+            globalId = "user-pharmacist-001",
+            fullName = "Pharm. Emeka",
+            phoneNumber = "+2348000000001",
+            role = "Pharmacist"
+        )
+        repository.insertUserBranchAccess(
+            UserBranchAccess(userId = localUser.id, branchId = "branch-lagos-central")
+        )
         viewModel = PharmacyViewModel(context as Application)
         // The active-branch StateFlow takes precedence over cached preferences.
         // Set it explicitly after construction so other Robolectric tests that
@@ -83,6 +95,7 @@ class InventoryTransactionIntegrityCorrectionTest {
         val now = System.currentTimeMillis()
         val initialItem = InventoryItem(
             id = 501,
+            globalId = "inventory-item-501",
             name = "Paracetamol Tablets",
             dosage = "500mg",
             stockQuantity = 20,
@@ -148,6 +161,7 @@ class InventoryTransactionIntegrityCorrectionTest {
         val now = System.currentTimeMillis()
         val initialItem = InventoryItem(
             id = 502,
+            globalId = "inventory-item-502",
             name = "Metformin",
             dosage = "500mg",
             stockQuantity = 20,
@@ -213,6 +227,7 @@ class InventoryTransactionIntegrityCorrectionTest {
         val now = System.currentTimeMillis()
         val item = InventoryItem(
             id = 503,
+            globalId = "inventory-item-503",
             name = "Azithromycin",
             dosage = "250mg",
             stockQuantity = 10,
@@ -258,6 +273,7 @@ class InventoryTransactionIntegrityCorrectionTest {
         val now = System.currentTimeMillis()
         val item = InventoryItem(
             id = 504,
+            globalId = "inventory-item-504",
             name = "Ciprofloxacin",
             dosage = "500mg",
             stockQuantity = 20,
