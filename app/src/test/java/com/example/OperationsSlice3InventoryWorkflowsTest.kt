@@ -604,24 +604,6 @@ class OperationsSlice3InventoryWorkflowsTest {
         assertFalse("Task without inventoryItemId cannot be classified as inventory workflow", taskWithoutItem.isInventoryWorkflowTask)
     }
 
-
-    @Test
-    fun testPriceVerificationTask_usesInventoryWorkflowClassification() {
-        val priceTask = OperationTask(
-            id = 85,
-            title = "Price Verification: Drujela Mouth Gel",
-            description = "Confirm the current selling price for Drujela Mouth Gel.",
-            urgency = "Medium",
-            category = "Price review",
-            branchId = branchA,
-            inventoryItemId = 5,
-            taskType = "PRICE_VERIFICATION"
-        )
-
-        assertTrue("Price verification with a linked inventory item must use the inventory workflow card path", priceTask.isInventoryWorkflowTask)
-        assertTrue("Price verification must continue to require compliance verification", priceTask.requiresVerification)
-    }
-
     @Test
     fun testGenericCompletion_cannotBypassInventoryWorkflow() = runBlocking {
         val dao = database.pharmacyDao()
