@@ -7153,7 +7153,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     inventoryItemId = item.id,
                     itemName = item.name,
                     batchNumber = "MULTI_BATCH",
-                    transactionType = "CYCLE_COUNT_RECONCILIATION",
+                    transactionType = "RECONCILIATION_ADJUSTMENT",
                     debitAccount = "BRANCH:$currentBranchName",
                     creditAccount = "SYSTEM:PhysicalCountReconciliation",
                     quantity = grossBatchAdjustment,
