@@ -38,6 +38,8 @@ data class OperationTask(
     val verifiedSystemQuantity: Int? = null,
     /** Reconciliation delta captured at verification time. */
     val verifiedStockVariance: Int? = null,
+    /** Immutable per-batch physical count evidence captured during multi-batch verification. */
+    val verifiedBatchCountsJson: String? = null,
     val verificationChannel: String? = null,
     val verificationCustomerName: String? = null,
     val verifiedAt: Long? = null,
