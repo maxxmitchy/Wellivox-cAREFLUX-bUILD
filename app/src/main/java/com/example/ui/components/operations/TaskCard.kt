@@ -85,6 +85,7 @@ import com.example.data.InventoryItem
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.theme.CarefluxTheme
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -251,7 +252,7 @@ fun CarefluxTaskCard(
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 // Task identity leads; deadline and controls share a compact rail.
-                if (!task.isInventoryWorkflowTask && task.title.isNotBlank()) {
+                if (!task.isInventoryWorkflowTask && task.taskType != "PRICE_VERIFICATION" && task.title.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
@@ -321,7 +322,7 @@ fun CarefluxTaskCard(
                         }
                     }
                 } else {
-                    if (!isOverdue && !task.isInventoryWorkflowTask) {
+                    if (!isOverdue && !task.isInventoryWorkflowTask && task.taskType != "PRICE_VERIFICATION") {
                         TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
                     }
                 }
@@ -629,18 +630,22 @@ fun CarefluxTaskCard(
                             else -> "Inventory verification"
                         }
                         Text(
-                            text = operationLabel,
-                            style = CarefluxTheme.typography.taskStatus.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                            text = if (task.taskType == "PRICE_VERIFICATION") "PRICE REVIEW" else operationLabel,
+                            style = CarefluxTheme.typography.taskStatus.copy(fontSize = 10.sp, lineHeight = 13.sp),
                             fontWeight = FontWeight.SemiBold,
-                            color = CarefluxTheme.colors.onSurface,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("${testTag}_inventory_operation_title")
                         )
                         if (inventoryItem != null) {
-                            val productTitle = listOf(inventoryItem.name.trim(), inventoryItem.dosage.trim())
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · ")
+                            val productTitle = if (task.taskType == "PRICE_VERIFICATION") {
+                                inventoryItem.name.trim()
+                            } else {
+                                listOf(inventoryItem.name.trim(), inventoryItem.dosage.trim())
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
+                            }
                             Text(
                                 text = productTitle,
                                 style = CarefluxTheme.typography.body.copy(fontSize = 13.sp, lineHeight = 16.sp),
@@ -650,10 +655,12 @@ fun CarefluxTaskCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("${testTag}_inventory_product")
                             )
-                            val detail = listOf(inventoryItem.unitForm.trim(), inventoryItem.brand.trim())
-                                .filter { it.isNotBlank() }
-                                .distinct()
-                                .joinToString(" · ")
+                            val detailParts = if (task.taskType == "PRICE_VERIFICATION") {
+                                listOf(inventoryItem.dosage.trim(), inventoryItem.unitForm.trim())
+                            } else {
+                                listOf(inventoryItem.unitForm.trim(), inventoryItem.brand.trim())
+                            }
+                            val detail = detailParts.filter { it.isNotBlank() }.distinct().joinToString(" · ")
                             if (detail.isNotBlank()) {
                                 Text(
                                     text = detail,
@@ -663,23 +670,50 @@ fun CarefluxTaskCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(top = 2.dp)
-                            ) {
-                                Text(
-                                    text = "Recorded: ${inventoryItem.stockQuantity} units",
-                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (inventoryItem.stockQuantity <= 0) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
-                                    modifier = Modifier.testTag("${testTag}_inventory_recorded_stock")
-                                )
-                                Text(
-                                    text = "Min: ${inventoryItem.minRequiredStock}",
-                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
-                                    color = CarefluxTheme.colors.onSurfaceVariant
-                                )
+                            if (task.taskType == "PRICE_VERIFICATION") {
+                                val formattedPrice = NumberFormat.getNumberInstance(Locale.US).apply {
+                                    minimumFractionDigits = 2
+                                    maximumFractionDigits = 2
+                                }.format(inventoryItem.price)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 3.dp)
+                                        .testTag("${testTag}_price_verification_value"),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(
+                                        text = "CURRENT SELLING PRICE",
+                                        style = CarefluxTheme.typography.helperText.copy(fontSize = 8.sp, lineHeight = 10.sp),
+                                        color = CarefluxTheme.colors.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "₦$formattedPrice",
+                                        style = CarefluxTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = CarefluxTheme.colors.onSurface,
+                                        modifier = Modifier.testTag("${testTag}_price_verification_amount")
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Recorded: ${inventoryItem.stockQuantity} units",
+                                        style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (inventoryItem.stockQuantity <= 0) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
+                                        modifier = Modifier.testTag("${testTag}_inventory_recorded_stock")
+                                    )
+                                    Text(
+                                        text = "Min: ${inventoryItem.minRequiredStock}",
+                                        style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                                        color = CarefluxTheme.colors.onSurfaceVariant
+                                    )
+                                }
                             }
                         } else {
                             Text(
@@ -690,6 +724,7 @@ fun CarefluxTaskCard(
                             )
                         }
                         val instruction = when (task.taskType) {
+                            "PRICE_VERIFICATION" -> "Confirm the current selling price at this branch."
                             "CYCLE_COUNT", "LOW_STOCK_VERIFICATION" -> "Count the physical stock and reconcile any difference."
                             "EXPIRY_AUDIT" -> "Check the linked batch expiry and record the verified outcome."
                             "INVENTORY_RECONCILE" -> "Investigate the recorded discrepancy before adjusting stock."
@@ -1157,6 +1192,7 @@ fun CarefluxTaskCard(
                     val primaryActionLabel = when {
                         canClaim && isTaskBeingClaimed -> "Claiming task…"
                         canClaim -> "Claim task"
+                        task.taskType == "PRICE_VERIFICATION" -> "Verify selling price"
                         task.isInventoryWorkflowTask -> "Verify & reconcile"
                         onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with compliance"
                         else -> "Complete task"
