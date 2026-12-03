@@ -1475,6 +1475,7 @@ fun OperationsManagerApprovalDialog(
                                 color = CarefluxTheme.colors.onSurfaceVariant
                             )
                             verifiedBatchCounts.forEach { row ->
+                                val rowVariance = row[3].toIntOrNull() ?: 0
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1485,10 +1486,10 @@ fun OperationsManagerApprovalDialog(
                                         Text("Recorded ${row[1]} · Counted ${row[2]}", fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                     }
                                     Text(
-                                        if (row[3].toIntOrNull() ?: 0 > 0) "+${row[3]}" else row[3],
+                                        if (rowVariance > 0) "+${row[3]}" else row[3],
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if ((row[3].toIntOrNull() ?: 0) == 0) TealPrimary else CarefluxTheme.colors.error
+                                        color = if (rowVariance == 0) TealPrimary else CarefluxTheme.colors.error
                                     )
                                 }
                             }
