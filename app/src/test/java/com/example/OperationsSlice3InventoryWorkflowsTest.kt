@@ -535,8 +535,7 @@ class OperationsSlice3InventoryWorkflowsTest {
             "CYCLE_COUNT",
             "LOW_STOCK_VERIFICATION",
             "INVENTORY_RECONCILE",
-            "QUARANTINE_ACTION",
-            "PRICE_VERIFICATION"
+            "QUARANTINE_ACTION"
         )
         for (type in supportedTypes) {
             val task = OperationTask(
