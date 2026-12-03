@@ -535,7 +535,8 @@ class OperationsSlice3InventoryWorkflowsTest {
             "CYCLE_COUNT",
             "LOW_STOCK_VERIFICATION",
             "INVENTORY_RECONCILE",
-            "QUARANTINE_ACTION"
+            "QUARANTINE_ACTION",
+            "PRICE_VERIFICATION"
         )
         for (type in supportedTypes) {
             val task = OperationTask(
@@ -601,6 +602,24 @@ class OperationsSlice3InventoryWorkflowsTest {
             taskType = "CYCLE_COUNT"
         )
         assertFalse("Task without inventoryItemId cannot be classified as inventory workflow", taskWithoutItem.isInventoryWorkflowTask)
+    }
+
+
+    @Test
+    fun testPriceVerificationTask_usesInventoryWorkflowClassification() {
+        val priceTask = OperationTask(
+            id = 85,
+            title = "Price Verification: Drujela Mouth Gel",
+            description = "Confirm the current selling price for Drujela Mouth Gel.",
+            urgency = "Medium",
+            category = "Price review",
+            branchId = branchA,
+            inventoryItemId = 5,
+            taskType = "PRICE_VERIFICATION"
+        )
+
+        assertTrue("Price verification with a linked inventory item must use the inventory workflow card path", priceTask.isInventoryWorkflowTask)
+        assertTrue("Price verification must continue to require compliance verification", priceTask.requiresVerification)
     }
 
     @Test
