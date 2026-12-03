@@ -807,9 +807,15 @@ class OperationsSlice3InventoryWorkflowsTest {
 
         var multiSuccess: Boolean? = null
         var multiMsg = ""
+        val verifiedMultiBatchTask = task2.copy(
+            verifiedBatchCountsJson = """[
+                {"batchGlobalId":"BATCH_1201","batchNumber":"LOT-MULTI-A","recordedQuantity":20,"countedQuantity":25,"variance":5},
+                {"batchGlobalId":"BATCH_1202","batchNumber":"LOT-MULTI-B","recordedQuantity":20,"countedQuantity":20,"variance":0}
+            ]"""
+        )
         viewModel.verifiablyCompleteOperationTask(
-            task = task2,
-            notes = "Physical count 45",
+            task = verifiedMultiBatchTask,
+            notes = "Physical count verified across both active batches; total 45 units",
             channel = "In-Person Consultation",
             patientName = "Internal Stock Audit",
             countedQuantity = 45
@@ -824,9 +830,30 @@ class OperationsSlice3InventoryWorkflowsTest {
         }
         ShadowLooper.idleMainLooper()
 
-        assertFalse("Ambiguous multi-batch reconciliation without explicit batch must fail closed", multiSuccess == true)
-        val unchangedItem2 = dao.getInventoryItemById(120)
-        assertEquals("Stock remains untouched on ambiguous multi-batch reconciliation failure", 40, unchangedItem2!!.stockQuantity)
+        assertTrue("Complete per-batch count evidence must reconcile a multi-batch item", multiSuccess == true)
+        val updatedItem2 = dao.getInventoryItemById(120)
+        assertEquals("Parent stock must equal the sum of verified batch counts", 45, updatedItem2!!.stockQuantity)
+        assertEquals("First batch must reconcile to its physical count", 25, dao.getBatchById(1201)!!.stockQuantity)
+        assertEquals("Second batch must retain its verified physical count", 20, dao.getBatchById(1202)!!.stockQuantity)
+
+        val incompleteTask = task2.copy(id = 122, title = "Cycle Count Multi Batch - Missing Evidence")
+        dao.insertOperationTask(incompleteTask)
+        var incompleteSuccess: Boolean? = null
+        viewModel.verifiablyCompleteOperationTask(
+            task = incompleteTask,
+            notes = "Attempted product count without batch breakdown",
+            channel = "In-Person Consultation",
+            patientName = "Internal Stock Audit",
+            countedQuantity = 46
+        ) { success, _ -> incompleteSuccess = success }
+        for (i in 0 until 50) {
+            ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            if (incompleteSuccess != null) break
+        }
+        ShadowLooper.idleMainLooper()
+        assertFalse("Multi-batch discrepancies without a complete batch snapshot must fail closed", incompleteSuccess == true)
+        assertEquals("Rejected incomplete count must not mutate parent stock", 45, dao.getInventoryItemById(120)!!.stockQuantity)
     }
 
     @Test
