@@ -810,15 +810,15 @@ class OperationsSlice3InventoryWorkflowsTest {
         val verifiedMultiBatchTask = task2.copy(
             verifiedBatchCountsJson = """[
                 {"batchGlobalId":"BATCH_1201","batchNumber":"LOT-MULTI-A","recordedQuantity":20,"countedQuantity":25,"variance":5},
-                {"batchGlobalId":"BATCH_1202","batchNumber":"LOT-MULTI-B","recordedQuantity":20,"countedQuantity":20,"variance":0}
+                {"batchGlobalId":"BATCH_1202","batchNumber":"LOT-MULTI-B","recordedQuantity":20,"countedQuantity":18,"variance":-2}
             ]"""
         )
         viewModel.verifiablyCompleteOperationTask(
             task = verifiedMultiBatchTask,
-            notes = "Physical count verified across both active batches; total 45 units",
+            notes = "Physical count verified across both active batches; total 43 units",
             channel = "In-Person Consultation",
             patientName = "Internal Stock Audit",
-            countedQuantity = 45
+            countedQuantity = 43
         ) { success, msg ->
             multiSuccess = success
             multiMsg = msg
@@ -832,12 +832,12 @@ class OperationsSlice3InventoryWorkflowsTest {
 
         assertTrue("Complete per-batch count evidence must reconcile a multi-batch item", multiSuccess == true)
         val updatedItem2 = dao.getInventoryItemById(120)
-        assertEquals("Parent stock must equal the sum of verified batch counts", 45, updatedItem2!!.stockQuantity)
+        assertEquals("Parent stock must equal the sum of verified batch counts", 43, updatedItem2!!.stockQuantity)
         assertEquals("First batch must reconcile to its physical count", 25, dao.getBatchById(1201)!!.stockQuantity)
-        assertEquals("Second batch must retain its verified physical count", 20, dao.getBatchById(1202)!!.stockQuantity)
+        assertEquals("Second batch must reconcile to its physical count", 18, dao.getBatchById(1202)!!.stockQuantity)
         val persistedVerifiedTask = dao.getOperationTaskById(121)!!
         assertEquals("Immutable per-batch count evidence must persist with the completed task", verifiedMultiBatchTask.verifiedBatchCountsJson, persistedVerifiedTask.verifiedBatchCountsJson)
-        assertEquals("Task must preserve the submitted product-level count", 45, persistedVerifiedTask.verifiedCountedQuantity)
+        assertEquals("Task must preserve the submitted product-level count", 43, persistedVerifiedTask.verifiedCountedQuantity)
         assertEquals("Task must preserve the pre-reconciliation product quantity", 40, persistedVerifiedTask.verifiedSystemQuantity)
 
         val incompleteTask = task2.copy(id = 122, title = "Cycle Count Multi Batch - Missing Evidence")
@@ -848,7 +848,7 @@ class OperationsSlice3InventoryWorkflowsTest {
             notes = "Attempted product count without batch breakdown",
             channel = "In-Person Consultation",
             patientName = "Internal Stock Audit",
-            countedQuantity = 46
+            countedQuantity = 44
         ) { success, _ -> incompleteSuccess = success }
         for (i in 0 until 50) {
             ShadowLooper.idleMainLooper()
@@ -857,7 +857,7 @@ class OperationsSlice3InventoryWorkflowsTest {
         }
         ShadowLooper.idleMainLooper()
         assertFalse("Multi-batch discrepancies without a complete batch snapshot must fail closed", incompleteSuccess == true)
-        assertEquals("Rejected incomplete count must not mutate parent stock", 45, dao.getInventoryItemById(120)!!.stockQuantity)
+        assertEquals("Rejected incomplete count must not mutate parent stock", 43, dao.getInventoryItemById(120)!!.stockQuantity)
     }
 
     @Test
