@@ -2808,6 +2808,101 @@ interface PharmacyDao {
         insertOutboxRecord(taskOutbox)
     }
 
+    /**
+     * Atomically commits a branch replenishment decision and its task completion.
+     * The persisted rows are re-read in the transaction to reject stale screens/retries.
+     */
+    @Transaction
+    suspend fun resolveReplenishmentDecisionWithOutboxes(
+        item: InventoryItem,
+        inventoryOutbox: com.example.data.sync.SyncOutboxRecord,
+        task: OperationTask,
+        taskOutbox: com.example.data.sync.SyncOutboxRecord
+    ) {
+        require(item.id > 0 && item.globalId.isNotBlank() && item.branchId.isNotBlank()) {
+            "Replenishment inventory identity is incomplete"
+        }
+        require(item.originatingUserUid.isNotBlank()) {
+            "Replenishment inventory lineage is missing"
+        }
+        require(item.replenishmentIntent in setOf("ACTIVE", "DO_NOT_RESTOCK", "SEASONAL")) {
+            "Replenishment intent is invalid"
+        }
+        require(task.id > 0 && task.taskType == "RESTOCK_DECISION" &&
+            task.isCompleted && task.branchId == item.branchId &&
+            task.originatingUserUid.isNotBlank()
+        ) { "Replenishment task identity or completion state is invalid" }
+        require(task.inventoryItemId == item.id ||
+            task.inventoryItemGlobalId == item.globalId
+        ) { "Replenishment task is not linked to the target inventory item" }
+        require(task.inventoryItemId == null || task.inventoryItemId == item.id) {
+            "Replenishment task points to a different inventory item"
+        }
+        require(task.inventoryItemGlobalId.isNullOrBlank() ||
+            task.inventoryItemGlobalId == item.globalId
+        ) { "Replenishment task points to a different inventory global identity" }
+
+        require(inventoryOutbox.entityType == "INVENTORY" &&
+            inventoryOutbox.branchId == item.branchId &&
+            inventoryOutbox.originatingUserUid == item.originatingUserUid &&
+            inventoryOutbox.operationType == "UPSERT" &&
+            inventoryOutbox.payloadJson.isNotBlank()
+        ) { "Replenishment inventory outbox identity is invalid" }
+        require(taskOutbox.entityType == "TASK" &&
+            taskOutbox.entityId == task.id.toString() &&
+            taskOutbox.branchId == task.branchId &&
+            taskOutbox.originatingUserUid == task.originatingUserUid &&
+            taskOutbox.operationType == "UPSERT" &&
+            taskOutbox.payloadJson.isNotBlank()
+        ) { "Replenishment task outbox identity is invalid" }
+        require(inventoryOutbox.clientTransactionId.isNotBlank() &&
+            inventoryOutbox.clientTransactionId == taskOutbox.clientTransactionId
+        ) { "Replenishment outboxes must share one transaction identity" }
+
+        val inventoryPayload = org.json.JSONObject(inventoryOutbox.payloadJson)
+        require(
+            inventoryPayload.optInt("id", -1) == item.id &&
+                inventoryPayload.optString("globalId") == item.globalId &&
+                inventoryPayload.optString("branchId") == item.branchId &&
+                inventoryPayload.optString("replenishmentIntent") == item.replenishmentIntent
+        ) { "Replenishment inventory outbox payload does not match the committed item" }
+        val taskPayload = org.json.JSONObject(taskOutbox.payloadJson)
+        require(
+            taskPayload.optInt("id", -1) == task.id &&
+                taskPayload.optString("branchId") == task.branchId &&
+                taskPayload.optBoolean("isCompleted", false)
+        ) { "Replenishment task outbox payload does not match the completed task" }
+
+        val persistedItem = getInventoryItemByIdAndBranch(item.id, item.branchId)
+            ?: throw IllegalStateException("Replenishment inventory item no longer exists in this branch")
+        require(persistedItem.globalId == item.globalId) {
+            "Replenishment inventory identity changed; refresh and retry"
+        }
+        val persistedTask = getOperationTaskById(task.id)
+            ?: throw IllegalStateException("Replenishment decision task no longer exists")
+        require(persistedTask.branchId == task.branchId &&
+            persistedTask.taskType == "RESTOCK_DECISION" &&
+            persistedTask.originatingUserUid == task.originatingUserUid
+        ) { "Replenishment task lineage changed; refresh and retry" }
+        require(
+            persistedTask.inventoryItemId == task.inventoryItemId &&
+                persistedTask.inventoryItemGlobalId == task.inventoryItemGlobalId &&
+                (persistedTask.inventoryItemId == item.id ||
+                    persistedTask.inventoryItemGlobalId == item.globalId)
+        ) { "Persisted replenishment task is not linked to the target inventory item" }
+        require(!persistedTask.isCompleted) {
+            "Replenishment decision task has already been completed"
+        }
+        require(persistedTask.taskGlobalId.isBlank() ||
+            task.taskGlobalId == persistedTask.taskGlobalId
+        ) { "Replenishment task identity changed; refresh and retry" }
+
+        updateInventoryItem(item)
+        insertOutboxRecord(normalizeInventoryOutboxRecord(inventoryOutbox, item))
+        updateOperationTask(task)
+        insertOutboxRecord(taskOutbox)
+    }
+
     @Transaction
     suspend fun updateInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
