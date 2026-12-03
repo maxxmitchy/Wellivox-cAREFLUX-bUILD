@@ -7053,6 +7053,166 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val itemBranchId = item.branchId
             val itemUserUid = item.originatingUserUid
 
+
+            val countableBatches = activeBatches.filter {
+                com.example.data.InventoryExpiryRules.isSaleable(it.expiryDate, now)
+            }
+            val batchSnapshotJson = taskToUpdate?.verifiedBatchCountsJson
+                ?.takeIf { it.isNotBlank() }
+                ?: task.verifiedBatchCountsJson?.takeIf { it.isNotBlank() }
+
+            if (task.taskType == "CYCLE_COUNT" &&
+                task.inventoryBatchId == null &&
+                task.inventoryBatchGlobalId.isNullOrBlank() &&
+                countableBatches.size > 1
+            ) {
+                if (batchSnapshotJson.isNullOrBlank()) {
+                    return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                        false,
+                        "A physical count is required for every active saleable batch. No stock was changed."
+                    )
+                }
+
+                val snapshotRows = try {
+                    val array = org.json.JSONArray(batchSnapshotJson)
+                    (0 until array.length()).map { index ->
+                        val row = array.getJSONObject(index)
+                        val globalId = row.getString("batchGlobalId").trim()
+                        if (globalId.isBlank()) throw IllegalArgumentException("Batch count is missing its stable batch identity.")
+                        Triple(globalId, row.getInt("recordedQuantity"), row.getInt("countedQuantity"))
+                    }
+                } catch (e: Exception) {
+                    return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                        false,
+                        "Batch count evidence is invalid. Reopen the task and recount each batch."
+                    )
+                }
+
+                val snapshotByGlobalId = snapshotRows.associate { it.first to (it.second to it.third) }
+                if (snapshotRows.size != countableBatches.size ||
+                    snapshotByGlobalId.size != snapshotRows.size ||
+                    snapshotByGlobalId.keys != countableBatches.map { it.globalId }.toSet()
+                ) {
+                    return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                        false,
+                        "The batch count list is incomplete or contains duplicate/unknown batches. No stock was changed."
+                    )
+                }
+
+                val authoritativeBatchTotal = countableBatches.sumOf { it.stockQuantity }
+                if (authoritativeBatchTotal != item.stockQuantity) {
+                    return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                        false,
+                        "Inventory integrity check failed: product stock (${item.stockQuantity}) does not match active saleable batch stock ($authoritativeBatchTotal). Resolve the existing discrepancy before counting."
+                    )
+                }
+
+                val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
+                val expectedBatchStocks = mutableMapOf<String, Int>()
+                val batchAuditLines = mutableListOf<String>()
+                for (batch in countableBatches) {
+                    if (batch.globalId.isBlank()) {
+                        return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                            false,
+                            "Batch ${batch.batchNumber} has no stable identity. Repair batch identity before reconciliation."
+                        )
+                    }
+                    val (recordedQuantity, physicalQuantity) = snapshotByGlobalId[batch.globalId]!!
+                    if (recordedQuantity != batch.stockQuantity) {
+                        return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                            false,
+                            "Batch ${batch.batchNumber} changed after the count screen loaded. Refresh the task and recount."
+                        )
+                    }
+                    if (physicalQuantity < 0) {
+                        return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                            false,
+                            "Physical quantity for batch ${batch.batchNumber} cannot be negative."
+                        )
+                    }
+                    expectedBatchStocks[batch.globalId] = recordedQuantity
+                    updatedBatches.add(batch.copy(stockQuantity = physicalQuantity))
+                    batchAuditLines.add("${batch.batchNumber}: $recordedQuantity -> $physicalQuantity")
+                }
+
+                val physicalTotal = updatedBatches.sumOf { it.stockQuantity }
+                if (physicalTotal != countedQuantity) {
+                    return com.example.ui.components.operations.TaskInventoryReconciliationResult(
+                        false,
+                        "The submitted product total does not match the sum of its batch counts. Recheck the entries."
+                    )
+                }
+
+                val updated = item.copy(stockQuantity = physicalTotal, lastReconciledAt = taskTime, lastUpdated = now)
+                val ledgerEntry = com.example.data.InventoryLedgerEntry(
+                    inventoryItemId = item.id,
+                    itemName = item.name,
+                    batchNumber = "MULTI_BATCH",
+                    transactionType = if (delta >= 0) "RECONCILIATION_GAIN" else "RECONCILIATION_LOSS",
+                    debitAccount = if (delta >= 0) "BRANCH:$currentBranchName" else "EXPENSE:TaskReconciliation",
+                    creditAccount = if (delta >= 0) "SYSTEM:TaskReconciliationSurplus" else "BRANCH:$currentBranchName",
+                    quantity = kotlin.math.abs(delta),
+                    unitPrice = item.price,
+                    totalValue = kotlin.math.abs(delta) * item.price,
+                    referenceId = reconRefId,
+                    actorName = task.verifiedBy ?: "Pharmacist",
+                    notes = "Multi-batch physical cycle count. Product total: ${item.stockQuantity} -> $physicalTotal. " + batchAuditLines.joinToString("; "),
+                    timestamp = now,
+                    branchId = itemBranchId
+                )
+                val inventoryPayload = mapOf(
+                    "id" to updated.id, "name" to updated.name, "dosage" to updated.dosage,
+                    "stockQuantity" to updated.stockQuantity, "minRequiredStock" to updated.minRequiredStock,
+                    "category" to updated.category, "price" to updated.price, "expiryDate" to updated.expiryDate,
+                    "batchNumber" to updated.batchNumber, "supplier" to updated.supplier, "unitForm" to updated.unitForm,
+                    "lastSoldDate" to updated.lastSoldDate, "totalSoldQuantity" to updated.totalSoldQuantity,
+                    "brand" to updated.brand, "salesStrategy" to updated.salesStrategy, "lastUpdated" to updated.lastUpdated,
+                    "lastReconciledAt" to updated.lastReconciledAt, "branchId" to itemBranchId,
+                    "originatingUserUid" to itemUserUid, "imageUri" to (updated.imageUri ?: "")
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = itemBranchId, entityType = "INVENTORY", entityId = updated.id.toString(),
+                    operationType = "UPSERT", payloadJson = org.json.JSONObject(inventoryPayload).toString(),
+                    originatingUserUid = itemUserUid, clientTransactionId = reconRefId
+                )
+                val taskOutboxRecord = taskToUpdate?.let { verifiedTask ->
+                    val taskPayload = mapOf(
+                        "id" to verifiedTask.id, "taskGlobalId" to verifiedTask.taskGlobalId,
+                        "title" to verifiedTask.title, "description" to verifiedTask.description,
+                        "urgency" to verifiedTask.urgency, "category" to verifiedTask.category,
+                        "isCompleted" to true, "branchId" to verifiedTask.branchId,
+                        "originatingUserUid" to verifiedTask.originatingUserUid,
+                        "inventoryItemId" to (verifiedTask.inventoryItemId ?: 0),
+                        "inventoryItemGlobalId" to (verifiedTask.inventoryItemGlobalId ?: ""),
+                        "taskType" to (verifiedTask.taskType ?: ""),
+                        "inventoryBatchId" to (verifiedTask.inventoryBatchId ?: 0),
+                        "inventoryBatchGlobalId" to (verifiedTask.inventoryBatchGlobalId ?: ""),
+                        "verifiedBy" to (verifiedTask.verifiedBy ?: ""),
+                        "verifiedAt" to (verifiedTask.verifiedAt ?: now),
+                        "verificationNotes" to (verifiedTask.verificationNotes ?: ""),
+                        "verificationChannel" to (verifiedTask.verificationChannel ?: ""),
+                        "verificationCustomerName" to (verifiedTask.verificationCustomerName ?: ""),
+                        "verifiedCountedQuantity" to (verifiedTask.verifiedCountedQuantity ?: -1),
+                        "verifiedSystemQuantity" to (verifiedTask.verifiedSystemQuantity ?: -1),
+                        "verifiedStockVariance" to (verifiedTask.verifiedStockVariance ?: 0),
+                        "verifiedBatchCountsJson" to (verifiedTask.verifiedBatchCountsJson ?: "")
+                    )
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = verifiedTask.branchId, entityType = "TASK",
+                        entityId = verifiedTask.id.toString(), operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(taskPayload).toString(),
+                        originatingUserUid = verifiedTask.originatingUserUid,
+                        clientTransactionId = "${reconRefId}_TASK"
+                    )
+                }
+
+                repository.executeInventoryBatchMutationTransaction(
+                    updatedItem = updated, updatedBatches = updatedBatches,
+                    ledgerEntry = ledgerEntry, outboxRecord = outboxRecord,
+                    taskToUpdate = taskToUpdate, taskOutboxRecord = taskOutboxRecord,
+                    expectedBatchStocks = expectedBatchStocks
+                )
+            } else {
             // The batch global ID is device-independent; the numeric batch ID is only a local Room key.
             // Prefer the stable ID across devices and use the numeric ID only for legacy tasks.
             val targetBatch: com.example.data.InventoryBatch? = when {
@@ -7191,6 +7351,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     taskToUpdate = taskToUpdate,
                     taskOutboxRecord = taskOutboxRecord
                 )
+            }
+
             }
 
             logAuditTrail(
