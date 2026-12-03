@@ -2,8 +2,8 @@
 
 **Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
-**Latest implementation commit:** `294d9afdf4ef153d31107cbe2ef692ec5dcb28ef`
-**Status:** In progress — regression baseline verified on `d76548f56904f70eb7b2a2c2da01a5e416defb87`; not release-certified
+**Latest implementation commit:** `2f416974fa9d8b677ee36b44d0940460f2e4f1f3`
+**Status:** Current main commit has all four CI workflows green and a downloadable debug APK; device-level acceptance and remaining P1/P2 audit items are still open.
 
 ## Operating rules
 
@@ -106,3 +106,31 @@ Correct the operational task-card duplication for `PRICE_VERIFICATION` without c
 - Root cause: the card-only refinement incorrectly added `PRICE_VERIFICATION` to `isInventoryWorkflowTask`, violating the existing domain contract.
 - Correction in progress: restore the original classification and make the UI suppress the generic title/SLA duplication only for linked price-review tasks. Keep the dedicated price-review panel and action label.
 - Backend/Firestore tests passed (131/131); APK build and verification passed. Full regression remains blocked until Android unit suite passes.
+
+
+### 2026-12-03 — Final price-review card correction and CI certification
+
+- Final source SHA: `2f416974fa9d8b677ee36b44d0940460f2e4f1f3`.
+- Restored the domain invariant: `PRICE_VERIFICATION` requires verification but is not classified as a stock-reconciliation inventory workflow.
+- Kept the linked price-review card presentation-only: generic duplicate title/SLA are suppressed only for linked price-review tasks; the dedicated price-review panel and task-specific action remain.
+- Removed the incorrect classification assertion and restored the original supported workflow-type test list.
+- All four workflows completed successfully against the same SHA:
+  - Android unit tests: run `47206675428`.
+  - Full Regression Suite: run `47206675535`.
+  - Change-Aware Validation: run `47206675364`.
+  - Build Android APK: run `47206675454`.
+- Fresh APK artifact: `careflux-debug-apk`, artifact ID `15776056263`, 57,453,525 bytes; SHA-256 of uploaded artifact ZIP: `594dedd37d478866a2e6913a8ae032062a5053991208aedb5f58a6da6ace4911`.
+- Full regression also uploaded `full-regression-debug-apk` and `full-regression-test-reports`.
+- Workflow/job conclusions are successful. The change-aware workflow's separate CI-only validation job was skipped by design; selector and focused application validation jobs passed.
+- Compiler emitted a non-fatal always-true condition warning in `TaskCard.kt:435`, plus existing deprecation warnings. These did not fail compilation or CI and should be cleaned up in a later targeted pass.
+- CI is green for this source SHA. This is permission to begin controlled device installation and acceptance testing, not a production-readiness certification. Outstanding items remain: INV-003 caller audit, INV-004 dedicated transaction tests/certification, DB-001 schema export/migration history, ARCH-001 incremental decomposition, GOV-001 branch protection, SEC-003 emulator security certification, and device-level acceptance.
+
+## Current verification ledger (supersedes earlier pending entries above)
+
+| Verification | Latest evidence |
+|---|---|
+| Android unit tests | Passed, run `47206675428` |
+| Full regression | Passed, run `47206675535` |
+| Change-aware validation | Passed, run `47206675364` |
+| Debug APK build/upload | Passed, run `47206675454`; artifact `careflux-debug-apk` |
+| Device installation and journey testing | Pending user/device execution |
