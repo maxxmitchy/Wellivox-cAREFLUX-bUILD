@@ -2,7 +2,7 @@
 
 **Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
-**Latest implementation commit:** `18d7b7dd4604f10748acecba4233956b8c541df6`
+**Latest implementation commit:** `ffaf9a820d0e9b488b774851109058e4e27b1dd4`
 **Status:** In progress — not release-certified
 
 ## Operating rules
@@ -41,7 +41,7 @@
 - JDK 21 configured for Android unit tests.
 - Full regression now continues to backend validation and APK build after a test failure, unless the run is cancelled.
 - Price verification now commits inventory, task completion, and both outbox records in one Room transaction.
-- Added regression coverage for atomic persistence and stale retry rejection.
+- Added regression coverage for atomic persistence and stale retry rejection; the outbox assertion is scoped to the test transaction so background task dispatch cannot make it flaky.
 - Stock-intake test fixture now seeds authoritative local branch membership and stable inventory IDs.
 - Android messaging service and alarm receiver are no longer exported.
 - CloudSyncWorker now propagates coroutine cancellation rather than converting it into a retry.
@@ -67,4 +67,4 @@ Do not mark this baseline production-ready until all required verification rows 
 
 ## Next action
 
-Wait for the workflows associated with `18d7b7dd4604f10748acecba4233956b8c541df6`. Inspect test reports and logs, fix each reproducible failure, rerun all required checks on the final resulting `main` SHA, then address Room schema export and remaining architecture/security certification.
+Wait for the workflows associated with `ffaf9a820d0e9b488b774851109058e4e27b1dd4`. Inspect test reports and logs, fix each reproducible failure, rerun all required checks on the final resulting `main` SHA, then address Room schema export and remaining architecture/security certification.
