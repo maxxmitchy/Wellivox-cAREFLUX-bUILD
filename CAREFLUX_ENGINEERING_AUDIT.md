@@ -28,6 +28,8 @@
 | SYNC-001 | P2 | CloudSyncWorker caught `Throwable`, which can swallow coroutine cancellation and fatal JVM errors | Rethrow `CancellationException`; catch recoverable `Exception` only in `93dc3ba0db41617b79f1dfb6dca8ae0d266fb324`. | Fixed in code; test/build verification pending |
 | DB-001 | P2 | Room schema export is disabled | `PharmacyDatabase.kt` still has `exportSchema = false`; enable only together with KSP schemaLocation and committed generated schema history. | Open |
 | ARCH-001 | P2 | Very large ViewModel and Activity concentrate unrelated feature responsibilities | `PharmacyViewModel.kt` (13k+ lines), `MainActivity.kt` (7k+ lines). Extract feature boundaries incrementally without a rewrite. | Open |
+| GOV-001 | P2 | GitHub `main` branch currently has no branch protection or required status checks | Repository branch metadata reports `protected=false`. Configure required checks only after the final workflow check names are stable and green. | Open |
+| SEC-003 | P2 | Firestore and Storage rules require broad authorization regression coverage | Reviewed both rulesets: no catch-all wildcard allow rule was found; branch-scoped and role-scoped matches are present. Emulator regression remains required before release. | Review complete; test certification pending |
 
 ## Change log
 
