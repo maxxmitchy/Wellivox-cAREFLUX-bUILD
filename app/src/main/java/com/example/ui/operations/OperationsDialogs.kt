@@ -1676,6 +1676,86 @@ private fun ManagerDecisionButton(
     }
 }
 
+
+/**
+ * Shared compact shell for task actions. Domain-specific fields and validation
+ * stay in each action; only the visual frame and footer layout are shared.
+ */
+@Composable
+private fun OperationsTaskActionDialog(
+    title: String,
+    subtitle: String,
+    taskTitle: String,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = CarefluxTheme.colors.surface,
+            tonalElevation = 0.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 17.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "TASK ACTION",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                        color = CarefluxTheme.colors.primary
+                    )
+                    Text(
+                        title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                    Text(
+                        subtitle,
+                        fontSize = 11.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                    Text(
+                        taskTitle,
+                        modifier = Modifier.padding(top = 5.dp),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CarefluxTheme.colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 19.dp, vertical = 15.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content
+                )
+                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions
+                )
+            }
+        }
+    }
+}
+
 /**
  * Dedicated Supervisor Reject Dialog for returning an operations task for correction.
  */
@@ -1689,55 +1769,34 @@ fun OperationsRejectDialog(
     var rejectionReason by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ThumbDown,
-                    contentDescription = null,
-                    tint = CarefluxTheme.colors.error,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = "Reject Task Approval",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+    OperationsTaskActionDialog(
+        title = "Return for correction",
+        subtitle = "Explain what must be fixed before approval.",
+        taskTitle = task.title,
+        isSaving = isSaving,
+        onDismiss = onDismiss,
+        content = {
+            Text(
+                text = "REQUIRED CORRECTION",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CarefluxTheme.colors.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = rejectionReason,
+                onValueChange = { rejectionReason = it },
+                placeholder = { Text("Describe the discrepancy or missing evidence…") },
+                minLines = 3,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth().testTag("input_rejection_reason")
+            )
         },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 8.dp)
-            ) {
-                Text(
-                    text = "Task: ${task.title}",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Specify the discrepancy, count issue, or documentation deficiency requiring correction before this task can be approved:",
-                    fontSize = 12.sp,
-                    color = CarefluxTheme.colors.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = rejectionReason,
-                    onValueChange = { rejectionReason = it },
-                    label = { Text("Rejection Reason / Required Correction") },
-                    placeholder = { Text("e.g., Physical count mismatch on batch. Re-verify shelf stock.") },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth().testTag("input_rejection_reason")
-                )
-            }
-        },
-        confirmButton = {
+        actions = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isSaving,
+                modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+            ) { Text("Cancel") }
             Button(
                 onClick = {
                     val cleanReason = rejectionReason.trim()
@@ -1754,21 +1813,10 @@ fun OperationsRejectDialog(
                 },
                 enabled = !isSaving && rejectionReason.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error),
-                modifier = Modifier.testTag("btn_confirm_reject")
+                modifier = Modifier.weight(1.35f).heightIn(min = 46.dp).testTag("btn_confirm_reject")
             ) {
-                if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                } else {
-                    Text("Reject & Return Task", color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isSaving
-            ) {
-                Text("Cancel")
+                if (isSaving) CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                else Text("Return task", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -1798,81 +1846,60 @@ fun OperationsReassignDialog(
     var customName by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SwapHoriz,
-                    contentDescription = null,
-                    tint = CarefluxTheme.colors.primary,
-                    modifier = Modifier.size(24.dp)
-                )
+    OperationsTaskActionDialog(
+        title = "Reassign task",
+        subtitle = "Choose the colleague responsible for the next step.",
+        taskTitle = task.title,
+        isSaving = isSaving,
+        onDismiss = onDismiss,
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("CURRENT ASSIGNEE", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurfaceVariant)
                 Text(
-                    text = "Reassign Operational Task",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    task.assignedToName ?: "Unassigned",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CarefluxTheme.colors.onSurface
                 )
             }
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 8.dp)
-            ) {
-                Text(
-                    text = "Task: ${task.title}",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Current Assignee: ${task.assignedToName ?: "Unassigned"}",
-                    fontSize = 12.sp,
-                    color = CarefluxTheme.colors.onSurfaceVariant
-                )
-                Text(
-                    text = "Select New Assignee:",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp
-                )
-                if (staffOptions.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        staffOptions.forEach { (name, uid, role) ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        selectedName = name
-                                        selectedUid = uid
-                                        customName = ""
-                                    }
-                                    .padding(vertical = 4.dp, horizontal = 6.dp)
-                            ) {
-                                RadioButton(
-                                    selected = selectedName == name && customName.isBlank(),
-                                    onClick = {
-                                        selectedName = name
-                                        selectedUid = uid
-                                        customName = ""
-                                    }
+            if (staffOptions.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("SELECT COLLEAGUE", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurfaceVariant)
+                    staffOptions.forEach { (name, uid, role) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    if (selectedName == name && customName.isBlank()) CarefluxTheme.colors.primaryContainer
+                                    else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.35f)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "$name ($role)",
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selectedName == name) FontWeight.SemiBold else FontWeight.Normal
-                                )
+                                .clickable {
+                                    selectedName = name
+                                    selectedUid = uid
+                                    customName = ""
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            RadioButton(
+                                selected = selectedName == name && customName.isBlank(),
+                                onClick = {
+                                    selectedName = name
+                                    selectedUid = uid
+                                    customName = ""
+                                }
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurface)
+                                Text(role, fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                             }
                         }
                     }
                 }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("OR ENTER A COLLEAGUE", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.onSurfaceVariant)
                 OutlinedTextField(
                     value = customName,
                     onValueChange = {
@@ -1882,14 +1909,18 @@ fun OperationsReassignDialog(
                             selectedUid = ""
                         }
                     },
-                    label = { Text("Or Enter Colleague Name") },
-                    placeholder = { Text("e.g., Jane Pharmacist") },
+                    placeholder = { Text("Colleague name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_reassign_name")
                 )
             }
         },
-        confirmButton = {
+        actions = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isSaving,
+                modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+            ) { Text("Cancel") }
             Button(
                 onClick = {
                     val finalName = if (customName.isNotBlank()) customName.trim() else selectedName
@@ -1905,18 +1936,10 @@ fun OperationsReassignDialog(
                     }
                 },
                 enabled = !isSaving && (customName.isNotBlank() || selectedName.isNotBlank()),
-                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
-                modifier = Modifier.testTag("btn_confirm_reassign")
+                modifier = Modifier.weight(1.35f).heightIn(min = 46.dp).testTag("btn_confirm_reassign")
             ) {
-                Text("Confirm Reassignment", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isSaving
-            ) {
-                Text("Cancel")
+                if (isSaving) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text("Reassign task", fontWeight = FontWeight.SemiBold)
             }
         }
     )
