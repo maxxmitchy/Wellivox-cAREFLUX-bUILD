@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.example.data.Customer
 import com.example.data.InventoryItem
+import com.example.data.OperationTask
 import com.example.data.PharmacyDatabase
 import com.example.data.sync.SyncOutboxRecord
 import com.example.work.CloudSyncWorker
@@ -203,4 +204,78 @@ class Phase27_4OutboxLineageAndAuthHardeningTest {
         assertNotNull(record)
         assertEquals("PENDING", record?.status)
     }
+
+    @Test
+    fun taskUpdateRejectsOutboxFromAnotherBranchAndLeavesBothRowsUntouched() = runBlocking {
+        val dao = db.pharmacyDao()
+        val taskId = dao.insertOperationTask(
+            OperationTask(
+                title = "Task lineage test",
+                description = "Persisted branch-scoped task",
+                urgency = "Medium",
+                category = "Manual",
+                branchId = "BRANCH_TASK_A",
+                originatingUserUid = "USER_TASK_A"
+            )
+        ).toInt()
+        val persisted = dao.getOperationTaskById(taskId)!!
+        val invalidOutbox = SyncOutboxRecord(
+            branchId = "BRANCH_TASK_B",
+            entityType = "TASK",
+            entityId = taskId.toString(),
+            operationType = "UPSERT",
+            payloadJson = """{"id":$taskId,"branchId":"BRANCH_TASK_B","originatingUserUid":"USER_TASK_A"}""",
+            originatingUserUid = "USER_TASK_A"
+        )
+
+        try {
+            dao.updateOperationTaskAndOutbox(persisted.copy(title = "Must not persist"), invalidOutbox)
+            fail("A task update must reject an outbox record scoped to another branch")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message?.contains("identity or lineage mismatch") == true)
+        }
+
+        assertEquals("Task lineage test", dao.getOperationTaskById(taskId)?.title)
+        assertTrue(dao.getOutboxRecordsForBranch("BRANCH_TASK_B").first()
+            .none { it.entityId == taskId.toString() })
+        dao.deleteOperationTask(persisted)
+    }
+
+    @Test
+    fun taskUpdateRejectsStalePersistedBranchAndDoesNotQueueAnOutbox() = runBlocking {
+        val dao = db.pharmacyDao()
+        val taskId = dao.insertOperationTask(
+            OperationTask(
+                title = "Stale task lineage test",
+                description = "Persisted branch-scoped task",
+                urgency = "Medium",
+                category = "Manual",
+                branchId = "BRANCH_TASK_A",
+                originatingUserUid = "USER_TASK_A"
+            )
+        ).toInt()
+        val persisted = dao.getOperationTaskById(taskId)!!
+        val staleTask = persisted.copy(branchId = "BRANCH_TASK_B")
+        val outbox = SyncOutboxRecord(
+            branchId = "BRANCH_TASK_B",
+            entityType = "TASK",
+            entityId = taskId.toString(),
+            operationType = "UPSERT",
+            payloadJson = """{"id":$taskId,"branchId":"BRANCH_TASK_B","originatingUserUid":"USER_TASK_A"}""",
+            originatingUserUid = "USER_TASK_A"
+        )
+
+        try {
+            dao.updateOperationTaskAndOutbox(staleTask, outbox)
+            fail("A stale task copy must not change the persisted branch lineage")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message?.contains("lineage changed") == true)
+        }
+
+        assertEquals("BRANCH_TASK_A", dao.getOperationTaskById(taskId)?.branchId)
+        assertTrue(dao.getOutboxRecordsForBranch("BRANCH_TASK_B").first()
+            .none { it.entityId == taskId.toString() })
+        dao.deleteOperationTask(persisted)
+    }
+
 }
