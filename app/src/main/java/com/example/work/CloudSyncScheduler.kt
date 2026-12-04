@@ -91,15 +91,15 @@ object CloudSyncScheduler {
         // Manual Sync is a full reconciliation command. If an outbox-only run
         // is active, replace it with the requested full pass; otherwise let an
         // already-running full reconciliation finish without duplication.
-        val existing = workManager
+        val existingWork = workManager
             .getWorkInfosForUniqueWork(IMMEDIATE_WORK_NAME)
             .get()
-            .firstOrNull()
-        val active = existing?.state == androidx.work.WorkInfo.State.ENQUEUED ||
-            existing?.state == androidx.work.WorkInfo.State.RUNNING ||
-            existing?.state == androidx.work.WorkInfo.State.BLOCKED
+        // Unique work can expose more than one WorkInfo across chained/replaced
+        // generations. Evaluate the complete set rather than trusting list order.
+        val activeWork = existingWork.filter { isActiveSyncState(it.state) }
+        val hasActiveOutboxOnlyWork = activeWork.any { MODE_OUTBOX_ONLY in it.tags }
 
-        if (!active || existing?.tags?.contains(MODE_OUTBOX_ONLY) == true) {
+        if (activeWork.isEmpty() || hasActiveOutboxOnlyWork) {
             workManager.enqueueUniqueWork(
                 IMMEDIATE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
@@ -114,14 +114,11 @@ object CloudSyncScheduler {
      */
     fun enqueueOutboxOnly(context: Context) {
         val workManager = WorkManager.getInstance(context.applicationContext)
-        val existing = workManager
+        val existingWork = workManager
             .getWorkInfosForUniqueWork(IMMEDIATE_WORK_NAME)
             .get()
-            .firstOrNull()
-        val active = existing?.state == androidx.work.WorkInfo.State.ENQUEUED ||
-            existing?.state == androidx.work.WorkInfo.State.RUNNING ||
-            existing?.state == androidx.work.WorkInfo.State.BLOCKED
-        if (active) return
+        val hasActiveWork = existingWork.any { isActiveSyncState(it.state) }
+        if (hasActiveWork) return
 
         val request = OneTimeWorkRequestBuilder<CloudSyncWorker>()
             .addTag(MODE_OUTBOX_ONLY)
@@ -140,3 +137,10 @@ object CloudSyncScheduler {
         )
     }
 }
+
+
+/** WorkManager states that still represent work capable of executing. */
+internal fun isActiveSyncState(state: androidx.work.WorkInfo.State): Boolean =
+    state == androidx.work.WorkInfo.State.ENQUEUED ||
+        state == androidx.work.WorkInfo.State.RUNNING ||
+        state == androidx.work.WorkInfo.State.BLOCKED
