@@ -2464,8 +2464,8 @@ class CloudSyncWorker(
                         .putString("error", e.localizedMessage ?: e.javaClass.simpleName)
                         .putLong("failedAt", System.currentTimeMillis())
                         .apply()
-                    throw e
                     android.util.Log.e("CloudSyncWorker", "Inventory bootstrap/synchronization error for branch $branchId: ${e.message}", e)
+                    throw e
                 }
                 // ==========================================
                 // 5. Bi-directional Operation Task Sync (Remote Ingestion)
@@ -2961,7 +2961,7 @@ class CloudSyncWorker(
             ).getOrElse { error ->
                 android.util.Log.w(
                     "CloudSyncWorker",
-                    "Supplier down-sync failed for branch $branchId; continuing with independent procurement records.",
+                    "Supplier down-sync failed for branch $branchId; aborting reconciliation so incomplete procurement data is not marked synchronized.",
                     error
                 )
                 throw error
