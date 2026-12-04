@@ -179,6 +179,7 @@ class CloudSyncWorker(
 
             // If branchId is resolved and user is authenticated & authorized, execute
             // either the lightweight outbox delivery or a full remote reconciliation.
+            var completedAuthorizedSync = false
             if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
                 val outboxOnly = inputData.getString(CloudSyncScheduler.INPUT_SYNC_MODE) ==
                     CloudSyncScheduler.MODE_OUTBOX_ONLY
@@ -211,6 +212,7 @@ class CloudSyncWorker(
                         record.errorMessage?.startsWith("Inventory batch sync blocked:") != true) ||
                         (record.status == "IN_PROGRESS" && record.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
                 }
+                completedAuthorizedSync = true
             }
 
             if (hasRetryableOutbox) {
@@ -220,7 +222,9 @@ class CloudSyncWorker(
                 )
                 Result.retry()
             } else {
-                CloudSyncScheduler.markLastSuccessfulSync(applicationContext)
+                if (completedAuthorizedSync) {
+                    CloudSyncScheduler.markLastSuccessfulSync(applicationContext)
+                }
                 Result.success()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
