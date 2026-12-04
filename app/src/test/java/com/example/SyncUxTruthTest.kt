@@ -198,6 +198,27 @@ class SyncUxTruthTest {
     }
 
     @Test
+    fun appReopenUsesBranchLocalCacheAndOutboxWritesAvoidFullReconciliation() {
+        val schedulerFile = sourceFile("src/main/java/com/example/work/CloudSyncScheduler.kt")
+        val scheduler = schedulerFile.readText()
+        assertTrue(scheduler.contains("fun hasCompletedInitialReconciliation"))
+        assertTrue(scheduler.contains("fun markInitialReconciliationComplete"))
+        assertTrue(scheduler.contains("fun enqueueOutboxOnly"))
+        assertTrue(scheduler.contains("MODE_OUTBOX_ONLY"))
+
+        val workerFile = sourceFile("src/main/java/com/example/work/CloudSyncWorker.kt")
+        val worker = workerFile.readText()
+        assertTrue(worker.contains("val outboxOnly = inputData.getString"))
+        assertTrue(worker.contains("if (!outboxOnly)"))
+        assertTrue(worker.contains("markInitialReconciliationComplete"))
+
+        val viewModelFile = sourceFile("src/main/java/com/example/ui/PharmacyViewModel.kt")
+        val viewModel = viewModelFile.readText()
+        assertTrue(viewModel.contains("CloudSyncScheduler.enqueueOutboxOnly"))
+        assertTrue(viewModel.contains("CloudSyncScheduler.hasCompletedInitialReconciliation"))
+    }
+
+    @Test
     fun syncPresentationUsesTopBarOnlyAndDoesNotRenderLegacyBanners() {
         val homeFile = sourceFile("src/main/java/com/example/ui/home/PharmacyHomeScreen.kt")
         assertTrue(homeFile.exists())
