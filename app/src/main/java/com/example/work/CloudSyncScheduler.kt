@@ -19,6 +19,31 @@ import java.util.concurrent.TimeUnit
 object CloudSyncScheduler {
     const val PERIODIC_WORK_NAME = "cloud_sync_periodic"
     const val IMMEDIATE_WORK_NAME = "cloud_sync_immediate"
+    private const val SYNC_STATE_PREFS = "careflux_sync_state"
+    private const val INITIAL_RECONCILIATION_PREFIX = "initial_reconciliation_complete_"
+
+    /**
+     * A branch only needs an eager full hydration once on this installation.
+     * Later foreground launches restore Room immediately and let periodic
+     * reconciliation plus the durable outbox handle remote/local changes.
+     */
+    fun hasCompletedInitialReconciliation(context: Context, branchId: String): Boolean {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank()) return false
+        return context.applicationContext
+            .getSharedPreferences(SYNC_STATE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(INITIAL_RECONCILIATION_PREFIX + cleanBranchId, false)
+    }
+
+    fun markInitialReconciliationComplete(context: Context, branchId: String) {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank()) return
+        context.applicationContext
+            .getSharedPreferences(SYNC_STATE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(INITIAL_RECONCILIATION_PREFIX + cleanBranchId, true)
+            .apply()
+    }
 
     private fun networkConstraints(): Constraints =
         Constraints.Builder()
