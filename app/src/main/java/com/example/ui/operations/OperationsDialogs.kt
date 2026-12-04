@@ -1740,7 +1740,11 @@ fun OperationsRejectDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val cleanReason = rejectionReason.trim().ifBlank { "Discrepancy identified during review. Physical count and verification re-audit required." }
+                    val cleanReason = rejectionReason.trim()
+                    if (cleanReason.isBlank()) {
+                        Toast.makeText(context, "Enter the correction required before returning this task.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
                     isSaving = true
                     viewModel.rejectOperationTaskApproval(task, cleanReason) { success, msg ->
                         isSaving = false
@@ -1748,7 +1752,7 @@ fun OperationsRejectDialog(
                         if (success) onDismiss()
                     }
                 },
-                enabled = !isSaving,
+                enabled = !isSaving && rejectionReason.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error),
                 modifier = Modifier.testTag("btn_confirm_reject")
             ) {
@@ -1894,12 +1898,13 @@ fun OperationsReassignDialog(
                         return@Button
                     }
                     isSaving = true
-                    viewModel.reassignOperationTask(task, finalName, selectedUid)
-                    Toast.makeText(context, "Task reassigned to $finalName", Toast.LENGTH_SHORT).show()
-                    isSaving = false
-                    onDismiss()
+                    viewModel.reassignOperationTask(task, finalName, selectedUid) { success, message ->
+                        isSaving = false
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        if (success) onDismiss()
+                    }
                 },
-                enabled = !isSaving,
+                enabled = !isSaving && (customName.isNotBlank() || selectedName.isNotBlank()),
                 colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                 modifier = Modifier.testTag("btn_confirm_reassign")
             ) {
