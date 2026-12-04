@@ -24,6 +24,20 @@ object CloudSyncScheduler {
     const val MODE_OUTBOX_ONLY = "OUTBOX_ONLY"
     private const val SYNC_STATE_PREFS = "careflux_sync_state"
     private const val INITIAL_RECONCILIATION_PREFIX = "initial_reconciliation_complete_"
+    private const val LAST_SUCCESSFUL_SYNC_KEY = "last_successful_sync_at"
+
+    fun getLastSuccessfulSyncAt(context: Context): Long =
+        context.applicationContext
+            .getSharedPreferences(SYNC_STATE_PREFS, Context.MODE_PRIVATE)
+            .getLong(LAST_SUCCESSFUL_SYNC_KEY, 0L)
+
+    fun markLastSuccessfulSync(context: Context, timestamp: Long = System.currentTimeMillis()) {
+        context.applicationContext
+            .getSharedPreferences(SYNC_STATE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(LAST_SUCCESSFUL_SYNC_KEY, timestamp)
+            .apply()
+    }
 
     /**
      * A branch only needs an eager full hydration once on this installation.
