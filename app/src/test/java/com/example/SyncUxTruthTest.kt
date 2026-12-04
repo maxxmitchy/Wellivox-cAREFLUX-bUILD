@@ -284,6 +284,36 @@ class SyncUxTruthTest {
 
 
     @Test
+    fun authoritativeHydrationFailuresPropagateBeforeInitialReconciliationIsMarkedComplete() {
+        val workerFile = sourceFile("src/main/java/com/example/work/CloudSyncWorker.kt")
+        assertTrue(workerFile.exists())
+        val worker = workerFile.readText()
+
+        val criticalPhases = listOf(
+            "syncBranchCustomersAndClinical",
+            "syncBranchLaboratoryRecords",
+            "syncBranchEngagements",
+            "syncBranchInventoryAndTasks",
+            "syncBranchSalesAndReceipts",
+            "syncBranchProcurement"
+        )
+        criticalPhases.forEachIndexed { index, phase ->
+            val start = worker.indexOf("private suspend fun $phase(")
+            assertTrue("Missing reconciliation phase: $phase", start >= 0)
+            val next = criticalPhases.getOrNull(index + 1)
+                ?.let { worker.indexOf("private suspend fun $it(", start + 1) }
+                ?: worker.indexOf("private suspend fun enqueueLegacyLedgerRowsForSync(", start + 1)
+            val body = worker.substring(start, if (next > start) next else worker.length)
+            assertTrue("Phase must propagate infrastructure failures: $phase", body.contains("throw e"))
+            assertTrue("Phase must not silently substitute an empty authoritative collection: $phase", !body.contains("getOrDefault(emptyList())"))
+        }
+
+        val lastPhase = worker.indexOf("syncBranchProcurement(dao, repository, branchId, syncTime)")
+        val markComplete = worker.indexOf("markInitialReconciliationComplete(applicationContext, branchId)")
+        assertTrue("Initial reconciliation can only be marked after all full-sync phases", lastPhase >= 0 && markComplete > lastPhase)
+    }
+
+    @Test
     fun syncSchedulerTreatsOnlyRunnableWorkManagerStatesAsActive() {
         assertTrue(com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.ENQUEUED))
         assertTrue(com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.RUNNING))
