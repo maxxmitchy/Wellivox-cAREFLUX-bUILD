@@ -415,15 +415,16 @@ fun CarefluxTaskCard(
                         )
                     }
                 }
-                // Compact task context: patient identity (when present), short
-                // instructions, and schedule stay visible without expanding the card.
+                // Keep the collapsed card decision-focused: linked patient context,
+                // one concise instruction line, and the due date. Full instructions,
+                // timestamps and audit history remain available in the expanded details.
                 if (!task.isInventoryWorkflowTask && !isLinkedProcurementTask && !isExpanded) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp)
+                            .padding(top = 6.dp)
                             .testTag("${testTag}_summary"),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         if (!task.patientGlobalId.isNullOrBlank() || !task.verificationCustomerName.isNullOrBlank()) {
                             val linkedPatientName = patient?.name?.trim()?.takeIf { it.isNotBlank() }
@@ -431,28 +432,21 @@ fun CarefluxTaskCard(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.32f))
                                     .then(
                                         if (hasStablePatientLink && linkedPatientName != null && onPatientClick != null && patient != null) {
                                             Modifier.clickable { onPatientClick(patient) }
                                         } else Modifier
                                     )
-                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                                    .padding(vertical = 2.dp)
                                     .testTag("${testTag}_patient_context"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Person,
                                     contentDescription = "Patient",
                                     tint = CarefluxTheme.colors.primary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (hasStablePatientLink) "Patient" else "Unlinked note",
-                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
-                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = when {
@@ -460,8 +454,8 @@ fun CarefluxTaskCard(
                                         hasStablePatientLink -> "Patient syncing"
                                         else -> task.verificationCustomerName.orEmpty().trim()
                                     },
-                                    style = CarefluxTheme.typography.bodySecondary.copy(fontSize = 11.sp),
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -472,7 +466,7 @@ fun CarefluxTaskCard(
                                         imageVector = Icons.Default.ChevronRight,
                                         contentDescription = "Open patient profile",
                                         tint = CarefluxTheme.colors.primary,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
@@ -482,45 +476,28 @@ fun CarefluxTaskCard(
                             Text(
                                 text = task.description.trim(),
                                 style = CarefluxTheme.typography.bodySecondary.copy(
-                                    fontSize = 10.5.sp,
-                                    lineHeight = 14.sp
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
                                 ),
-                                color = CarefluxTheme.colors.onSurface,
-                                maxLines = 2,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.28f))
-                                    .padding(horizontal = 9.dp, vertical = 7.dp)
                                     .testTag("${testTag}_description_preview")
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        task.dueTimestamp?.takeIf { it > 0L }?.let { dueAt ->
                             Text(
-                                text = "Created: ${sdf.format(Date(task.createdAt))}",
-                                style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
-                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                text = "Due ${sdf.format(Date(dueAt))}",
+                                style = CarefluxTheme.typography.helperText.copy(fontSize = 10.sp),
+                                color = if (dueAt < System.currentTimeMillis()) CarefluxTheme.colors.taskOverdue else CarefluxTheme.colors.onSurfaceVariant,
+                                fontWeight = if (dueAt < System.currentTimeMillis()) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.testTag("${testTag}_due_preview")
                             )
-                            task.dueTimestamp?.takeIf { it > 0L }?.let { dueAt ->
-                                Text(
-                                    text = "Due: ${sdf.format(Date(dueAt))}",
-                                    style = CarefluxTheme.typography.helperText.copy(fontSize = 9.sp),
-                                    color = if (dueAt < System.currentTimeMillis()) CarefluxTheme.colors.taskOverdue else CarefluxTheme.colors.onSurfaceVariant,
-                                    fontWeight = if (dueAt < System.currentTimeMillis()) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("${testTag}_due_preview")
-                                )
-                            }
                         }
                     }
                 }
