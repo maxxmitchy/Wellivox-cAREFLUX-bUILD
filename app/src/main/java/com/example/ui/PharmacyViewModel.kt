@@ -11318,6 +11318,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             try {
                 repository.clearAllData()
                 prefs.edit().clear().apply()
+                getApplication<Application>()
+                    .getSharedPreferences("careflux_sync_state", Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply()
                 withContext(Dispatchers.Main) {
                     onResult(true, "Local database successfully wiped and reset.")
                 }
