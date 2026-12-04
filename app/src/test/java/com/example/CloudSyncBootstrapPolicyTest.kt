@@ -31,6 +31,16 @@ class CloudSyncBootstrapPolicyTest {
     }
 
     @Test
+    fun lastSuccessfulSyncTimestampSurvivesViewModelRecreation() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val expected = 1_801_234_567_890L
+
+        CloudSyncScheduler.markLastSuccessfulSync(application, expected)
+
+        assertTrue(CloudSyncScheduler.getLastSuccessfulSyncAt(application) == expected)
+    }
+
+    @Test
     fun blankBranchCannotBeMarkedAsHydrated() {
         val application = ApplicationProvider.getApplicationContext<Application>()
         CloudSyncScheduler.markInitialReconciliationComplete(application, "   ")
