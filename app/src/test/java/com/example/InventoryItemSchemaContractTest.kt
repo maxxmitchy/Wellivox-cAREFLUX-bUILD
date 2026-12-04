@@ -112,6 +112,9 @@ class InventoryItemSchemaContractTest {
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedCountedQuantity`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedSystemQuantity`")
         rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedStockVariance`")
+        // 82->83 adds batch-level verification evidence. Remove it from the v71 fixture
+        // so MIGRATION_82_83 can add the column exactly once during the upgrade.
+        rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `verifiedBatchCountsJson`")
         rawDb.version = 71
         rawDb.close()
 
