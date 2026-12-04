@@ -275,13 +275,22 @@ class SyncUxTruthTest {
         assertTrue(scheduler.exists())
         val source = scheduler.readText()
         assertTrue(source.contains("getWorkInfosForUniqueWork(IMMEDIATE_WORK_NAME)"))
-        assertTrue(source.contains("val active = existing?.state == androidx.work.WorkInfo.State.ENQUEUED"))
-        assertTrue(source.contains("existing?.state == androidx.work.WorkInfo.State.RUNNING"))
-        assertTrue(source.contains("existing?.state == androidx.work.WorkInfo.State.BLOCKED"))
-        // SUCCEEDED, FAILED and CANCELLED are terminal, so active is false and a fresh
-        // manual full-reconciliation request can replace the completed unique work.
-        assertTrue(source.contains("if (!active || existing?.tags?.contains(MODE_OUTBOX_ONLY) == true)"))
+        assertTrue(source.contains("existingWork.filter { isActiveSyncState(it.state) }"))
+        assertTrue(source.contains("activeWork.any { MODE_OUTBOX_ONLY in it.tags }"))
+        assertTrue(source.contains("existingWork.any { isActiveSyncState(it.state) }"))
+        assertTrue(source.contains("if (activeWork.isEmpty() || hasActiveOutboxOnlyWork)"))
         assertTrue(source.contains("ExistingWorkPolicy.REPLACE"))
+    }
+
+
+    @Test
+    fun syncSchedulerTreatsOnlyRunnableWorkManagerStatesAsActive() {
+        assertTrue(com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.ENQUEUED))
+        assertTrue(com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.RUNNING))
+        assertTrue(com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.BLOCKED))
+        assertTrue(!com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.SUCCEEDED))
+        assertTrue(!com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.FAILED))
+        assertTrue(!com.example.work.isActiveSyncState(androidx.work.WorkInfo.State.CANCELLED))
     }
 
     @Test
