@@ -173,7 +173,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .collect { pendingCount ->
                     if (pendingCount > 0) {
                         try {
-                            com.example.work.CloudSyncScheduler.enqueueImmediate(
+                            com.example.work.CloudSyncScheduler.enqueueOutboxOnly(
                                 getApplication<Application>()
                             )
                         } catch (e: Exception) {
