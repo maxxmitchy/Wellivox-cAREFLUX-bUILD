@@ -1765,6 +1765,7 @@ class CloudSyncWorker(
                         "Customer download/ingestion failed for branch $branchId.",
                         e
                     )
+                    throw e
                 }
 
                 // ==========================================
@@ -1881,12 +1882,13 @@ class CloudSyncWorker(
                         "Customer medication download/ingestion failed for branch $branchId.",
                         e
                     )
+                    throw e
                 }
 
                 // 3. Bi-directional Clinical Interventions Sync (Remote Ingestion)
                 // ==========================================
                 try {
-                    val remoteIntDocs = repository.getRemoteDocumentsWhereEquals("branch_interventions", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteIntDocs = repository.getRemoteDocumentsWhereEquals("branch_interventions", "branchId", branchId).getOrThrow()
                     for (doc in remoteIntDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
@@ -1919,6 +1921,7 @@ class CloudSyncWorker(
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    throw e
                 }
 
     }
@@ -1934,7 +1937,7 @@ class CloudSyncWorker(
         try {
             val remoteReports = repository.getRemoteDocumentsWhereEquals(
                 "branch_laboratory_reports", "branchId", branchId
-            ).getOrDefault(emptyList())
+            ).getOrThrow()
             for (doc in remoteReports) {
                 if ((doc["branchId"] as? String) != branchId) continue
                 val globalId = (doc["globalId"] as? String)?.takeIf { it.isNotBlank() } ?: continue
@@ -1975,7 +1978,7 @@ class CloudSyncWorker(
 
             val remoteResults = repository.getRemoteDocumentsWhereEquals(
                 "branch_laboratory_results", "branchId", branchId
-            ).getOrDefault(emptyList())
+            ).getOrThrow()
             for (doc in remoteResults) {
                 if ((doc["branchId"] as? String) != branchId) continue
                 val globalId = (doc["globalId"] as? String)?.takeIf { it.isNotBlank() } ?: continue
@@ -2006,7 +2009,8 @@ class CloudSyncWorker(
             }
         } catch (e: Exception) {
             android.util.Log.w("CloudSyncWorker", "Laboratory record sync failed", e)
-        }
+                    throw e
+                }
     }
 
     private suspend fun syncBranchEngagements(
@@ -2015,7 +2019,7 @@ class CloudSyncWorker(
         syncTime: Long
     ) {
         try {
-            val remote = PharmacyRepository(dao).getRemoteDocumentsWhereEquals("branch_engagements", "branchId", branchId).getOrDefault(emptyList())
+            val remote = PharmacyRepository(dao).getRemoteDocumentsWhereEquals("branch_engagements", "branchId", branchId).getOrThrow()
             for (doc in remote) {
                 if ((doc["branchId"] as? String) != branchId) continue
                 val globalId = doc["globalId"] as? String ?: continue
@@ -2052,7 +2056,8 @@ class CloudSyncWorker(
             }
         } catch (e: Exception) {
             android.util.Log.w("CloudSyncWorker", "Engagement sync failed", e)
-        }
+                    throw e
+                }
     }
 
     private suspend fun syncBranchInventoryAndTasks(
@@ -2066,7 +2071,7 @@ class CloudSyncWorker(
                 // 3.75 Customer Alert Sync (Remote Ingestion)
                 // ==========================================
                 try {
-                    val remoteAlertDocs = repository.getRemoteDocumentsWhereEquals("branch_customer_alerts", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteAlertDocs = repository.getRemoteDocumentsWhereEquals("branch_customer_alerts", "branchId", branchId).getOrThrow()
                     for (doc in remoteAlertDocs) {
                         val docBranchId = doc["branchId"] as? String ?: continue
                         if (docBranchId != branchId) continue
@@ -2097,6 +2102,7 @@ class CloudSyncWorker(
                     }
                 } catch (e: Exception) {
                     android.util.Log.w("CloudSyncWorker", "Customer alert ingestion failed", e)
+                    throw e
                 }
 
                 // ==========================================
@@ -2458,6 +2464,7 @@ class CloudSyncWorker(
                         .putString("error", e.localizedMessage ?: e.javaClass.simpleName)
                         .putLong("failedAt", System.currentTimeMillis())
                         .apply()
+                    throw e
                     android.util.Log.e("CloudSyncWorker", "Inventory bootstrap/synchronization error for branch $branchId: ${e.message}", e)
                 }
                 // ==========================================
@@ -2468,7 +2475,7 @@ class CloudSyncWorker(
                         "branch_operation_tasks",
                         "branchId",
                         branchId
-                    ).getOrDefault(emptyList())
+                    ).getOrThrow()
                     // Inventory is hydrated earlier in this worker. Keep the branch-local
                     // catalogue available for safely repairing legacy low-stock task links
                     // that predate inventoryItemGlobalId.
@@ -2699,6 +2706,7 @@ class CloudSyncWorker(
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    throw e
                 }
 
     }
@@ -2771,7 +2779,7 @@ class CloudSyncWorker(
                 // 6. Bi-directional Receipt Sync (Remote Ingestion)
                 // ==========================================
                 try {
-                    val remoteReceiptDocs = repository.getRemoteDocumentsWhereEquals("branch_receipts", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteReceiptDocs = repository.getRemoteDocumentsWhereEquals("branch_receipts", "branchId", branchId).getOrThrow()
                     for (doc in remoteReceiptDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
@@ -2806,13 +2814,14 @@ class CloudSyncWorker(
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    throw e
                 }
 
                 // ==========================================
                 // 7. Bi-directional Sale Transaction Sync (Remote Ingestion)
                 // ==========================================
                 try {
-                    val remoteSaleDocs = repository.getRemoteDocumentsWhereEquals("branch_sale_transactions", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteSaleDocs = repository.getRemoteDocumentsWhereEquals("branch_sale_transactions", "branchId", branchId).getOrThrow()
                     for (doc in remoteSaleDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
@@ -2848,7 +2857,7 @@ class CloudSyncWorker(
                     }
 
                     // Phase 27.14: Ingest branch_payments (Strict Fail-Closed Validation)
-                    val remotePaymentDocs = repository.getRemoteDocumentsWhereEquals("branch_payments", "branchId", branchId).getOrDefault(emptyList())
+                    val remotePaymentDocs = repository.getRemoteDocumentsWhereEquals("branch_payments", "branchId", branchId).getOrThrow()
                     for (doc in remotePaymentDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
@@ -2933,6 +2942,7 @@ class CloudSyncWorker(
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    throw e
                 }
     }
 
@@ -2954,7 +2964,7 @@ class CloudSyncWorker(
                     "Supplier down-sync failed for branch $branchId; continuing with independent procurement records.",
                     error
                 )
-                emptyList()
+                throw error
             }
             for (doc in remoteSupplierDocs) {
                 val parsedSupplier = SupplierMapper.fromMap(doc) ?: continue
@@ -2977,7 +2987,7 @@ class CloudSyncWorker(
             }
 
                     // Phase 27.16: Ingest branch_purchase_orders (Strict Non-Inventory Creating)
-                    val remotePoDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_orders", "branchId", branchId).getOrDefault(emptyList())
+                    val remotePoDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_orders", "branchId", branchId).getOrThrow()
                     for (doc in remotePoDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
@@ -3027,7 +3037,7 @@ class CloudSyncWorker(
                     }
 
                     // Phase 27.16: Ingest branch_purchase_order_lines
-                    val remoteLineDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_order_lines", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteLineDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_order_lines", "branchId", branchId).getOrThrow()
                     for (doc in remoteLineDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
@@ -3080,7 +3090,7 @@ class CloudSyncWorker(
                     }
 
                     // Phase 27.16: Ingest branch_purchase_receipts
-                    val remoteReceiptDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_receipts", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteReceiptDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_receipts", "branchId", branchId).getOrThrow()
                     for (doc in remoteReceiptDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
@@ -3120,6 +3130,7 @@ class CloudSyncWorker(
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    throw e
                 }
 
     }
