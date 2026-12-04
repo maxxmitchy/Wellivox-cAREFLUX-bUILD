@@ -183,234 +183,46 @@ object PatientIntelligenceParser {
     }
 
     private fun generateDefaultProfile(customer: Customer, medications: List<CustomerMedication>): PatientIntelligence {
-        val nameLower = customer.name.lowercase()
-        return when {
-            nameLower.contains("uzoma") -> {
-                PatientIntelligence(
-                    diagnoses = listOf(
-                        "ESRD on haemodialysis",
-                        "Resistant hypertension",
-                        "HIV",
-                        "CKD Mineral Bone Disease",
-                        "Chronic anaemia",
-                        "Persistent thrombocytopenia"
-                    ),
-                    activeProblems = listOf(
-                        "High BP -> Likely volume overload -> Need dry weight review",
-                        "Anaemia improving",
-                        "Platelets falling",
-                        "Phosphate elevated"
-                    ),
-                    medicationTimeline = listOf(
-                        TimelineEvent("March", "Started Amlodipine"),
-                        TimelineEvent("April", "Added Torsemide"),
-                        TimelineEvent("June", "Changed Torsemide 20→40 mg"),
-                        TimelineEvent("July", "Added Doxazosin")
-                    ),
-                    labTimeline = LabTimeline(
-                        hemoglobin = listOf(LabValue("May", 6.5), LabValue("June", 8.7), LabValue("July", 9.2)),
-                        platelets = listOf(LabValue("May", 197.0), LabValue("June", 100.0), LabValue("July", 97.0)),
-                        calcium = listOf(LabValue("May", 2.01), LabValue("June", 1.83)),
-                        phosphate = listOf(LabValue("May", 1.32), LabValue("June", 1.87))
-                    ),
-                    vitalSignsTimeline = listOf(
-                        VitalSignEvent("17 Jul", "164/112", "78", "69 kg"),
-                        VitalSignEvent("25 Jul", "158/104", "80", "68.5 kg")
-                    ),
-                    baseline = PatientBaseline(
-                        bp = "160/110",
-                        hb = "9.2",
-                        platelets = "97",
-                        potassium = "4.1",
-                        weight = "69 kg",
-                        dialysis = "3x/week",
-                        residualUrine = "Present"
-                    ),
-                    clinicalAlerts = listOf(
-                        "⚠ Resistant hypertension",
-                        "⚠ ESRD",
-                        "⚠ Dialysis patient",
-                        "⚠ On Eliquis",
-                        "⚠ HIV",
-                        "⚠ Persistent thrombocytopenia",
-                        "⚠ Avoid NSAIDs",
-                        "⚠ Sevelamer MUST be taken with meals",
-                        "⚠ Monitor calcium/phosphate",
-                        "⚠ Monitor bleeding"
-                    ),
-                    monitoringChecklist = listOf(
-                        ChecklistItem("Ferritin", false),
-                        ChecklistItem("TSAT", false),
-                        ChecklistItem("Reticulocyte count", false),
-                        ChecklistItem("PTH", true),
-                        ChecklistItem("Vitamin D", false),
-                        ChecklistItem("Albumin", true),
-                        ChecklistItem("Kt/V", false),
-                        ChecklistItem("URR", false),
-                        ChecklistItem("Viral load", true),
-                        ChecklistItem("CD4", true),
-                        ChecklistItem("Dry weight", false),
-                        ChecklistItem("ESA review", false)
-                    ),
-                    pharmacistTasks = listOf(
-                        ChecklistItem("Review BP next refill", false),
-                        ChecklistItem("Check adherence", false),
-                        ChecklistItem("Request Ferritin", false),
-                        ChecklistItem("Counsel on phosphate diet", false),
-                        ChecklistItem("Review Sevelamer timing", false)
-                    ),
-                    clinicalConfidence = listOf(
-                        ConfidenceItem("ESRD", "🟢 Confirmed"),
-                        ConfidenceItem("Resistant hypertension", "🟢 Confirmed"),
-                        ConfidenceItem("Volume overload causing hypertension", "🟡 Highly likely"),
-                        ConfidenceItem("Secondary hyperparathyroidism", "🟡 Probable (awaiting PTH)"),
-                        ConfidenceItem("Dialysis inadequacy", "🟠 Possible (needs Kt/V/URR)"),
-                        ConfidenceItem("Iron deficiency", "🟡 Probable (needs ferritin/TSAT)")
-                    ),
-                    aiSummary = "27-year-old dialysis patient with resistant hypertension likely secondary to volume overload and CKD-related RAAS activation. Anaemia improving (Hb 6.5→9.2). Persistent thrombocytopenia. Hyperphosphataemia despite Sevelamer. Pending PTH and iron studies.",
-                    dialysisDetails = DialysisDetails("3x/week", "69 kg", "Present"),
-                    hivDetails = HivDetails("Positive", "450 cells/uL", "Undetectable"),
-                    pendingInvestigations = listOf("Ferritin", "TSAT", "PTH test"),
-                    clinicalTimeline = listOf(
-                        ClinicalCardEvent("17 Jul", "BP Uncontrolled", "BP uncontrolled. No clinical emergency. Refill/Regimen Adjusted.", "Critical"),
-                        ClinicalCardEvent("25 Jul", "Hb Improving", "Anemia showing steady improvement. Continue ESA.", "Standard"),
-                        ClinicalCardEvent("05 Aug", "Phosphate Elevated", "Dietary phosphorus reinforced. Checked Sevelamer timing.", "Standard")
-                    )
-                )
-            }
-            nameLower.contains("celestine") -> {
-                PatientIntelligence(
-                    diagnoses = listOf(
-                        "Severe Peptic Ulcer Disease",
-                        "GERD",
-                        "Chronic Gastritis",
-                        "Mild Anaemia"
-                    ),
-                    activeProblems = listOf(
-                        "Epigastric pain radiating to back",
-                        "Adherence check needed for Omeprazole",
-                        "Iron stores might be depleted"
-                    ),
-                    medicationTimeline = listOf(
-                        TimelineEvent("January", "Started Antacids"),
-                        TimelineEvent("February", "Added Ranitidine"),
-                        TimelineEvent("April", "Switched to Omeprazole 20mg BID"),
-                        TimelineEvent("June", "Changed to Esomeprazole 40mg QD")
-                    ),
-                    labTimeline = LabTimeline(
-                        hemoglobin = listOf(LabValue("May", 11.2), LabValue("June", 10.8), LabValue("July", 11.5)),
-                        platelets = listOf(LabValue("May", 250.0), LabValue("June", 240.0), LabValue("July", 245.0)),
-                        calcium = listOf(LabValue("May", 2.4), LabValue("June", 2.42)),
-                        phosphate = listOf(LabValue("May", 1.1), LabValue("June", 1.05))
-                    ),
-                    vitalSignsTimeline = listOf(
-                        VitalSignEvent("12 Jun", "122/82", "72", "75 kg"),
-                        VitalSignEvent("15 Jul", "118/78", "75", "74.8 kg")
-                    ),
-                    baseline = PatientBaseline(
-                        bp = "120/80",
-                        hb = "11.5",
-                        platelets = "245",
-                        potassium = "4.4",
-                        weight = "75 kg",
-                        dialysis = "None",
-                        residualUrine = "Normal"
-                    ),
-                    clinicalAlerts = listOf(
-                        "⚠ Severe Peptic Ulcer",
-                        "⚠ Avoid NSAIDs / Diclofenac",
-                        "⚠ Take Esomeprazole 30 mins before breakfast",
-                        "⚠ Monitor stool color for bleeding",
-                        "⚠ Monitor Hb level"
-                    ),
-                    monitoringChecklist = listOf(
-                        ChecklistItem("H. pylori Stool Antigen", true),
-                        ChecklistItem("Hemoglobin level", false),
-                        ChecklistItem("Endoscopy followup", false),
-                        ChecklistItem("Serum Ferritin", false)
-                    ),
-                    pharmacistTasks = listOf(
-                        ChecklistItem("Verify Esomeprazole dose timing", false),
-                        ChecklistItem("Counsel on lifestyle & spicy foods", false),
-                        ChecklistItem("Check for dark / tarry stools", false)
-                    ),
-                    clinicalConfidence = listOf(
-                        ConfidenceItem("Severe Peptic Ulcer Disease", "🟢 Confirmed"),
-                        ConfidenceItem("NSAID-induced ulcer risk", "🟡 Highly likely"),
-                        ConfidenceItem("Iron deficiency secondary to blood loss", "🟠 Possible")
-                    ),
-                    aiSummary = "Patient presenting with a history of recurrent epigastric pain and gastric acidity. Currently on Esomeprazole with mild improvement. Hb levels stable but borderline. Avoid any NSAIDs and counsel on dietary triggers.",
-                    dialysisDetails = DialysisDetails("None", "N/A", "N/A"),
-                    hivDetails = HivDetails("Negative", "N/A", "N/A"),
-                    pendingInvestigations = listOf("Serum Ferritin", "Endoscopy"),
-                    clinicalTimeline = listOf(
-                        ClinicalCardEvent("12 Jun", "Consult: Epigastric Pain", "Severe epigastric burning pain. Initiated Esomeprazole daily.", "Standard"),
-                        ClinicalCardEvent("15 Jul", "Consult: Mild Relief", "Symptoms improved but burning persists at night. Adjusted dosing time.", "Standard")
-                    )
-                )
-            }
-            else -> {
-                // Default Profile for any generic customer
-                val isHypertensive = medications.any { it.medicationName.lowercase().contains("amlodipine") || it.medicationName.lowercase().contains("lisinopril") || it.medicationName.lowercase().contains("doxazosin") }
-                val isDiabetic = medications.any { it.medicationName.lowercase().contains("metformin") || it.medicationName.lowercase().contains("insulin") }
-                
-                val calculatedDiagnoses = mutableListOf<String>()
-                val calculatedAlerts = mutableListOf<String>()
-                
-                if (isHypertensive) {
-                    calculatedDiagnoses.add("Essential Hypertension")
-                    calculatedAlerts.add("⚠ Monitor Daily Blood Pressure")
-                    calculatedAlerts.add("⚠ Keep salt intake minimal")
+        // A customer's name or medication list is not evidence of a diagnosis.
+        // New profiles therefore contain only recorded medication history; all
+        // clinical findings remain empty until a pharmacist records verified data.
+        val recordedMedicationTimeline = medications
+            .filter { it.medicationName.isNotBlank() }
+            .sortedBy { it.dateAdded }
+            .map { medication ->
+                val date = if (medication.dateAdded > 0L) {
+                    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(medication.dateAdded))
+                } else {
+                    "Date not recorded"
                 }
-                if (isDiabetic) {
-                    calculatedDiagnoses.add("Type 2 Diabetes Mellitus")
-                    calculatedAlerts.add("⚠ Check fasting blood glucose")
-                    calculatedAlerts.add("⚠ Inspect feet daily for neuropathy")
-                }
-                if (calculatedDiagnoses.isEmpty()) {
-                    calculatedDiagnoses.add("General Care Protocol")
-                    calculatedAlerts.add("⚠ General health check advised")
-                }
-                
-                PatientIntelligence(
-                    diagnoses = calculatedDiagnoses,
-                    activeProblems = listOf("General patient followup", "Check medication adherence"),
-                    medicationTimeline = listOf(
-                        TimelineEvent("Current", "Dispensed active medicines: " + medications.joinToString { it.medicationName })
-                    ),
-                    labTimeline = LabTimeline(),
-                    vitalSignsTimeline = emptyList(),
-                    baseline = PatientBaseline(
-                        bp = "N/A",
-                        hb = "N/A",
-                        platelets = "N/A",
-                        potassium = "N/A",
-                        weight = "N/A",
-                        dialysis = "None",
-                        residualUrine = "Normal"
-                    ),
-                    clinicalAlerts = calculatedAlerts,
-                    monitoringChecklist = listOf(
-                        ChecklistItem("Basic Metabolic Panel", false),
-                        ChecklistItem("Complete Blood Count", false)
-                    ),
-                    pharmacistTasks = listOf(
-                        ChecklistItem("Assess medication compliance", false),
-                        ChecklistItem("Answer patient health questions", false)
-                    ),
-                    clinicalConfidence = listOf(
-                        ConfidenceItem("Indicated Conditions", "🟢 Confirmed")
-                    ),
-                    aiSummary = "Longitudinal patient record initialized. Active medications: ${medications.joinToString { it.medicationName }}.",
-                    dialysisDetails = DialysisDetails("None", "N/A", "N/A"),
-                    hivDetails = HivDetails("Not Assessed", "N/A", "N/A"),
-                    pendingInvestigations = emptyList(),
-                    clinicalTimeline = listOf(
-                        ClinicalCardEvent("Current", "Record Created", "Added patient file to digital pharmacist register.", "Standard")
-                    )
-                )
+                TimelineEvent(date, "Recorded medication: ${medication.medicationName}")
             }
-        }
+
+        return PatientIntelligence(
+            diagnoses = emptyList(),
+            activeProblems = emptyList(),
+            medicationTimeline = recordedMedicationTimeline,
+            labTimeline = LabTimeline(),
+            vitalSignsTimeline = emptyList(),
+            baseline = PatientBaseline(
+                bp = "N/A",
+                hb = "N/A",
+                platelets = "N/A",
+                potassium = "N/A",
+                weight = "N/A",
+                dialysis = "Not recorded",
+                residualUrine = "Not recorded"
+            ),
+            clinicalAlerts = emptyList(),
+            monitoringChecklist = emptyList(),
+            pharmacistTasks = emptyList(),
+            clinicalConfidence = emptyList(),
+            aiSummary = "No verified clinical intelligence has been recorded for this patient. Add documented diagnoses, observations, laboratory results and care plans to build this profile.",
+            dialysisDetails = DialysisDetails("Not recorded", "N/A", "N/A"),
+            hivDetails = HivDetails("Not assessed", "N/A", "N/A"),
+            pendingInvestigations = emptyList(),
+            clinicalTimeline = emptyList()
+        )
     }
 }
 
