@@ -1487,7 +1487,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _syncState = kotlinx.coroutines.flow.MutableStateFlow<SyncState>(SyncState.Synced)
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-    private val _lastSyncedTime = kotlinx.coroutines.flow.MutableStateFlow<Long>(System.currentTimeMillis())
+    private val _lastSyncedTime = kotlinx.coroutines.flow.MutableStateFlow<Long>(
+        com.example.work.CloudSyncScheduler.getLastSuccessfulSyncAt(getApplication<Application>())
+    )
     val lastSyncedTime: StateFlow<Long> = _lastSyncedTime.asStateFlow()
 
     private val _isOnline = kotlinx.coroutines.flow.MutableStateFlow(true)
