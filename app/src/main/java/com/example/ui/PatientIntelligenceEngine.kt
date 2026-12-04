@@ -143,7 +143,7 @@ object PatientIntelligenceParser {
                 // Fallback to default if JSON is corrupt
             }
         }
-        return generateDefaultProfile(customer, medications)
+        return generateDefaultProfile(medications)
     }
 
     fun serialize(intelligence: PatientIntelligence): String {
@@ -182,7 +182,7 @@ object PatientIntelligenceParser {
         return customer.copy(notes = newNotes)
     }
 
-    private fun generateDefaultProfile(customer: Customer, medications: List<CustomerMedication>): PatientIntelligence {
+    private fun generateDefaultProfile(medications: List<CustomerMedication>): PatientIntelligence {
         // A customer's name or medication list is not evidence of a diagnosis.
         // New profiles therefore contain only recorded medication history; all
         // clinical findings remain empty until a pharmacist records verified data.
