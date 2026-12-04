@@ -300,9 +300,7 @@ class SyncUxTruthTest {
         criticalPhases.forEachIndexed { index, phase ->
             val start = worker.indexOf("private suspend fun $phase(")
             assertTrue("Missing reconciliation phase: $phase", start >= 0)
-            val next = criticalPhases.getOrNull(index + 1)
-                ?.let { worker.indexOf("private suspend fun $it(", start + 1) }
-                ?: worker.indexOf("private suspend fun enqueueLegacyLedgerRowsForSync(", start + 1)
+            val next = worker.indexOf("\n    private suspend fun ", start + 1)
             val body = worker.substring(start, if (next > start) next else worker.length)
             assertTrue("Phase must propagate infrastructure failures: $phase", body.contains("throw e"))
             assertTrue("Phase must not silently substitute an empty authoritative collection: $phase", !body.contains("getOrDefault(emptyList())"))
