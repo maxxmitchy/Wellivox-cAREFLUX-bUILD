@@ -679,7 +679,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Icon(
                                 imageVector = pair.second,
                                 contentDescription = null,
-                                tint = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (isSelected) CarefluxTheme.colors.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -687,7 +687,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 text = pair.first,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isSelected) CarefluxTheme.colors.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -1438,9 +1438,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                     contentPadding = PaddingValues(0.dp),
                                                     shape = RoundedCornerShape(6.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(12.dp))
+                                                    Icon(Icons.Filled.Check, contentDescription = null, tint = CarefluxTheme.colors.onPrimary, modifier = Modifier.size(12.dp))
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("Activate Access", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                                                    Text("Activate Access", color = CarefluxTheme.colors.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                                 }
                                             } else {
                                                 OutlinedButton(
@@ -2396,9 +2396,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
                             ) {
                                 if (isSaving) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.Black, strokeWidth = 2.dp)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = CarefluxTheme.colors.onPrimary, strokeWidth = 2.dp)
                                 } else {
-                                    Text("Apply Changes", color = Color.Black, fontWeight = FontWeight.Medium)
+                                    Text("Apply Changes", color = CarefluxTheme.colors.onPrimary, fontWeight = FontWeight.Medium)
                                 }
                             }
                         },
@@ -2501,7 +2501,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         selectedBranchForEdit = null
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
+                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = CarefluxTheme.colors.onPrimary)
                             ) {
                                 Text("Save Changes", fontWeight = FontWeight.Medium)
                             }
@@ -2667,7 +2667,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         selectedPharmacistForDelete = null
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White)
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = CarefluxTheme.colors.onError)
                             ) {
                                 Text("Delete", fontWeight = FontWeight.Medium)
                             }
@@ -2832,7 +2832,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
                             ) {
-                                Text("Save Settings", color = Color.Black, fontWeight = FontWeight.Medium)
+                                Text("Save Settings", color = CarefluxTheme.colors.onPrimary, fontWeight = FontWeight.Medium)
                             }
                         },
                         dismissButton = {
@@ -2952,7 +2952,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         text = lga,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (active) CarefluxTheme.colors.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -2977,7 +2977,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     text = cat.replace("Antimalarial", "Malaria").replace("Antihypertensive", "Hypertension").replace("Antidiabetic", "Diabetes").replace("Bronchodilator", "Asthma"),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (active) CarefluxTheme.colors.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -3046,7 +3046,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             val density = filteredAnalyticsCustomers.size
                             val (lbl, colorBg, colorText) = when {
                                 density > 35 -> Triple("EPIDEMIC", com.example.ui.theme.WarningRed.copy(alpha = 0.15f), com.example.ui.theme.WarningRed)
-                                density > 15 -> Triple("ELEVATED", Color(0xFFFF9800).copy(alpha = 0.15f), Color(0xFFFF9800))
+                                density > 15 -> Triple("ELEVATED", CarefluxTheme.colors.warning.copy(alpha = 0.15f), CarefluxTheme.colors.warning)
                                 else -> Triple("STABLE", TealPrimary.copy(alpha = 0.15f), TealPrimary)
                             }
                             Card(
@@ -3096,11 +3096,11 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             val ratio = count.toFloat() / totalTally.toFloat()
                             val barColor = when (cat) {
                                 "Antimalarial" -> TealPrimary
-                                "Antibiotic" -> Color(0xFF03A9F4)
+                                "Antibiotic" -> CarefluxTheme.colors.info
                                 "Antihypertensive" -> com.example.ui.theme.WarningRed
-                                "Antidiabetic" -> Color(0xFFFF9800)
-                                "Bronchodilator" -> Color(0xFF9C27B0)
-                                else -> Color(0xFF9E9E9E)
+                                "Antidiabetic" -> CarefluxTheme.colors.warning
+                                "Bronchodilator" -> CarefluxTheme.colors.clinicalReview
+                                else -> CarefluxTheme.colors.onSurfaceVariant
                             }
                             
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -3242,8 +3242,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Females: $females (${(femaleRatio * 100).toInt()}%)", fontSize = 11.sp, color = Color(0xFFE91E63), fontWeight = FontWeight.Medium)
-                            Text("Males: $males (${((1f - femaleRatio) * 100).toInt()}%)", fontSize = 11.sp, color = Color(0xFF2196F3), fontWeight = FontWeight.Medium)
+                            Text("Females: $females (${(femaleRatio * 100).toInt()}%)", fontSize = 11.sp, color = CarefluxTheme.colors.clinicalReview, fontWeight = FontWeight.Medium)
+                            Text("Males: $males (${((1f - femaleRatio) * 100).toInt()}%)", fontSize = 11.sp, color = CarefluxTheme.colors.info, fontWeight = FontWeight.Medium)
                         }
                         
                         Box(
@@ -3251,14 +3251,14 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 .fillMaxWidth()
                                 .height(14.dp)
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(Color(0xFF2196F3)) // blue background fills male
+                                .background(CarefluxTheme.colors.info) // blue background fills male
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(femaleRatio)
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(7.dp))
-                                    .background(Color(0xFFE91E63)) // pink bar fills female
+                                    .background(CarefluxTheme.colors.clinicalReview) // pink bar fills female
                             )
                         }
                     }
@@ -3377,7 +3377,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             label = { Text(catLabel, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = TealPrimary,
-                                selectedLabelColor = Color.Black
+                                selectedLabelColor = CarefluxTheme.colors.onPrimary
                             )
                         )
                     }
@@ -3885,7 +3885,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Sign & Execute DPA", color = Color.Black, fontWeight = FontWeight.Medium)
+                            Text("Sign & Execute DPA", color = CarefluxTheme.colors.onPrimary, fontWeight = FontWeight.Medium)
                         }
                     },
                     dismissButton = {
@@ -3949,7 +3949,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (actionType == "SUSPEND") MaterialTheme.colorScheme.error else TealPrimary,
-                        contentColor = if (actionType == "SUSPEND") MaterialTheme.colorScheme.onError else Color.Black
+                        contentColor = if (actionType == "SUSPEND") MaterialTheme.colorScheme.onError else CarefluxTheme.colors.onPrimary
                     ),
                     shape = RoundedCornerShape(8.dp)
                 ) {
