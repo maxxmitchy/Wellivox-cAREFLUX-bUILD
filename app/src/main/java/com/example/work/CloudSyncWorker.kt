@@ -177,28 +177,34 @@ class CloudSyncWorker(
             val isTerminalBranchValid = !isPinned || pinnedBranch.isNullOrBlank() || pinnedBranch == branchId || isSystemAdmin
 
 
-            // If branchId is resolved and user is authenticated & authorized, execute bi-directional synchronization
+            // If branchId is resolved and user is authenticated & authorized, execute
+            // either the lightweight outbox delivery or a full remote reconciliation.
             if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
-                syncBranchCustomersAndClinical(dao, repository, branchId, syncTime)
-                syncBranchLaboratoryRecords(dao, repository, branchId, syncTime)
-                syncBranchEngagements(dao, branchId, syncTime)
-                syncBranchInventoryAndTasks(dao, repository, branchId, syncTime, imageStorage)
-                syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
-                syncBranchProcurement(dao, repository, branchId, syncTime)
-                enqueueLegacyLedgerRowsForSync(dao, branchId, currentUserUid)
-                drainDurableOutbox(
-                    dao = dao, repository = repository, deviceId = deviceId, deviceModel = deviceModel,
-                    branchId = branchId, currentUserUid = currentUserUid, isSystemAdmin = isSystemAdmin,
-                    isPinned = isPinned, pinnedBranch = pinnedBranch, imageStorage = imageStorage,
-                    attemptedOutboxIdsThisRun = attemptedOutboxIdsThisRun
-                )
-                syncBranchLedgerEntries(dao, repository, branchId)
-                // Mark the branch's first full hydration only after every authoritative
-                // reconciliation phase has completed. Subsequent app launches can render
-                // Room immediately without repeating this broad catch-up pass.
-                CloudSyncScheduler.markInitialReconciliationComplete(applicationContext, branchId)
-                val pendingAfterLedgerSync = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
-                hasRetryableOutbox = pendingAfterLedgerSync.any { record ->
+                val outboxOnly = inputData.getString(CloudSyncScheduler.INPUT_SYNC_MODE) ==
+                    CloudSyncScheduler.MODE_OUTBOX_ONLY
+
+                if (!outboxOnly) {
+                    syncBranchCustomersAndClinical(dao, repository, branchId, syncTime)
+                    syncBranchLaboratoryRecords(dao, repository, branchId, syncTime)
+                    syncBranchEngagements(dao, branchId, syncTime)
+                    syncBranchInventoryAndTasks(dao, repository, branchId, syncTime, imageStorage)
+                    syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
+                    syncBranchProcurement(dao, repository, branchId, syncTime)
+                    enqueueLegacyLedgerRowsForSync(dao, branchId, currentUserUid)
+                    drainDurableOutbox(
+                        dao = dao, repository = repository, deviceId = deviceId, deviceModel = deviceModel,
+                        branchId = branchId, currentUserUid = currentUserUid, isSystemAdmin = isSystemAdmin,
+                        isPinned = isPinned, pinnedBranch = pinnedBranch, imageStorage = imageStorage,
+                        attemptedOutboxIdsThisRun = attemptedOutboxIdsThisRun
+                    )
+                    syncBranchLedgerEntries(dao, repository, branchId)
+                    // Mark the branch's first full hydration only after every authoritative
+                    // reconciliation phase has completed.
+                    CloudSyncScheduler.markInitialReconciliationComplete(applicationContext, branchId)
+                }
+
+                val pendingAfterSync = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
+                hasRetryableOutbox = pendingAfterSync.any { record ->
                     record.status == "PENDING" ||
                         (record.status == "FAILED" &&
                         record.errorMessage?.contains("Version conflict") != true &&
