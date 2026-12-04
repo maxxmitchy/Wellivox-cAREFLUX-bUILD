@@ -193,6 +193,10 @@ class CloudSyncWorker(
                     attemptedOutboxIdsThisRun = attemptedOutboxIdsThisRun
                 )
                 syncBranchLedgerEntries(dao, repository, branchId)
+                // Mark the branch's first full hydration only after every authoritative
+                // reconciliation phase has completed. Subsequent app launches can render
+                // Room immediately without repeating this broad catch-up pass.
+                CloudSyncScheduler.markInitialReconciliationComplete(applicationContext, branchId)
                 val pendingAfterLedgerSync = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
                 hasRetryableOutbox = pendingAfterLedgerSync.any { record ->
                     record.status == "PENDING" ||
