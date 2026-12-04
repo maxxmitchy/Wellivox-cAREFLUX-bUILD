@@ -274,10 +274,14 @@ class SyncUxTruthTest {
         val scheduler = sourceFile("src/main/java/com/example/work/CloudSyncScheduler.kt")
         assertTrue(scheduler.exists())
         val source = scheduler.readText()
-        assertTrue(source.contains("existingState"))
-        assertTrue(source.contains("WorkInfo.State.SUCCEEDED") || source.contains("ExistingWorkPolicy.REPLACE"))
-        assertTrue(source.contains("val active = existingState"))
-        assertTrue(source.contains("if (!active)"))
+        assertTrue(source.contains("getWorkInfosForUniqueWork(IMMEDIATE_WORK_NAME)"))
+        assertTrue(source.contains("val active = existing?.state == androidx.work.WorkInfo.State.ENQUEUED"))
+        assertTrue(source.contains("existing?.state == androidx.work.WorkInfo.State.RUNNING"))
+        assertTrue(source.contains("existing?.state == androidx.work.WorkInfo.State.BLOCKED"))
+        // SUCCEEDED, FAILED and CANCELLED are terminal, so active is false and a fresh
+        // manual full-reconciliation request can replace the completed unique work.
+        assertTrue(source.contains("if (!active || existing?.tags?.contains(MODE_OUTBOX_ONLY) == true)"))
+        assertTrue(source.contains("ExistingWorkPolicy.REPLACE"))
     }
 
     @Test
