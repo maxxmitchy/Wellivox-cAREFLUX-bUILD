@@ -71,6 +71,34 @@ data class IntentTargetDestination(
     val customerQuery: String?
 )
 
+internal fun resolveWorkspaceTab(
+    initialTab: String,
+    initialSubTab: String?,
+    initialTaskId: Long?,
+    isSystemAdmin: Boolean
+): String = when {
+    initialTab == "operations" || initialTab == "ai_tasks" -> "operations"
+    initialTab == "branch_team" && (
+        initialSubTab == "1" ||
+            initialSubTab == "ops_task_board" ||
+            (initialTaskId != null && initialTaskId > 0L)
+        ) -> "operations"
+    initialTab == "branch_team" -> "branch_team"
+    initialTab == "inventory" -> "inventory"
+    initialTab == "cart" -> "cart"
+    initialTab == "customers" -> "customers"
+    initialTab == "triage" || initialTab == "pharmacy_triage" -> "pharmacy_triage"
+    initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
+    initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
+    initialTab == "communication_workspace" -> "communication_workspace"
+    initialTab == "professional_inbox" -> "home"
+    initialTab == "procurement" -> "procurement"
+    initialTab == "rescue_marketplace" -> "rescue_marketplace"
+    initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
+    initialTab == "admin_dashboard" -> if (isSystemAdmin) "admin_dashboard" else "home"
+    else -> "home"
+}
+
 class MainActivity : ComponentActivity() {
     private val viewModel: PharmacyViewModel by viewModels {
         PharmacyViewModel.Factory(application)
@@ -492,24 +520,12 @@ fun PharmacyRootScreen(
         isSystemAdmin || currentRole == "Branch Manager" || currentRole == "Admin"
     }
 
-    val mappedInitialTab = when {
-        initialTab == "operations" || initialTab == "ai_tasks" -> "operations"
-        initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
-        initialTab == "branch_team" -> "branch_team"
-        initialTab == "inventory" -> "inventory"
-        initialTab == "cart" -> "cart"
-        initialTab == "customers" -> "customers"
-        initialTab == "triage" || initialTab == "pharmacy_triage" -> "pharmacy_triage"
-        initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
-        initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
-        initialTab == "communication_workspace" -> "communication_workspace"
-        initialTab == "professional_inbox" -> "home"
-        initialTab == "procurement" -> "procurement"
-        initialTab == "rescue_marketplace" -> "rescue_marketplace"
-        initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
-        initialTab == "admin_dashboard" -> if (isSystemAdmin) "admin_dashboard" else "home"
-        else -> "home"
-    }
+    val mappedInitialTab = resolveWorkspaceTab(
+        initialTab = initialTab,
+        initialSubTab = initialSubTab,
+        initialTaskId = initialTaskId,
+        isSystemAdmin = isSystemAdmin
+    )
     // Professional Inbox is intentionally outside the pharmacy workspace.
     // Pharmacy-affiliated users must not be able to enter it through the UI or
     // through an OPEN_TAB=professional_inbox notification/deep link.
@@ -519,27 +535,16 @@ fun PharmacyRootScreen(
     var highlightTaskId by remember { mutableStateOf<Long?>(initialTaskId) }
     var targetCustomerQuery by remember { mutableStateOf<String?>(initialCustomerQuery) }
 
-    LaunchedEffect(initialTab, initialSubTab, initialTaskId, initialCustomerQuery) {
+    LaunchedEffect(initialTab, initialSubTab, initialTaskId, initialCustomerQuery, isSystemAdmin) {
         if (!initialTab.isNullOrBlank()) {
-            activeTab = when {
-                initialTab == "professional_inbox" -> "home"
-                initialTab == "operations" || initialTab == "ai_tasks" -> "operations"
-                initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
-                initialTab == "branch_team" -> "branch_team"
-                initialTab == "inventory" -> "inventory"
-                initialTab == "cart" -> "cart"
-                initialTab == "customers" -> "customers"
-                initialTab == "triage" || initialTab == "pharmacy_triage" -> "pharmacy_triage"
-                initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
-                initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
-                initialTab == "communication_workspace" -> "communication_workspace"
-                initialTab == "professional_inbox" -> "home"
-                initialTab == "procurement" -> "procurement"
-                initialTab == "rescue_marketplace" -> "rescue_marketplace"
-                initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
-                initialTab == "admin_dashboard" -> if (isSystemAdmin) "admin_dashboard" else "home"
-                else -> "home"
-            }
+            // Re-evaluate privileged notification routes when the authoritative
+            // System Administrator profile finishes loading or is revoked.
+            activeTab = resolveWorkspaceTab(
+                initialTab = initialTab,
+                initialSubTab = initialSubTab,
+                initialTaskId = initialTaskId,
+                isSystemAdmin = isSystemAdmin
+            )
         }
         if (!initialSubTab.isNullOrBlank()) {
             activeSubTab = when (initialSubTab) {
