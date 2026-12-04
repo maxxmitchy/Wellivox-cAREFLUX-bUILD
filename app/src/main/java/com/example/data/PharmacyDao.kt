@@ -18,6 +18,28 @@ data class AuthoritativeSupplierReturnResult(
     val ledgerEntryId: Long
 )
 
+private fun requireTaskOutboxLineage(
+    task: OperationTask,
+    outbox: com.example.data.sync.SyncOutboxRecord,
+    expectedOperation: String
+) {
+    require(task.branchId.isNotBlank() && task.originatingUserUid.isNotBlank() &&
+        outbox.branchId.isNotBlank() && outbox.originatingUserUid.isNotBlank()
+    ) { "Operation task/outbox lineage missing" }
+    require(outbox.entityType == "TASK" &&
+        outbox.entityId == task.id.toString() &&
+        outbox.operationType == expectedOperation &&
+        outbox.branchId == task.branchId &&
+        outbox.originatingUserUid == task.originatingUserUid
+    ) { "Operation task/outbox identity or lineage mismatch" }
+    require(outbox.payloadJson.isNotBlank()) { "Operation task outbox payload is missing" }
+    val payload = org.json.JSONObject(outbox.payloadJson)
+    require(payload.optString("branchId") == task.branchId &&
+        payload.optString("originatingUserUid") == task.originatingUserUid &&
+        payload.optInt("id", -1) == task.id
+    ) { "Operation task outbox payload lineage mismatch" }
+}
+
 private fun normalizeInventoryOutboxRecord(
     record: com.example.data.sync.SyncOutboxRecord,
     item: InventoryItem
@@ -3147,16 +3169,26 @@ interface PharmacyDao {
 
     @Transaction
     suspend fun updateOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) {
-        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+        require(task.id > 0) { "Cannot update an operation task without a persisted ID" }
+        requireTaskOutboxLineage(task, outbox, "UPSERT")
+        val persisted = getOperationTaskById(task.id)
+            ?: throw IllegalStateException("Operation task with ID " + task.id + " no longer exists; refresh before retrying")
+        require(persisted.branchId == task.branchId &&
+            persisted.originatingUserUid == task.originatingUserUid
+        ) { "Operation task lineage changed; refusing cross-branch or cross-user update" }
         updateOperationTask(task)
         insertOutboxRecord(outbox)
     }
 
     @Transaction
     suspend fun deleteOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) {
-        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+        require(task.id > 0) { "Cannot delete an operation task without a persisted ID" }
+        requireTaskOutboxLineage(task, outbox, "DELETE")
+        val persisted = getOperationTaskById(task.id)
+            ?: throw IllegalStateException("Operation task with ID " + task.id + " no longer exists; refresh before retrying")
+        require(persisted.branchId == task.branchId &&
+            persisted.originatingUserUid == task.originatingUserUid
+        ) { "Operation task lineage changed; refusing cross-branch or cross-user deletion" }
         deleteOperationTask(task)
         insertOutboxRecord(outbox)
     }
