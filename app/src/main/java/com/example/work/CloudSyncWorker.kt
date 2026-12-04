@@ -220,6 +220,7 @@ class CloudSyncWorker(
                 )
                 Result.retry()
             } else {
+                CloudSyncScheduler.markLastSuccessfulSync(applicationContext)
                 Result.success()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
