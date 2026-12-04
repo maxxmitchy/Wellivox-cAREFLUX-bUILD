@@ -79,6 +79,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.OperationTask
 import com.example.data.Customer
 import com.example.data.InventoryItem
@@ -1319,88 +1321,150 @@ fun TaskVerificationDialog(
     var channel by remember { mutableStateOf("Phone Call") }
     var notes by remember { mutableStateOf("") }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        shape = CarefluxTheme.shapes.dialog,
-        title = {
-            Text(
-                text = "Verify Operational Completion",
-                style = CarefluxTheme.typography.cardTitle,
-                fontWeight = FontWeight.Medium
-            )
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .padding(horizontal = 16.dp),
+            shape = CarefluxTheme.shapes.dialog,
+            color = CarefluxTheme.colors.surface,
+            tonalElevation = 0.dp
+        ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Operational audit verification for \"${task.title}\".",
-                    style = CarefluxTheme.typography.bodySecondary,
-                    color = CarefluxTheme.colors.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "TASK VERIFICATION",
+                        style = CarefluxTheme.typography.taskStatus,
+                        color = CarefluxTheme.colors.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Confirm completion",
+                        style = CarefluxTheme.typography.cardTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                    Text(
+                        text = task.title,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-                Text("Verifier Name", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
-                OutlinedTextField(
-                    value = verifier,
-                    onValueChange = { verifier = it },
-                    placeholder = { Text("e.g., Pharm. Emeka or Staff ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
 
-                Text("Verification Channel", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp)
+                        .heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    listOf("Phone Call", "WhatsApp", "Counter", "Physical Count").forEach { ch ->
-                        val isSelected = channel == ch
-                        Box(
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "Verifier",
+                            style = CarefluxTheme.typography.metadata,
+                            fontWeight = FontWeight.Medium,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        OutlinedTextField(
+                            value = verifier,
+                            onValueChange = { verifier = it },
+                            placeholder = { Text("Name or staff ID") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("task_verification_verifier")
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "Verification channel",
+                            style = CarefluxTheme.typography.metadata,
+                            fontWeight = FontWeight.Medium,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
-                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                .clip(CarefluxTheme.shapes.button)
-                                .background(if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondaryContainer)
-                                .clickable { channel = ch }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
                         ) {
-                            Text(
-                                text = ch,
-                                style = CarefluxTheme.typography.metadata,
-                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurface
-                            )
+                            listOf("Phone Call", "WhatsApp", "Counter", "Physical Count").forEach { ch ->
+                                val isSelected = channel == ch
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                        .clip(CarefluxTheme.shapes.button)
+                                        .background(
+                                            if (isSelected) CarefluxTheme.colors.primary
+                                            else CarefluxTheme.colors.secondaryContainer
+                                        )
+                                        .clickable { channel = ch }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = ch,
+                                        style = CarefluxTheme.typography.metadata,
+                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                        color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurface
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
 
-                Text("Audit Notes / Confirmation Details", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    placeholder = { Text("e.g., Patient confirmed refill pick-up time, batch verified on shelf...") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "Verification notes",
+                            style = CarefluxTheme.typography.metadata,
+                            fontWeight = FontWeight.Medium,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        OutlinedTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            placeholder = { Text("Add the outcome or evidence (optional)") },
+                            minLines = 2,
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth().testTag("task_verification_notes")
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CarefluxSecondaryButton(
+                        text = "Cancel",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CarefluxButton(
+                        text = "Confirm",
+                        onClick = { onConfirm(verifier.ifBlank { "Duty Pharmacist" }, channel, notes) },
+                        enabled = true,
+                        modifier = Modifier.weight(1.2f)
+                    )
+                }
             }
-        },
-        confirmButton = {
-            CarefluxButton(
-                text = "Confirm Verification",
-                onClick = { onConfirm(verifier.ifBlank { "Duty Pharmacist" }, channel, notes) },
-                enabled = true
-            )
-        },
-        dismissButton = {
-            CarefluxSecondaryButton(
-                text = "Cancel",
-                onClick = onDismiss
-            )
         }
-    )
+    }
 }
 
 /**
