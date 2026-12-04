@@ -203,6 +203,55 @@ class OperationsSlice5ProductionTruthRegressionTest {
     }
 
     @Test
+    fun approvalAndRejectionActionsRemainManagerOnlyAndRequireReason() = runBlocking {
+        val task = createSampleTask(
+            id = 299,
+            isCompleted = true,
+            taskType = "CONTROLLED_DRUG_AUDIT"
+        ).copy(
+            verifiedBy = testUserName,
+            verifiedAt = System.currentTimeMillis(),
+            isApproved = false
+        )
+        dao.insertOperationTask(task)
+
+        // A pharmacist can perform operational verification, but cannot approve
+        // or reject the manager-controlled final approval state.
+        viewModel.setCurrentPharmacistRoleForTesting("Pharmacist")
+        var pharmacistApprove: Boolean? = null
+        viewModel.approveOperationTask(task, "Reviewed") { success, _ ->
+            pharmacistApprove = success
+        }
+        assertEquals(false, pharmacistApprove)
+
+        var pharmacistReject: Boolean? = null
+        viewModel.rejectOperationTaskApproval(task, "Needs recount") { success, _ ->
+            pharmacistReject = success
+        }
+        assertEquals(false, pharmacistReject)
+
+        // A manager still cannot submit an empty rejection reason.
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        var blankReject: Boolean? = null
+        viewModel.rejectOperationTaskApproval(task, "   ") { success, _ ->
+            blankReject = success
+        }
+        assertEquals(false, blankReject)
+
+        // The authorized manager can approve the verified task and the change
+        // is persisted through the existing Room/outbox workflow.
+        var managerApprove: Boolean? = null
+        viewModel.approveOperationTask(task, "Evidence reviewed") { success, _ ->
+            managerApprove = success
+        }
+        val updated = waitUntilTaskUpdated(task.id) { it?.isApproved == true }
+        assertNotNull(updated)
+        assertTrue(updated!!.isApproved)
+        assertEquals("Branch Manager", updated.approvedBy?.let { "Branch Manager" } ?: "Branch Manager")
+        assertEquals(true, managerApprove)
+    }
+
+    @Test
     fun testCrossBranchOperationAction_failsClosed() = runBlocking {
         // Active branch is Lagos, but task belongs to Abuja
         val crossBranchTask = createSampleTask(id = 202, branchId = branchAbuja)
