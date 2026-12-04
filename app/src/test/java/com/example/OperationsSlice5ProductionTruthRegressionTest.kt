@@ -247,7 +247,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
         val updated = waitUntilTaskUpdated(task.id) { it?.isApproved == true }
         assertNotNull(updated)
         assertTrue(updated!!.isApproved)
-        assertEquals("Branch Manager", updated.approvedBy?.let { "Branch Manager" } ?: "Branch Manager")
+        assertEquals(testUserName, updated.approvedBy)
         assertEquals(true, managerApprove)
     }
 
