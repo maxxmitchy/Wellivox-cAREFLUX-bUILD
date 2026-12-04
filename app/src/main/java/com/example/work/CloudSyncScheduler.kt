@@ -99,7 +99,7 @@ object CloudSyncScheduler {
             existing?.state == androidx.work.WorkInfo.State.RUNNING ||
             existing?.state == androidx.work.WorkInfo.State.BLOCKED
 
-        if (!active || existing?.inputData?.getString(INPUT_SYNC_MODE) == MODE_OUTBOX_ONLY) {
+        if (!active || existing?.tags?.contains(MODE_OUTBOX_ONLY) == true) {
             workManager.enqueueUniqueWork(
                 IMMEDIATE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
@@ -124,6 +124,7 @@ object CloudSyncScheduler {
         if (active) return
 
         val request = OneTimeWorkRequestBuilder<CloudSyncWorker>()
+            .addTag(MODE_OUTBOX_ONLY)
             .setInputData(
                 Data.Builder()
                     .putString(INPUT_SYNC_MODE, MODE_OUTBOX_ONLY)
