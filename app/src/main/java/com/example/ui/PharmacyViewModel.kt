@@ -11263,7 +11263,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                     if (finalBranchId.isNotEmpty() && finalBranchId != activeSyncBranchId) {
                                         activeSyncBranchId = finalBranchId
                                         setupBranchRealtimeSync(finalBranchId)
-                                        triggerImmediateSync()
+                                        if (!com.example.work.CloudSyncScheduler.hasCompletedInitialReconciliation(
+                                                getApplication<Application>(),
+                                                finalBranchId
+                                            )
+                                        ) {
+                                            // Cold install / new branch only: hydrate the local Room cache.
+                                            // Existing installations render cached Room data immediately;
+                                            // their remote catch-up remains periodic or user-requested.
+                                            triggerImmediateSync()
+                                        }
                                     }
                                 } catch (e: Exception) {
                                     android.util.Log.e("PharmacyViewModel", "Error initializing local user: ${e.localizedMessage}")
