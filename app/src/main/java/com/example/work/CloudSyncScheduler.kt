@@ -2,6 +2,7 @@ package com.example.work
 
 import android.content.Context
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -19,6 +20,8 @@ import java.util.concurrent.TimeUnit
 object CloudSyncScheduler {
     const val PERIODIC_WORK_NAME = "cloud_sync_periodic"
     const val IMMEDIATE_WORK_NAME = "cloud_sync_immediate"
+    const val INPUT_SYNC_MODE = "sync_mode"
+    const val MODE_OUTBOX_ONLY = "OUTBOX_ONLY"
     private const val SYNC_STATE_PREFS = "careflux_sync_state"
     private const val INITIAL_RECONCILIATION_PREFIX = "initial_reconciliation_complete_"
 
@@ -71,25 +74,54 @@ object CloudSyncScheduler {
             .setConstraints(networkConstraints())
             .build()
 
-        // Manual Sync is a user command. KEEP is correct for an already-active
-        // sync, but a terminal SUCCEEDED/FAILED/CANCELLED run must not block the
-        // next manual request from creating a fresh worker.
-        val existingState = workManager
+        // Manual Sync is a full reconciliation command. If an outbox-only run
+        // is active, replace it with the requested full pass; otherwise let an
+        // already-running full reconciliation finish without duplication.
+        val existing = workManager
             .getWorkInfosForUniqueWork(IMMEDIATE_WORK_NAME)
             .get()
             .firstOrNull()
-            ?.state
+        val active = existing?.state == androidx.work.WorkInfo.State.ENQUEUED ||
+            existing?.state == androidx.work.WorkInfo.State.RUNNING ||
+            existing?.state == androidx.work.WorkInfo.State.BLOCKED
 
-        val active = existingState == androidx.work.WorkInfo.State.ENQUEUED ||
-            existingState == androidx.work.WorkInfo.State.RUNNING ||
-            existingState == androidx.work.WorkInfo.State.BLOCKED
-
-        if (!active) {
+        if (!active || existing?.inputData?.getString(INPUT_SYNC_MODE) == MODE_OUTBOX_ONLY) {
             workManager.enqueueUniqueWork(
                 IMMEDIATE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
                 request
             )
         }
+    }
+
+    /**
+     * Local writes only need their durable outbox delivered. They must not
+     * trigger a broad download/reconciliation of every branch collection.
+     */
+    fun enqueueOutboxOnly(context: Context) {
+        val workManager = WorkManager.getInstance(context.applicationContext)
+        val existing = workManager
+            .getWorkInfosForUniqueWork(IMMEDIATE_WORK_NAME)
+            .get()
+            .firstOrNull()
+        val active = existing?.state == androidx.work.WorkInfo.State.ENQUEUED ||
+            existing?.state == androidx.work.WorkInfo.State.RUNNING ||
+            existing?.state == androidx.work.WorkInfo.State.BLOCKED
+        if (active) return
+
+        val request = OneTimeWorkRequestBuilder<CloudSyncWorker>()
+            .setInputData(
+                Data.Builder()
+                    .putString(INPUT_SYNC_MODE, MODE_OUTBOX_ONLY)
+                    .build()
+            )
+            .setConstraints(networkConstraints())
+            .build()
+
+        workManager.enqueueUniqueWork(
+            IMMEDIATE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 }
