@@ -9,6 +9,30 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal const val MAX_INVENTORY_IMAGE_BYTES: Long = 12L * 1024L * 1024L
+
+internal fun validateInventoryImageUpload(
+    contentType: String?,
+    sizeBytes: Long?
+): Result<String> {
+    val normalizedType = contentType
+        ?.substringBefore(';')
+        ?.trim()
+        ?.lowercase()
+        .orEmpty()
+    val allowedTypes = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
+    if (normalizedType !in allowedTypes) {
+        return Result.failure(IllegalArgumentException("Unsupported inventory image content type."))
+    }
+    if (sizeBytes != null && sizeBytes == 0L) {
+        return Result.failure(IllegalArgumentException("Inventory image is empty."))
+    }
+    if (sizeBytes != null && sizeBytes > MAX_INVENTORY_IMAGE_BYTES) {
+        return Result.failure(IllegalArgumentException("Inventory image exceeds the 12 MiB upload limit."))
+    }
+    return Result.success(normalizedType)
+}
+
 internal interface InventoryImageStorage {
     suspend fun uploadLocalImage(
         localUri: String,
@@ -72,9 +96,11 @@ internal class FirebaseInventoryImageStorage(
         val reference = FirebaseStorage.getInstance()
             .reference
             .child(InventoryImageSync.storagePath(branchId, globalId))
-        val contentType = context.contentResolver.getType(uri)
-            ?.takeIf { it.startsWith("image/", ignoreCase = true) }
-            ?: "image/jpeg"
+        val detectedContentType = context.contentResolver.getType(uri) ?: "image/jpeg"
+        val sizeBytes = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+            descriptor.length.takeIf { it >= 0L }
+        }
+        val contentType = validateInventoryImageUpload(detectedContentType, sizeBytes).getOrThrow()
         val metadata = StorageMetadata.Builder().setContentType(contentType).build()
         reference.putFile(uri, metadata).awaitTask()
         reference.downloadUrl.awaitTask().toString()
