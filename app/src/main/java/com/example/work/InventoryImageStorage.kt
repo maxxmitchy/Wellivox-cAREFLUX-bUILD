@@ -9,7 +9,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal const val MAX_INVENTORY_IMAGE_BYTES: Long = 12L * 1024L * 1024L
+internal const val MAX_INVENTORY_IMAGE_BYTES: Long = 9L * 1024L * 1024L
 
 internal fun validateInventoryImageUpload(
     contentType: String?,
@@ -28,7 +28,7 @@ internal fun validateInventoryImageUpload(
         return Result.failure(IllegalArgumentException("Inventory image is empty."))
     }
     if (sizeBytes != null && sizeBytes > MAX_INVENTORY_IMAGE_BYTES) {
-        return Result.failure(IllegalArgumentException("Inventory image exceeds the 12 MiB upload limit."))
+        return Result.failure(IllegalArgumentException("Inventory image exceeds the 9 MiB upload limit."))
     }
     return Result.success(normalizedType)
 }
