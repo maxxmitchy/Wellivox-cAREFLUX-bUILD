@@ -740,4 +740,137 @@ class InventoryTransactionIntegrityCorrectionTest {
         assertEquals("A stale retry must not overwrite the committed price", 650.0, afterRetryItem.price, 0.0)
         assertEquals("A stale retry must not create extra outbox records", 2, afterRetryOutboxes.size)
     }
+
+    /**
+     * TEST 11 — REPLENISHMENT DECISION IS ATOMIC AND SINGLE-COMMIT
+     * The branch preference, completed review task and both outbox records commit together.
+     */
+    @Test
+    fun testReplenishmentDecisionCommitsInventoryTaskAndOutboxesAtomically() {
+        val dao = database.pharmacyDao()
+        val item = InventoryItem(
+            id = 602,
+            globalId = "inventory-restock-602",
+            name = "Losartan",
+            dosage = "50mg",
+            stockQuantity = 18,
+            minRequiredStock = 8,
+            category = "Antihypertensive",
+            price = 900.0,
+            branchId = "branch-lagos-central",
+            originatingUserUid = "user-pharmacist-001"
+        )
+        val persistedTask = runBlocking {
+            dao.insertInventoryItem(item)
+            val id = dao.insertOperationTask(
+                OperationTask(
+                    title = "Review Losartan replenishment",
+                    description = "Choose the branch replenishment policy.",
+                    urgency = "Medium",
+                    category = "Inventory",
+                    branchId = item.branchId,
+                    originatingUserUid = item.originatingUserUid,
+                    inventoryItemId = item.id,
+                    inventoryItemGlobalId = item.globalId,
+                    taskType = "RESTOCK_DECISION",
+                    taskGlobalId = "restock-task-602"
+                )
+            ).toInt()
+            dao.getOperationTaskById(id)!!
+        }
+        val updatedItem = item.copy(replenishmentIntent = "DO_NOT_RESTOCK")
+        val updatedTask = persistedTask.copy(
+            isCompleted = true,
+            verifiedBy = "Pharm. Emeka",
+            verificationNotes = "Branch has adequate stock coverage.",
+            verifiedAt = System.currentTimeMillis()
+        )
+        val transactionId = "RESTOCK_DECISION_" + persistedTask.taskGlobalId + "_test"
+        val inventoryOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = item.branchId,
+            entityType = "INVENTORY",
+            entityId = item.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = JSONObject(
+                mapOf(
+                    "id" to updatedItem.id,
+                    "globalId" to updatedItem.globalId,
+                    "branchId" to updatedItem.branchId,
+                    "originatingUserUid" to updatedItem.originatingUserUid,
+                    "replenishmentIntent" to updatedItem.replenishmentIntent
+                )
+            ).toString(),
+            clientTransactionId = transactionId,
+            originatingUserUid = item.originatingUserUid
+        )
+        val taskOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = updatedTask.branchId,
+            entityType = "TASK",
+            entityId = updatedTask.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = JSONObject(
+                mapOf(
+                    "id" to updatedTask.id,
+                    "taskGlobalId" to updatedTask.taskGlobalId,
+                    "isCompleted" to updatedTask.isCompleted,
+                    "branchId" to updatedTask.branchId,
+                    "originatingUserUid" to updatedTask.originatingUserUid
+                )
+            ).toString(),
+            clientTransactionId = transactionId,
+            originatingUserUid = updatedTask.originatingUserUid
+        )
+
+        runBlocking {
+            dao.resolveReplenishmentDecisionWithOutboxes(
+                updatedItem, inventoryOutbox, updatedTask, taskOutbox
+            )
+        }
+
+        val committedItem = runBlocking { dao.getInventoryItemByIdAndBranch(item.id, item.branchId) }!!
+        val committedTask = runBlocking { dao.getOperationTaskById(persistedTask.id) }!!
+        val committedOutboxes = runBlocking { dao.getOutboxRecordsForBranch(item.branchId).first() }
+            .filter { it.clientTransactionId == transactionId }
+        assertEquals("DO_NOT_RESTOCK", committedItem.replenishmentIntent)
+        assertTrue("Replenishment review task must complete in the same transaction", committedTask.isCompleted)
+        assertEquals(2, committedOutboxes.size)
+        assertEquals(setOf("INVENTORY", "TASK"), committedOutboxes.map { it.entityType }.toSet())
+
+        val retryId = transactionId + "_retry"
+        val staleItem = committedItem.copy(replenishmentIntent = "ACTIVE")
+        val staleInventoryOutbox = inventoryOutbox.copy(
+            outboxId = java.util.UUID.randomUUID().toString(),
+            payloadJson = JSONObject(
+                mapOf(
+                    "id" to staleItem.id,
+                    "globalId" to staleItem.globalId,
+                    "branchId" to staleItem.branchId,
+                    "originatingUserUid" to staleItem.originatingUserUid,
+                    "replenishmentIntent" to staleItem.replenishmentIntent
+                )
+            ).toString(),
+            clientTransactionId = retryId
+        )
+        val staleTaskOutbox = taskOutbox.copy(
+            outboxId = java.util.UUID.randomUUID().toString(),
+            clientTransactionId = retryId
+        )
+        var retryRejected = false
+        try {
+            runBlocking {
+                dao.resolveReplenishmentDecisionWithOutboxes(
+                    staleItem, staleInventoryOutbox, committedTask, staleTaskOutbox
+                )
+            }
+        } catch (_: IllegalArgumentException) {
+            retryRejected = true
+        }
+
+        val afterRetryItem = runBlocking { dao.getInventoryItemByIdAndBranch(item.id, item.branchId) }!!
+        val afterRetryOutboxes = runBlocking { dao.getOutboxRecordsForBranch(item.branchId).first() }
+            .filter { it.clientTransactionId == transactionId || it.clientTransactionId == retryId }
+        assertTrue("A repeated replenishment decision must be rejected", retryRejected)
+        assertEquals("A stale retry must not overwrite the saved replenishment policy", "DO_NOT_RESTOCK", afterRetryItem.replenishmentIntent)
+        assertEquals("A stale retry must not create additional outbox records", 2, afterRetryOutboxes.size)
+    }
 }
