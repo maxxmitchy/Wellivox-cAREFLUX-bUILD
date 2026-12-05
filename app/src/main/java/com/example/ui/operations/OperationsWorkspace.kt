@@ -545,7 +545,8 @@ fun OperationsWorkspace(
                         onRejectTask = { task -> taskForRejectDialog = task },
                         onReassignTask = { task -> taskForReassignDialog = task },
                         onEscalateTask = onEscalateTaskAction,
-                        onDeleteTask = { task -> taskForDeleteConfirm = task }
+                        onDeleteTask = { task -> taskForDeleteConfirm = task },
+                         onAddToOrderTask = { task -> taskForRestockOrder = task }
                     )
                 }
 
@@ -571,6 +572,7 @@ fun OperationsWorkspace(
                         onReassignTask = { task -> taskForReassignDialog = task },
                         onEscalateTask = onEscalateTaskAction,
                         onDeleteTask = { task -> taskForDeleteConfirm = task },
+                         onAddToOrderTask = { task -> taskForRestockOrder = task },
                         onClearHighlight = {
                             highlightedTaskId = null
                             onClearDeepLink?.invoke()
