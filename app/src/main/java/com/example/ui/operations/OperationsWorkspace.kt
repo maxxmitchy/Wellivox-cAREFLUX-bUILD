@@ -692,7 +692,11 @@ fun OperationsWorkspace(
             },
             confirmButton = {
                 Button(
-                    onClick = { viewModel.claimOperationTask(task, activeStaffName) },
+                    onClick = {
+                        viewModel.claimOperationTask(task, activeStaffName) { claimed ->
+                            if (claimed) taskForClaimConfirm = null
+                        }
+                    },
                     enabled = !isClaiming
                 ) {
                     Text(if (isClaiming) "Taking task…" else "Take task")
