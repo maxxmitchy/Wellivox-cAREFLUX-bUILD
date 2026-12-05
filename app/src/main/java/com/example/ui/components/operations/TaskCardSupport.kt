@@ -219,12 +219,15 @@ fun formatTaskContextMetricChip(
     patient: Customer?,
     activeBatchCount: Int
 ): String? {
-    task.verifiedStockVariance?.let { variance ->
+    val verifiedSystem = task.verifiedSystemQuantity?.takeIf { it >= 0 }
+    val verifiedCount = task.verifiedCountedQuantity?.takeIf { it >= 0 }
+    if (verifiedSystem != null && verifiedCount != null) {
+        val variance = verifiedCount - verifiedSystem
         val signed = if (variance > 0) "+$variance" else variance.toString()
         return "Net change $signed"
     }
-    task.verifiedCountedQuantity?.let { counted ->
-        return "Counted $counted units"
+    if (verifiedCount != null) {
+        return "Counted $verifiedCount units"
     }
     val batchEvidence = parseVerifiedBatchEvidence(task.verifiedBatchCountsJson)
     if (batchEvidence.isNotEmpty()) {
