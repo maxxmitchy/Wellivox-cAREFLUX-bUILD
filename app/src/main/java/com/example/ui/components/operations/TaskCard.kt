@@ -400,7 +400,6 @@ fun CarefluxTaskCard(
                         .testTag("${testTag}_action_footer"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = buildAnnotatedString {
@@ -520,13 +519,7 @@ fun CarefluxTaskCard(
                             Surface(
                                 onClick = {
                                     when {
-                                        isManagerReview -> {
-                                            if (!isExpanded) {
-                                                isExpanded = true
-                                            } else if (onApproveClick != null) {
-                                                onApproveClick(task)
-                                            }
-                                        }
+                                        isManagerReview -> onApproveClick?.invoke(task)
                                         canClaim -> onClaimClick?.invoke(task)
                                         onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
                                         onVerifyClick != null -> showVerificationSheet = true
