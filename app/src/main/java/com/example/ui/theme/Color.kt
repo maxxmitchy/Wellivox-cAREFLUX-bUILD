@@ -32,10 +32,15 @@ data class CarefluxColors(
     val surfaceVariant: Color,
     val onSurfaceVariant: Color,
     val surfaceSubtle: Color,
+    val surfaceMetric: Color,
+    val liveIndicator: Color,
 
     val outline: Color,
     val outlineVariant: Color,
     val divider: Color,
+
+    val badgeBlue: Color,
+    val badgeBlueContainer: Color,
 
     // --- Operational & Semantic Feedback ---
     val success: Color,
@@ -140,58 +145,63 @@ data class CarefluxColors(
 )
 
 val CarefluxLightColors = CarefluxColors(
-    primary = Color(0xFF0D9488), // High-contrast clinical medical teal
+    primary = Color(0xFF087F78), // Clinical teal from Careflux reference (--teal)
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCCFBF1), // Soft mint teal container
-    onPrimaryContainer = Color(0xFF115E59), // Deep high-contrast teal text
+    primaryContainer = Color(0xFFE5F5F2), // Soft mint teal container (--teal-soft)
+    onPrimaryContainer = Color(0xFF087F78),
 
-    secondary = Color(0xFFF1F5F9), // Slate 100
-    onSecondary = Color(0xFF1E293B),
-    secondaryContainer = Color(0xFFE2E8F0),
-    onSecondaryContainer = Color(0xFF334155),
+    secondary = Color(0xFFF4F7F7),
+    onSecondary = Color(0xFF172B2B),
+    secondaryContainer = Color(0xFFE3EBEA),
+    onSecondaryContainer = Color(0xFF172B2B),
 
-    tertiary = Color(0xFF1E293B),
+    tertiary = Color(0xFF172B2B),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE0E7FF),
-    onTertiaryContainer = Color(0xFF3730A3),
+    tertiaryContainer = Color(0xFFEDF3FC),
+    onTertiaryContainer = Color(0xFF315F9D),
 
-    background = Color(0xFFF8FAFC), // Slate 50
-    onBackground = Color(0xFF0F172A),
+    background = Color(0xFFF4F7F7), // Clean slate background (--bg)
+    onBackground = Color(0xFF172B2B), // Primary ink (--ink)
 
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF475569),
-    surfaceSubtle = Color(0xFFF8FAFC),
+    surface = Color(0xFFFFFFFF), // Card surface (--surface)
+    onSurface = Color(0xFF172B2B),
+    surfaceVariant = Color(0xFFF4F7F7),
+    onSurfaceVariant = Color(0xFF6C7D7C), // Muted text (--muted)
+    surfaceSubtle = Color(0xFFF6F9F8),
+    surfaceMetric = Color(0xFFF6F9F8), // Snapshot tile surface
+    liveIndicator = Color(0xFF20A58E), // Active live dot
 
-    outline = Color(0xFFE2E8F0),
-    outlineVariant = Color(0xFFCBD5E1),
-    divider = Color(0xFFE2E8F0),
+    outline = Color(0xFFE3EBEA), // Hairline card border (--line)
+    outlineVariant = Color(0xFFE3EBEA),
+    divider = Color(0xFFE3EBEA),
+
+    badgeBlue = Color(0xFF315F9D),
+    badgeBlueContainer = Color(0xFFEDF3FC),
 
     // Feedback
-    success = Color(0xFF16A34A), // Forest green
+    success = Color(0xFF087F78),
     onSuccess = Color(0xFFFFFFFF),
-    successContainer = Color(0xFFDCFCE7),
-    onSuccessContainer = Color(0xFF14532D),
-    successBorder = Color(0xFF86EFAC),
+    successContainer = Color(0xFFE5F5F2),
+    onSuccessContainer = Color(0xFF087F78),
+    successBorder = Color(0xFFB7E4DC),
 
-    warning = Color(0xFFD97706), // Amber
+    warning = Color(0xFFA8610A), // Warm amber (--amber)
     onWarning = Color(0xFFFFFFFF),
-    warningContainer = Color(0xFFFEF3C7),
-    onWarningContainer = Color(0xFF78350F),
-    warningBorder = Color(0xFFFCD34D),
+    warningContainer = Color(0xFFFFF4DF), // Soft amber (--amber-soft)
+    onWarningContainer = Color(0xFFA8610A),
+    warningBorder = Color(0xFFF2D49B),
 
-    error = Color(0xFFDC2626), // Crimson
+    error = Color(0xFFB33C38), // Clinical crimson (--red)
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF7F1D1D),
-    errorBorder = Color(0xFFFCA5A5),
+    errorContainer = Color(0xFFFFF0EF), // Soft red (--red-soft)
+    onErrorContainer = Color(0xFFB33C38),
+    errorBorder = Color(0xFFF3C4C2),
 
-    info = Color(0xFF0284C7), // Sky blue
+    info = Color(0xFF315F9D), // Calm clinical blue (--blue)
     onInfo = Color(0xFFFFFFFF),
-    infoContainer = Color(0xFFE0F2FE),
-    onInfoContainer = Color(0xFF075985),
-    infoBorder = Color(0xFF7DD3FC),
+    infoContainer = Color(0xFFEDF3FC), // Soft blue (--blue-soft)
+    onInfoContainer = Color(0xFF315F9D),
+    infoBorder = Color(0xFFBFD4F2),
 
     // Clinical (Distinct: Review is deep indigo/amber, Critical is saturated crimson with dark text)
     clinicalSafe = Color(0xFF16A34A),
@@ -294,10 +304,15 @@ val CarefluxDarkColors = CarefluxColors(
     surfaceVariant = Color(0xFF1E293B),
     onSurfaceVariant = Color(0xFF94A3B8),
     surfaceSubtle = Color(0xFF0F172A),
+    surfaceMetric = Color(0xFF172233),
+    liveIndicator = Color(0xFF2DD4BF),
 
     outline = Color(0xFF1E293B),
     outlineVariant = Color(0xFF334155),
     divider = Color(0xFF1E293B),
+
+    badgeBlue = Color(0xFF93C5FD),
+    badgeBlueContainer = Color(0x33315F9D),
 
     // Feedback
     success = Color(0xFF00FA9A),
@@ -404,7 +419,7 @@ val CarefluxDarkColors = CarefluxColors(
 val LocalCarefluxColors = staticCompositionLocalOf { CarefluxLightColors }
 
 object AppThemeManager {
-    var isDark by androidx.compose.runtime.mutableStateOf(true)
+    var isDark by androidx.compose.runtime.mutableStateOf(false)
 
     fun toggleTheme() {
         isDark = !isDark

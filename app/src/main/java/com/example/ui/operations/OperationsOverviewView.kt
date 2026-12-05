@@ -106,12 +106,18 @@ fun OperationsOverviewView(
         (criticalTasks + overdueTasks + awaitingApprovalTasks).distinctBy { it.id }.take(5)
     }
 
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isTwoColumn = maxWidth >= 600.dp
+        val urgentRows = remember(urgentItems, isTwoColumn) {
+            if (isTwoColumn) urgentItems.chunked(2) else urgentItems.map { listOf(it) }
+        }
+
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("operations_overview_view"),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // --- 1. Top Operational Status Bar ---
         item {
@@ -453,31 +459,47 @@ fun OperationsOverviewView(
                 }
             }
         } else {
-            items(urgentItems, key = { it.id }) { task ->
-                val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
-                    customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId }.singleOrNull()
+            items(
+                items = urgentRows,
+                key = { row -> row.joinToString("_") { it.id.toString() } }
+            ) { rowTasks ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    rowTasks.forEach { task ->
+                        val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
+                            customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId }.singleOrNull()
+                        }
+                        CarefluxTaskCard(
+                            task = task,
+                            patient = linkedPatient,
+                            onPatientClick = onNavigateToPatient,
+                            modifier = Modifier.weight(1f),
+                            currentUserId = currentUserId,
+                            isUserSupervisor = isManager,
+                            isBranchAssigned = isBranchAssigned,
+                            onClaimClick = onClaimTask,
+                            onVerifyComplianceClick = onVerifyComplianceTask,
+                            onApproveClick = onApproveTask,
+                            onRejectClick = onRejectTask,
+                            onReassignClick = onReassignTask,
+                            onEscalateClick = onEscalateTask,
+                            onDeleteClick = if (isManager) onDeleteTask else null,
+                            testTag = "urgent_task_card_${task.id}"
+                        )
+                    }
+                    if (isTwoColumn && rowTasks.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
-                CarefluxTaskCard(
-                    task = task,
-                    patient = linkedPatient,
-                    onPatientClick = onNavigateToPatient,
-                    currentUserId = currentUserId,
-                    isUserSupervisor = isManager,
-                    isBranchAssigned = isBranchAssigned,
-                    onClaimClick = onClaimTask,
-                    onVerifyComplianceClick = onVerifyComplianceTask,
-                    onApproveClick = onApproveTask,
-                    onRejectClick = onRejectTask,
-                    onReassignClick = onReassignTask,
-                    onEscalateClick = onEscalateTask,
-                    onDeleteClick = if (isManager) onDeleteTask else null,
-                    testTag = "urgent_task_card_${task.id}"
-                )
             }
         }
         item {
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
     }
 }
 

@@ -85,12 +85,18 @@ fun OperationsAuditsView(
         "$ratioPct%"
     }
 
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isTwoColumn = maxWidth >= 600.dp
+        val auditRows = remember(verificationTasks, isTwoColumn) {
+            if (isTwoColumn) verificationTasks.chunked(2) else verificationTasks.map { listOf(it) }
+        }
+
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("operations_audits_view"),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         // --- 1. Rolling 14-Day Cycle Count Dashboard ---
         item {
@@ -347,25 +353,40 @@ fun OperationsAuditsView(
                 }
             }
         } else {
-            items(verificationTasks, key = { it.id }) { task ->
-                val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
-                    customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId }.singleOrNull()
+            items(
+                items = auditRows,
+                key = { row -> row.joinToString("_") { it.id.toString() } }
+            ) { rowTasks ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    rowTasks.forEach { task ->
+                        val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
+                            customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId }.singleOrNull()
+                        }
+                        CarefluxTaskCard(
+                            task = task,
+                            patient = linkedPatient,
+                            onPatientClick = onNavigateToPatient,
+                            modifier = Modifier.weight(1f),
+                            currentUserId = currentUserId,
+                            isUserSupervisor = isManager,
+                            isBranchAssigned = isBranchAssigned,
+                            onVerifyComplianceClick = onVerifyComplianceTask,
+                            onApproveClick = onApproveTask,
+                            onRejectClick = onRejectTask,
+                            onReassignClick = onReassignTask,
+                            onEscalateClick = onEscalateTask,
+                            onDeleteClick = if (isManager) onDeleteTask else null,
+                            testTag = "audit_task_card_${task.id}"
+                        )
+                    }
+                    if (isTwoColumn && rowTasks.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
-                CarefluxTaskCard(
-                    task = task,
-                    patient = linkedPatient,
-                    onPatientClick = onNavigateToPatient,
-                    currentUserId = currentUserId,
-                    isUserSupervisor = isManager,
-                    isBranchAssigned = isBranchAssigned,
-                    onVerifyComplianceClick = onVerifyComplianceTask,
-                    onApproveClick = onApproveTask,
-                    onRejectClick = onRejectTask,
-                    onReassignClick = onReassignTask,
-                    onEscalateClick = onEscalateTask,
-                    onDeleteClick = if (isManager) onDeleteTask else null,
-                    testTag = "audit_task_card_${task.id}"
-                )
             }
         }
 
@@ -376,5 +397,6 @@ fun OperationsAuditsView(
             Spacer(modifier = Modifier.height(24.dp))
         }
 
+    }
     }
 }

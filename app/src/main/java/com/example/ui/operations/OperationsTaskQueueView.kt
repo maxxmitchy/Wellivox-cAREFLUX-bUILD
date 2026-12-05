@@ -72,6 +72,7 @@ fun OperationsTaskQueueView(
 ) {
     val context = LocalContext.current
     val claimingTaskIds by viewModel.claimingTaskIds.collectAsState()
+    val inventoryBatches by viewModel.inventoryBatches.collectAsState()
     var selectedFilterKey by remember { mutableStateOf("all") } // all, my_tasks, unassigned, verification, overdue, approvals, resolved
     var sortMode by remember { mutableIntStateOf(0) } // 0 = Latest First, 1 = Urgency Priority, 2 = Near Due / SLA
     var searchQuery by remember { mutableStateOf("") }
@@ -160,23 +161,29 @@ fun OperationsTaskQueueView(
 
     val listState = rememberLazyListState()
 
-    // Auto-scroll to highlighted task
-    LaunchedEffect(highlightTaskId, sortedTasks) {
-        if (highlightTaskId != null && highlightTaskId > 0L) {
-            val idx = sortedTasks.indexOfFirst { it.id.toLong() == highlightTaskId }
-            if (idx >= 0) {
-                listState.animateScrollToItem(idx)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isTwoColumn = maxWidth >= 600.dp
+        val taskRows = remember(sortedTasks, isTwoColumn) {
+            if (isTwoColumn) sortedTasks.chunked(2) else sortedTasks.map { listOf(it) }
+        }
+
+        // Auto-scroll to highlighted task
+        LaunchedEffect(highlightTaskId, taskRows) {
+            if (highlightTaskId != null && highlightTaskId > 0L) {
+                val idx = taskRows.indexOfFirst { row -> row.any { it.id.toLong() == highlightTaskId } }
+                if (idx >= 0) {
+                    listState.animateScrollToItem(idx + 1)
+                }
             }
         }
-    }
 
     LazyColumn(
         state = listState,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("operations_task_queue_view"),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         // --- 1. Search & Filter Bar ---
         item {
@@ -794,51 +801,79 @@ fun OperationsTaskQueueView(
                 }
             }
         } else {
-            items(sortedTasks, key = { it.id }) { task ->
-                val isTargeted = highlightTaskId != null && task.id.toLong() == highlightTaskId
+            items(
+                items = taskRows,
+                key = { row -> row.joinToString("_") { it.id.toString() } }
+            ) { rowTasks ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    rowTasks.forEach { task ->
+                        val isTargeted = highlightTaskId != null && task.id.toLong() == highlightTaskId
 
-                val linkedInventoryItem = remember(task.inventoryItemGlobalId, task.inventoryItemId, task.branchId, inventoryItems) {
-                    val branchItems = inventoryItems.filter { it.branchId == task.branchId }
-                    val globalId = task.inventoryItemGlobalId?.trim().orEmpty()
-                    if (globalId.isNotBlank()) {
-                        branchItems.filter { it.globalId == globalId }.singleOrNull()
-                    } else {
-                        val localId = task.inventoryItemId
-                        if (localId != null && localId > 0) branchItems.filter { it.id == localId }.singleOrNull() else null
+                        val linkedInventoryItem = remember(task.inventoryItemGlobalId, task.inventoryItemId, task.branchId, inventoryItems) {
+                            val branchItems = inventoryItems.filter { it.branchId == task.branchId }
+                            val globalId = task.inventoryItemGlobalId?.trim().orEmpty()
+                            if (globalId.isNotBlank()) {
+                                branchItems.filter { it.globalId == globalId }.singleOrNull()
+                            } else {
+                                val localId = task.inventoryItemId
+                                if (localId != null && localId > 0) branchItems.filter { it.id == localId }.singleOrNull() else null
+                            }
+                        }
+
+                        val activeBatchCount = remember(linkedInventoryItem?.id, linkedInventoryItem?.globalId, task.branchId, inventoryBatches) {
+                            if (linkedInventoryItem == null) 0
+                            else inventoryBatches.count { batch ->
+                                batch.branchId == task.branchId &&
+                                    batch.status == com.example.data.BatchStatus.ACTIVE &&
+                                    (
+                                        (linkedInventoryItem.globalId.isNotBlank() && batch.inventoryItemGlobalId == linkedInventoryItem.globalId) ||
+                                            batch.inventoryItemId == linkedInventoryItem.id
+                                    )
+                            }
+                        }
+
+                        val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
+                            customers.filter {
+                                !task.patientGlobalId.isNullOrBlank() &&
+                                    it.globalId == task.patientGlobalId
+                            }.singleOrNull()
+                        }
+
+                        CarefluxTaskCard(
+                            task = task,
+                            inventoryItem = linkedInventoryItem,
+                            patient = linkedPatient,
+                            onPatientClick = onNavigateToPatient,
+                            modifier = Modifier.weight(1f),
+                            currentUserId = currentUserId,
+                            isHighlighted = isTargeted,
+                            isUnassigned = task.assignedToUid.isNullOrBlank() &&
+                                (task.assignedToName.isNullOrBlank() ||
+                                    task.assignedToName.equals("All Staff", ignoreCase = true) ||
+                                    task.assignedToName.equals("Unassigned", ignoreCase = true)),
+                            isTaskBeingClaimed = task.id in claimingTaskIds,
+                            isUserSupervisor = isManager,
+                            isBranchAssigned = isBranchAssigned,
+                            onClaimClick = onClaimTask,
+                            onVerifyComplianceClick = onVerifyComplianceTask,
+                            onApproveClick = onApproveTask,
+                            onRejectClick = onRejectTask,
+                            onReassignClick = onReassignTask,
+                            onEscalateClick = onEscalateTask,
+                            onDeleteClick = if (isManager) onDeleteTask else null,
+                            onClearHighlight = onClearHighlight,
+                            testTag = "task_queue_card_${task.id}",
+                            activeBatchCount = activeBatchCount
+                        )
+                    }
+                    if (isTwoColumn && rowTasks.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-
-                val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
-                    customers.filter {
-                        !task.patientGlobalId.isNullOrBlank() &&
-                            it.globalId == task.patientGlobalId
-                    }.singleOrNull()
-                }
-
-                CarefluxTaskCard(
-                    task = task,
-                    inventoryItem = linkedInventoryItem,
-                    patient = linkedPatient,
-                    onPatientClick = onNavigateToPatient,
-                    currentUserId = currentUserId,
-                    isHighlighted = isTargeted,
-                    isUnassigned = task.assignedToUid.isNullOrBlank() &&
-                        (task.assignedToName.isNullOrBlank() ||
-                            task.assignedToName.equals("All Staff", ignoreCase = true) ||
-                            task.assignedToName.equals("Unassigned", ignoreCase = true)),
-                    isTaskBeingClaimed = task.id in claimingTaskIds,
-                    isUserSupervisor = isManager,
-                    isBranchAssigned = isBranchAssigned,
-                    onClaimClick = onClaimTask,
-                    onVerifyComplianceClick = onVerifyComplianceTask,
-                    onApproveClick = onApproveTask,
-                    onRejectClick = onRejectTask,
-                    onReassignClick = onReassignTask,
-                    onEscalateClick = onEscalateTask,
-                    onDeleteClick = if (isManager) onDeleteTask else null,
-                    onClearHighlight = onClearHighlight,
-                    testTag = "task_queue_card_${task.id}"
-                )
             }
         }
         // Bottom clearance above app navigation.
@@ -846,6 +881,7 @@ fun OperationsTaskQueueView(
             Spacer(modifier = Modifier.height(88.dp))
         }
 
+    }
     }
 }
 

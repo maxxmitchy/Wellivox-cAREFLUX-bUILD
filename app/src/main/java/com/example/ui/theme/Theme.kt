@@ -61,19 +61,23 @@ fun MyApplicationTheme(
   )
 
   val customLightColorScheme = lightColorScheme(
-    primary = Color(0xFF0D9488), // High contrast medical teal
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFCCFBF1), // Soft elegant teal-slate container
-    onPrimaryContainer = Color(0xFF115E59), // Deep high-contrast teal on container
-    secondary = Color(0xFFF1F5F9),
-    onSecondary = Color(0xFF1E293B),
-    secondaryContainer = Color(0xFFE2E8F0),
-    onSecondaryContainer = Color(0xFF334155),
-    tertiary = Color(0xFF1E293B),
-    background = Color(0xFFF8FAFC),
-    surface = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF0F172A),
-    onSurface = Color(0xFF0F172A),
+    primary = CarefluxLightColors.primary,
+    onPrimary = CarefluxLightColors.onPrimary,
+    primaryContainer = CarefluxLightColors.primaryContainer,
+    onPrimaryContainer = CarefluxLightColors.onPrimaryContainer,
+    secondary = CarefluxLightColors.secondary,
+    onSecondary = CarefluxLightColors.onSecondary,
+    secondaryContainer = CarefluxLightColors.secondaryContainer,
+    onSecondaryContainer = CarefluxLightColors.onSecondaryContainer,
+    tertiary = CarefluxLightColors.tertiary,
+    background = CarefluxLightColors.background,
+    surface = CarefluxLightColors.surface,
+    surfaceVariant = CarefluxLightColors.surfaceVariant,
+    onSurfaceVariant = CarefluxLightColors.onSurfaceVariant,
+    outline = CarefluxLightColors.outline,
+    outlineVariant = CarefluxLightColors.outlineVariant,
+    onBackground = CarefluxLightColors.onBackground,
+    onSurface = CarefluxLightColors.onSurface,
     error = CarefluxLightColors.error,
     errorContainer = CarefluxLightColors.errorContainer,
     onError = CarefluxLightColors.onError,
