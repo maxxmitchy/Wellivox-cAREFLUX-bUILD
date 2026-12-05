@@ -1,6 +1,7 @@
 package com.careflux.backend
 
 import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.auth.FirebaseIdTokenVerifier
 import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.persistence.DurableFileBackendPersistenceStore
 import com.careflux.backend.persistence.FirestoreBackendPersistenceStore
@@ -8,6 +9,8 @@ import com.careflux.backend.professional.DurableProfessionalWorkflowStore
 import com.careflux.backend.professional.FirestoreProfessionalWorkflowStore
 import com.careflux.backend.professional.FirestoreProfessionalRegistrationStore
 import com.careflux.backend.professional.FirestoreWhatsAppRoutingDirectory
+import com.careflux.backend.professional.FirebaseAdminFirestore
+import com.careflux.backend.professional.FirestoreBackendUserDirectory
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
 import com.careflux.backend.server.createCarefluxServer
@@ -26,7 +29,23 @@ fun main(args: Array<String>) {
     // Fail-closed configuration check at startup (enforces production JWT secrets and credentials)
     BackendServerConfig.validateConfiguration()
 
-    val authenticator = CarefluxServerAuthenticator()
+    val authenticator = if (BackendServerConfig.isProduction) {
+        // Production accepts Firebase Authentication ID tokens only. User and
+        // branch authority is reloaded from Firestore on each authentication;
+        // no in-memory registration is used as a production trust source.
+        val firestore = FirebaseAdminFirestore.get()
+        val userDirectory = FirestoreBackendUserDirectory(firestore)
+        CarefluxServerAuthenticator(
+            tokenVerifier = FirebaseIdTokenVerifier(),
+            tenantDirectory = com.careflux.backend.auth.ServerTenantDirectory(
+                externalUserResolver = userDirectory::getUser,
+                externalBranchResolver = userDirectory::isBranchInOrg
+            )
+        )
+    } else {
+        // HS256 tokens remain available for isolated development/test workflows.
+        CarefluxServerAuthenticator()
+    }
     val persistence = if (BackendServerConfig.isProduction) {
         FirestoreBackendPersistenceStore()
     } else {

@@ -39,7 +39,10 @@ interface TokenVerifier {
  * Authoritative Server-side Tenant & User Directory.
  * Stores verified user profiles, organization memberships, authorized branches, and roles.
  */
-class ServerTenantDirectory {
+class ServerTenantDirectory(
+    private val externalUserResolver: ((String) -> BackendUserRecord?)? = null,
+    private val externalBranchResolver: ((String, String) -> Boolean)? = null
+) {
     private val usersByUid = ConcurrentHashMap<String, BackendUserRecord>()
     private val orgBranches = ConcurrentHashMap<String, MutableSet<String>>()
 
@@ -49,10 +52,11 @@ class ServerTenantDirectory {
             .addAll(user.authorizedBranches)
     }
 
-    fun getUser(uid: String): BackendUserRecord? = usersByUid[uid]
+    fun getUser(uid: String): BackendUserRecord? = usersByUid[uid] ?: externalUserResolver?.invoke(uid)
 
     fun isBranchInOrg(organizationId: String, branchId: String): Boolean {
-        return orgBranches[organizationId]?.contains(branchId) == true
+        return orgBranches[organizationId]?.contains(branchId) == true ||
+            (externalBranchResolver?.invoke(organizationId, branchId) == true)
     }
 
     fun deactivateUser(uid: String) {
