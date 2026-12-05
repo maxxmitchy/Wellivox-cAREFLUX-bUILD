@@ -5472,7 +5472,6 @@ interface PharmacyDao {
     }
 
     @Transaction
-    @Transaction
     suspend fun executeAddLineToDraftPurchaseOrder(
         poId: Long,
         expectedVersion: Long,
