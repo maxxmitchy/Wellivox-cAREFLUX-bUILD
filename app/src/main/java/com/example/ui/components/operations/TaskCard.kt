@@ -167,7 +167,7 @@ fun CarefluxTaskCard(
             .clip(RoundedCornerShape(14.dp))
             // A notification target is already identified by its teal banner.
             // Keep only a quiet outline instead of the heavier status-colored frame.
-            .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(14.dp))
+            .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(16.dp))
             .then(
                 if (isUserSupervisor && task.isCompleted && task.requiresApproval && !task.isApproved) {
                     Modifier.clickable(
@@ -185,8 +185,8 @@ fun CarefluxTaskCard(
                 else -> CarefluxTheme.colors.surface
             }
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = CarefluxTheme.shapes.card
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(16.dp)
     ) {
         Column {
             val isOverdue = effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE
@@ -295,8 +295,9 @@ fun CarefluxTaskCard(
                         }
                         Column(
                             horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(0.dp)
@@ -373,7 +374,6 @@ fun CarefluxTaskCard(
                             )
                         }
                     }
-                    TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
                     if (!isOverdue && !task.isCompleted && status != TaskStatusType.RESOLVED) {
                         TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
                     }
