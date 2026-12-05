@@ -58,6 +58,7 @@ fun OperationsWorkspace(
 
     // State collections
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
+    val claimingTaskIds by viewModel.claimingTaskIds.collectAsStateWithLifecycle()
     val purchaseOrders by viewModel.purchaseOrders.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val customerOrderInbox by viewModel.customerOrderInbox.collectAsStateWithLifecycle()
@@ -646,11 +647,12 @@ fun OperationsWorkspace(
 
     // Claim confirmation — make task ownership explicit before committing the assignment.
     taskForClaimConfirm?.let { task ->
+        val isClaiming = task.id in claimingTaskIds
         val dueLabel = task.dueTimestamp?.takeIf { it > 0L }?.let {
             java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(it))
         } ?: "No deadline set"
         AlertDialog(
-            onDismissRequest = { taskForClaimConfirm = null },
+            onDismissRequest = { if (!isClaiming) taskForClaimConfirm = null },
             title = { Text("Take this task?", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -689,15 +691,15 @@ fun OperationsWorkspace(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    taskForClaimConfirm = null
-                    viewModel.claimOperationTask(task, activeStaffName)
-                }) {
-                    Text("Take task")
+                Button(
+                    onClick = { viewModel.claimOperationTask(task, activeStaffName) },
+                    enabled = !isClaiming
+                ) {
+                    Text(if (isClaiming) "Taking task…" else "Take task")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { taskForClaimConfirm = null }) {
+                TextButton(onClick = { taskForClaimConfirm = null }, enabled = !isClaiming) {
                     Text("Cancel")
                 }
             }
@@ -706,6 +708,8 @@ fun OperationsWorkspace(
 
     // Escalation confirmation — show the consequence before increasing task urgency.
     taskForEscalationConfirm?.let { task ->
+        var isEscalating by remember(task.id) { mutableStateOf(false) }
+        val isMaxUrgency = task.urgency.equals("CRITICAL", ignoreCase = true)
         val nextUrgency = when (task.urgency.uppercase()) {
             "LOW" -> "Medium"
             "MEDIUM", "NORMAL" -> "High"
@@ -713,7 +717,7 @@ fun OperationsWorkspace(
             else -> "Critical"
         }
         AlertDialog(
-            onDismissRequest = { taskForEscalationConfirm = null },
+            onDismissRequest = { if (!isEscalating) taskForEscalationConfirm = null },
             title = { Text("Escalate this task?", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -739,17 +743,28 @@ fun OperationsWorkspace(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    taskForEscalationConfirm = null
-                    viewModel.escalateOperationTask(task) { _, msg ->
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Text("Escalate task")
+                Button(
+                    onClick = {
+                        if (!isEscalating && !isMaxUrgency) {
+                            isEscalating = true
+                            viewModel.escalateOperationTask(task) { success, msg ->
+                                isEscalating = false
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                if (success) taskForEscalationConfirm = null
+                            }
+                        }
+                    },
+                    enabled = !isEscalating && !isMaxUrgency
+                ) {
+                    Text(when {
+                        isEscalating -> "Escalating…"
+                        isMaxUrgency -> "Already at maximum"
+                        else -> "Escalate task"
+                    })
                 }
             },
             dismissButton = {
-                TextButton(onClick = { taskForEscalationConfirm = null }) {
+                TextButton(onClick = { taskForEscalationConfirm = null }, enabled = !isEscalating) {
                     Text("Cancel")
                 }
             }
