@@ -5472,6 +5472,45 @@ interface PharmacyDao {
     }
 
     @Transaction
+    suspend fun executeAddLineToDraftPurchaseOrder(
+        poId: Long,
+        expectedVersion: Long,
+        branchId: String,
+        line: PurchaseOrderLine,
+        updatedPo: PurchaseOrder,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        val current = getPurchaseOrderById(poId)
+            ?: throw IllegalArgumentException("Purchase order not found.")
+        require(current.branchId == branchId && line.branchId == branchId) {
+            "Purchase order and item must belong to the active branch."
+        }
+        require(current.status == PurchaseOrder.STATUS_DRAFT) {
+            "Only draft purchase orders can be edited."
+        }
+        require(current.version == expectedVersion) {
+            "This draft changed. Refresh it and try again."
+        }
+        require(updatedPo.id == current.id && updatedPo.version == current.version + 1) {
+            "Invalid purchase order update."
+        }
+        require(line.poId == poId && line.poGlobalId == current.poGlobalId) {
+            "Purchase order line linkage is invalid."
+        }
+        require(line.quantityOrdered > 0 && line.unitCost >= 0.0) {
+            "Enter a valid quantity and unit cost."
+        }
+        val duplicate = getPurchaseOrderLinesByPoId(poId)
+            .firstOrNull { it.inventoryItemId == line.inventoryItemId && it.status != PurchaseOrderLine.STATUS_CANCELLED }
+        if (duplicate != null) {
+            throw IllegalStateException("This item is already in the draft. Update its existing line instead.")
+        }
+        insertPurchaseOrderLine(line)
+        updatePurchaseOrder(updatedPo)
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
     suspend fun executePurchaseOrderCreationTransaction(
         po: PurchaseOrder,
         lines: List<PurchaseOrderLine>,
