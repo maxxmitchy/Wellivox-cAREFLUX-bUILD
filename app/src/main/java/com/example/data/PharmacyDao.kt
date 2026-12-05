@@ -5519,9 +5519,25 @@ interface PharmacyDao {
         require(outboxRecords.any { it.entityType == "PURCHASE_ORDER" && it.entityId == updatedPo.poGlobalId }) {
             "Purchase order sync record is required."
         }
-        if (existingLine == null) insertPurchaseOrderLine(line) else updatePurchaseOrderLine(line)
+        val persistedLine = if (existingLine == null) {
+            line.copy(id = insertPurchaseOrderLine(line))
+        } else {
+            updatePurchaseOrderLine(line)
+            line
+        }
         updatePurchaseOrder(updatedPo)
-        outboxRecords.forEach(::insertOutboxRecord)
+        outboxRecords.forEach { record ->
+            val normalizedRecord = if (record.entityType == "PURCHASE_ORDER_LINE") {
+                record.copy(
+                    payloadJson = org.json.JSONObject(record.payloadJson)
+                        .put("id", persistedLine.id)
+                        .toString()
+                )
+            } else {
+                record
+            }
+            insertOutboxRecord(normalizedRecord)
+        }
     }
 
     @Transaction
