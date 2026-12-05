@@ -60,6 +60,33 @@ fun parseVerifiedBatchEvidence(json: String?): List<TaskBatchEvidenceRow> {
     }.getOrDefault(emptyList())
 }
 
+fun resolveTaskDisplayTitle(
+    task: OperationTask,
+    inventoryItem: InventoryItem? = null,
+    patient: Customer? = null
+): String {
+    task.title.trim().takeIf { it.isNotBlank() }?.let { return it }
+
+    val product = inventoryItem?.name?.trim()?.takeIf { it.isNotBlank() }
+    val patientName = patient?.name?.trim()?.takeIf { it.isNotBlank() }
+        ?: task.verificationCustomerName?.trim()?.takeIf { it.isNotBlank() }
+    return when (task.taskType?.uppercase(Locale.getDefault())) {
+        "CYCLE_COUNT" -> if (product != null) "Verify $product stock" else "Verify inventory stock"
+        "LOW_STOCK_VERIFICATION" -> if (product != null) "Verify low stock: $product" else "Verify low stock"
+        "EXPIRY_AUDIT" -> if (product != null) "Review $product expiry" else "Review product expiry"
+        "INVENTORY_RECONCILE" -> if (product != null) "Review $product stock discrepancy" else "Review stock discrepancy"
+        "PRICE_VERIFICATION" -> if (product != null) "Verify $product price" else "Verify selling price"
+        "COLD_CHAIN" -> "Review refrigerator temperature"
+        "RESTOCK", "RESTOCK_DECISION" -> if (product != null) "Follow up $product replenishment" else "Follow up replenishment"
+        "PATIENT_FOLLOW_UP" -> if (patientName != null) "Follow up with $patientName" else "Complete patient follow-up"
+        "QUARANTINE_ACTION" -> if (product != null) "Review quarantined $product" else "Review quarantined stock"
+        "STOCK_TRANSFER", "STOCK_TRANSFER_RECEIPT" -> "Verify stock transfer"
+        "CONTROLLED_DRUG_AUDIT" -> "Review controlled-drug register"
+        "COMPLIANCE_AUDIT" -> "Complete compliance audit"
+        else -> "Operational task"
+    }
+}
+
 fun sanitizeTaskDescription(
     task: OperationTask,
     inventoryItem: InventoryItem? = null,
