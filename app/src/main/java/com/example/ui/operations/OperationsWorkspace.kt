@@ -68,6 +68,7 @@ fun OperationsWorkspace(
     val uriHandler = LocalUriHandler.current
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
+    val inventoryBatches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
@@ -486,6 +487,8 @@ fun OperationsWorkspace(
                 OperationsSubTab.MY_WORK -> {
                     OperationsMyWorkView(
                         tasks = operationTasks,
+                        inventoryItems = totalInventory,
+                        inventoryBatches = inventoryBatches,
                         customers = customers,
                         onNavigateToPatient = onNavigateToPatient,
                         activeStaffName = activeStaffName,
