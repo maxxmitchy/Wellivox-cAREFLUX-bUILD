@@ -13240,12 +13240,41 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "version" to 1
                     )
                 ).toString()
-                val outbox = com.example.data.sync.SyncOutboxRecord(
+                val lineOutbox = com.example.data.sync.SyncOutboxRecord(
                     branchId = branchId,
                     entityType = "PURCHASE_ORDER_LINE",
                     entityId = line.lineGlobalId,
                     operationType = "UPSERT",
                     payloadJson = linePayload,
+                    clientTransactionId = transactionId,
+                    originatingUserUid = userUid
+                )
+                val poPayload = org.json.JSONObject(
+                    mapOf(
+                        "id" to updatedPo.id,
+                        "poGlobalId" to updatedPo.poGlobalId,
+                        "clientTransactionId" to updatedPo.clientTransactionId,
+                        "poNumber" to updatedPo.poNumber,
+                        "branchId" to branchId,
+                        "supplierId" to updatedPo.supplierId,
+                        "supplierNameSnapshot" to updatedPo.supplierNameSnapshot,
+                        "status" to updatedPo.status,
+                        "orderDate" to updatedPo.orderDate,
+                        "expectedDeliveryDate" to updatedPo.expectedDeliveryDate,
+                        "totalCost" to updatedPo.totalCost,
+                        "notes" to updatedPo.notes,
+                        "createdAt" to updatedPo.createdAt,
+                        "updatedAt" to updatedPo.updatedAt,
+                        "originatingUserUid" to updatedPo.originatingUserUid,
+                        "version" to updatedPo.version
+                    )
+                ).toString()
+                val poOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = updatedPo.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = poPayload,
                     clientTransactionId = transactionId,
                     originatingUserUid = userUid
                 )
@@ -13255,7 +13284,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     branchId = branchId,
                     line = line,
                     updatedPo = updatedPo,
-                    outboxRecord = outbox
+                    outboxRecords = listOf(lineOutbox, poOutbox)
                 )
                 withContext(Dispatchers.Main) {
                     onResult(true, "${item.name} added to ${po.poNumber}.")
