@@ -5501,10 +5501,17 @@ interface PharmacyDao {
         require(line.quantityOrdered > 0 && line.unitCost >= 0.0) {
             "Enter a valid quantity and unit cost."
         }
-        val duplicate = getPurchaseOrderLinesByPoId(poId)
+        val existingLine = getPurchaseOrderLinesByPoId(poId)
             .firstOrNull { it.inventoryItemId == line.inventoryItemId && it.status != PurchaseOrderLine.STATUS_CANCELLED }
-        if (duplicate != null) {
-            throw IllegalStateException("This item is already in the draft. Open the order to adjust its existing line.")
+        if (existingLine == null) {
+            require(line.id == 0L && line.version == 1L) { "New order line identity is invalid." }
+        } else {
+            require(
+                line.id == existingLine.id &&
+                    line.lineGlobalId == existingLine.lineGlobalId &&
+                    line.version == existingLine.version + 1 &&
+                    line.quantityOrdered >= existingLine.quantityOrdered
+            ) { "Existing order line changed. Refresh the draft and try again." }
         }
         require(outboxRecords.any { it.entityType == "PURCHASE_ORDER_LINE" && it.entityId == line.lineGlobalId }) {
             "Purchase order line sync record is required."
@@ -5512,7 +5519,7 @@ interface PharmacyDao {
         require(outboxRecords.any { it.entityType == "PURCHASE_ORDER" && it.entityId == updatedPo.poGlobalId }) {
             "Purchase order sync record is required."
         }
-        insertPurchaseOrderLine(line)
+        if (existingLine == null) insertPurchaseOrderLine(line) else updatePurchaseOrderLine(line)
         updatePurchaseOrder(updatedPo)
         outboxRecords.forEach(::insertOutboxRecord)
     }
