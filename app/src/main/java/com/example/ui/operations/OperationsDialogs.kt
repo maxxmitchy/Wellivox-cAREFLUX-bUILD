@@ -1702,38 +1702,68 @@ private fun OperationsTaskActionDialog(
             tonalElevation = 0.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 17.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 19.dp, end = 12.dp, top = 15.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            "TASK ACTION",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = CarefluxTheme.colors.primary
+                        )
+                        Text(
+                            title,
+                            fontSize = 19.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            subtitle,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        enabled = !isSaving,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(CarefluxTheme.colors.surfaceVariant)
+                            .testTag("task_action_dialog_close")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close",
+                            tint = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 2.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.42f)
                 ) {
                     Text(
-                        "TASK ACTION",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
-                        color = CarefluxTheme.colors.primary
-                    )
-                    Text(
-                        title,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CarefluxTheme.colors.onSurface
-                    )
-                    Text(
-                        subtitle,
-                        fontSize = 11.sp,
-                        color = CarefluxTheme.colors.onSurfaceVariant
-                    )
-                    Text(
                         taskTitle,
-                        modifier = Modifier.padding(top = 5.dp),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = CarefluxTheme.colors.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = true
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                 Column(
                     modifier = Modifier

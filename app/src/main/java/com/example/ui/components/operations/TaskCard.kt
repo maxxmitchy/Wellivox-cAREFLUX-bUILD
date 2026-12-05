@@ -310,8 +310,7 @@ fun CarefluxTaskCard(
                             lineHeight = 21.sp,
                             letterSpacing = (-0.2).sp,
                             color = CarefluxTheme.colors.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = true
                         )
                         if (contextDescription.isNotBlank()) {
                             Text(
