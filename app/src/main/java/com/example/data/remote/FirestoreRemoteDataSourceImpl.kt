@@ -19,6 +19,10 @@ import kotlinx.coroutines.tasks.await
 
 private const val RESCUE_MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 
+/** Branch-operation task streams must never fall back to an unfiltered collection read. */
+internal fun hasBranchScopedOperationTaskSubscription(branchId: String): Boolean =
+    branchId.isNotBlank()
+
 /**
  * Acquires Firestore and registers the canonical catalogue listener as one testable setup step.
  * Returning the original setup exception lets the callbackFlow close with the cause and retry.
@@ -544,16 +548,16 @@ class FirestoreRemoteDataSourceImpl(
 
     override fun observeBranchOperationTasks(branchId: String): Flow<List<Map<String, Any>>> = callbackFlow {
         val fs = firestore
-        if (fs == null) {
+        if (fs == null || !hasBranchScopedOperationTaskSubscription(branchId)) {
+            // A missing branch is not permission to read every branch's task queue.
+            // Emit an empty state and wait for cancellation; callers must resolve
+            // their active branch before subscribing.
             trySend(emptyList())
             awaitClose { }
             return@callbackFlow
         }
-        val query = if (branchId.isBlank()) {
-            fs.collection("branch_operation_tasks")
-        } else {
-            fs.collection("branch_operation_tasks").whereEqualTo("branchId", branchId)
-        }
+        val query = fs.collection("branch_operation_tasks")
+            .whereEqualTo("branchId", branchId)
         val listener = try {
             query.addSnapshotListener { snapshot, error ->
                 if (error != null) {
