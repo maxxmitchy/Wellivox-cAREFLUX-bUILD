@@ -11,7 +11,7 @@ import com.google.firebase.auth.FirebaseAuth
  * exposes an injectable decoder so tests never need production credentials.
  */
 class FirebaseIdTokenVerifier(
-    private val tokenDecoder: (String) -> TokenClaims? = ::verifyWithAdminSdk
+    private val tokenDecoder: (String) -> TokenClaims? = { token -> verifyWithAdminSdk(token) }
 ) : TokenVerifier {
 
     override fun verifyToken(rawToken: String): TokenClaims? {
