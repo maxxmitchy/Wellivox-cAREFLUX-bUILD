@@ -87,6 +87,7 @@ fun main(args: Array<String>) {
         host = host,
         port = port,
         backendService = backendService,
+        authenticationProvider = authenticator,
         professionalWorkflowService = professionalWorkflowService,
         professionalRoutingDirectory = professionalRoutingDirectory
     )

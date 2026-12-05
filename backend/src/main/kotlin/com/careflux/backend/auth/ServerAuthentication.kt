@@ -52,11 +52,18 @@ class ServerTenantDirectory(
             .addAll(user.authorizedBranches)
     }
 
-    fun getUser(uid: String): BackendUserRecord? = usersByUid[uid] ?: externalUserResolver?.invoke(uid)
+    fun getUser(uid: String): BackendUserRecord? = usersByUid[uid] ?: try {
+        externalUserResolver?.invoke(uid)
+    } catch (_: Exception) {
+        null
+    }
 
     fun isBranchInOrg(organizationId: String, branchId: String): Boolean {
-        return orgBranches[organizationId]?.contains(branchId) == true ||
-            (externalBranchResolver?.invoke(organizationId, branchId) == true)
+        return orgBranches[organizationId]?.contains(branchId) == true || try {
+            externalBranchResolver?.invoke(organizationId, branchId) == true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun deactivateUser(uid: String) {

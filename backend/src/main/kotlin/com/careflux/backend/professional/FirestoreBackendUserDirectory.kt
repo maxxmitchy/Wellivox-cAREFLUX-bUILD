@@ -19,7 +19,8 @@ class FirestoreBackendUserDirectory(
 
         val isApproved = profile.getBoolean(FIELD_IS_APPROVED) ?: true
         val isSuspended = profile.getBoolean(FIELD_IS_SUSPENDED) ?: false
-        val role = profile.getString(FIELD_ROLE)?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val profileRole = profile.getString(FIELD_ROLE)?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val role = if (profile.getBoolean(FIELD_IS_SYSTEM_ADMIN) == true) "SuperAdmin" else profileRole
         val email = profile.getString(FIELD_EMAIL).orEmpty()
 
         if (!isApproved || isSuspended) {
@@ -41,7 +42,7 @@ class FirestoreBackendUserDirectory(
         profile.reference.collection(COLLECTION_BRANCH_ACCESS).get().get().documents
             .filter { it.getBoolean(FIELD_IS_APPROVED) == true }
             .filter { it.getString(FIELD_BRANCH_ID) == it.id }
-            .filter { it.getString(FIELD_ROLE) == role }
+            .filter { it.getString(FIELD_ROLE) == profileRole }
             .map { it.id }
             .forEach(candidates::add)
 
@@ -112,6 +113,7 @@ class FirestoreBackendUserDirectory(
         const val COLLECTION_PHARMACIES = "pharmacies"
         const val FIELD_IS_APPROVED = "isApproved"
         const val FIELD_IS_SUSPENDED = "isSuspended"
+        const val FIELD_IS_SYSTEM_ADMIN = "isSystemAdmin"
         const val FIELD_ROLE = "role"
         const val FIELD_EMAIL = "email"
         const val FIELD_BRANCH_ID = "branchId"
