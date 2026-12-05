@@ -683,7 +683,7 @@ fun CarefluxTaskCard(
                             val calculatedVariance = if (validSystemQuantity != null && validCountedQuantity != null) {
                                 validCountedQuantity - validSystemQuantity
                             } else null
-                            val storedVariance = task.verifiedStockVariance?.takeIf { it >= 0 || validSystemQuantity != null }
+                            val storedVariance = task.verifiedStockVariance
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = "Verification evidence",
@@ -725,7 +725,7 @@ fun CarefluxTaskCard(
                                 }
                                 inventoryItem?.let { item ->
                                     TaskDetailRow(
-                                        label = "Minimum stock",
+                                        label = "Current minimum stock",
                                         value = "${item.minRequiredStock} units",
                                         valueColor = if (validCountedQuantity != null && validCountedQuantity < item.minRequiredStock) {
                                             CarefluxTheme.colors.warning
