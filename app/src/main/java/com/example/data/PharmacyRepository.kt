@@ -1585,6 +1585,17 @@ class PharmacyRepository(
     fun getPurchaseReceiptsByBranch(branchId: String): Flow<List<PurchaseReceiptRecord>> = pharmacyDao.getPurchaseReceiptsByBranch(branchId)
 
     // --- Atomic Procurement Transactions ---
+    suspend fun executeAddLineToDraftPurchaseOrder(
+        poId: Long,
+        expectedVersion: Long,
+        branchId: String,
+        line: PurchaseOrderLine,
+        updatedPo: PurchaseOrder,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.executeAddLineToDraftPurchaseOrder(
+        poId, expectedVersion, branchId, line, updatedPo, outboxRecord
+    )
+
     suspend fun executePurchaseOrderCreationTransaction(
         po: PurchaseOrder,
         lines: List<PurchaseOrderLine>,
