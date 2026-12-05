@@ -58,4 +58,46 @@ class TaskCardSupportTest {
 
         assertEquals("Operational task", resolveTaskDisplayTitle(task))
     }
+    @Test
+    fun restockTaskUsesAddToOrderActionLabel() {
+        val task = OperationTask(
+            title = "Restock Camosunate",
+            description = "",
+            urgency = "MEDIUM",
+            category = "Procurement",
+            taskType = "RESTOCK"
+        )
+
+        assertEquals(
+            "Add to order",
+            resolvePrimaryActionLabel(
+                task = task,
+                canClaim = false,
+                isTaskBeingClaimed = false,
+                isManagerReview = false
+            )
+        )
+    }
+
+    @Test
+    fun restockDecisionTaskUsesAddToOrderActionLabel() {
+        val task = OperationTask(
+            title = "Review replenishment",
+            description = "",
+            urgency = "MEDIUM",
+            category = "Procurement",
+            taskType = "RESTOCK_DECISION"
+        )
+
+        assertEquals(
+            "Add to order",
+            resolvePrimaryActionLabel(
+                task = task,
+                canClaim = false,
+                isTaskBeingClaimed = false,
+                isManagerReview = false
+            )
+        )
+    }
+
 }
