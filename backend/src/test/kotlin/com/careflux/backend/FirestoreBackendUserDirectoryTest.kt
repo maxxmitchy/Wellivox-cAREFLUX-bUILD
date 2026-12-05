@@ -4,7 +4,6 @@ import com.careflux.backend.professional.FirebaseAdminFirestore
 import com.careflux.backend.professional.FirestoreBackendUserDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -84,9 +83,9 @@ class FirestoreBackendUserDirectoryTest {
         membership(pendingBranchId, "Pharmacist", false)
 
         val record = FirestoreBackendUserDirectory(firestore).getUser(uid)
+            ?: throw AssertionError("Expected an active Firestore user record")
 
-        assertNotNull(record)
-        assertTrue(record!!.isActive)
+        assertTrue(record.isActive)
         assertEquals(pharmacyId, record.organizationId)
         assertEquals(setOf(rootBranchId, approvedBranchId), record.authorizedBranches)
         assertEquals("Pharmacist", record.role)
@@ -108,9 +107,9 @@ class FirestoreBackendUserDirectoryTest {
         ).get()
 
         val record = FirestoreBackendUserDirectory(firestore).getUser(uid)
+            ?: throw AssertionError("Expected the suspended profile record")
 
-        assertNotNull(record)
-        assertFalse(record!!.isActive)
+        assertFalse(record.isActive)
         assertTrue(record.authorizedBranches.isEmpty())
     }
 
@@ -139,9 +138,9 @@ class FirestoreBackendUserDirectoryTest {
         ).get()
 
         val record = FirestoreBackendUserDirectory(firestore).getUser(uid)
+            ?: throw AssertionError("Expected the system administrator record")
 
-        assertNotNull(record)
-        assertEquals("SuperAdmin", record!!.role)
+        assertEquals("SuperAdmin", record.role)
         assertEquals(setOf(branchId), record.authorizedBranches)
     }
 }
