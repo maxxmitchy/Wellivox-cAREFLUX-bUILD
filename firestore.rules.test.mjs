@@ -1825,3 +1825,160 @@ test('branch app notifications allow only authenticated branch-scoped outbox wri
     isRead: false
   }));
 });
+
+test('branch_sale_transactions and branch_sale_line_items enforce approved staff and tenant isolation', async () => {
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const dbA = testEnv.authenticatedContext('pharm_a').firestore();
+  const dbB = testEnv.authenticatedContext('pharm_b').firestore();
+  const dbMgrA = testEnv.authenticatedContext('manager_a').firestore();
+  const dbUnapproved = testEnv.authenticatedContext('unapproved_user').firestore();
+
+  const saleDoc = {
+    clientTransactionId: 'tx_a_001',
+    branchId: 'BRANCH_A',
+    customerId: 1,
+    customerNameSnapshot: 'Walk-in',
+    grandTotal: 2500,
+    paymentMethod: 'Cash',
+    paymentStatus: 'Paid',
+    status: 'COMPLETED',
+    originatingUserUid: 'pharm_a',
+    version: 1
+  };
+  const lineDoc = {
+    clientTransactionId: 'tx_a_001',
+    branchId: 'BRANCH_A',
+    inventoryItemId: 1,
+    productNameSnapshot: 'Paracetamol 500mg',
+    quantity: 2,
+    unitPrice: 1250,
+    lineTotal: 2500
+  };
+
+  await assertFails(unauth.collection('branch_sale_transactions').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbUnapproved.doc('branch_sale_transactions/tx_a_001').set(saleDoc));
+  await assertSucceeds(dbA.doc('branch_sale_transactions/tx_a_001').set(saleDoc));
+  await assertSucceeds(dbA.collection('branch_sale_transactions').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbB.collection('branch_sale_transactions').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbB.doc('branch_sale_transactions/tx_a_001').get());
+  await assertFails(dbA.doc('branch_sale_transactions/tx_a_001').delete());
+  await assertSucceeds(dbMgrA.doc('branch_sale_transactions/tx_a_001').delete());
+
+  await assertFails(unauth.collection('branch_sale_line_items').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbUnapproved.doc('branch_sale_line_items/BRANCH_A_line_tx_a_001_1').set(lineDoc));
+  await assertSucceeds(dbA.doc('branch_sale_line_items/BRANCH_A_line_tx_a_001_1').set(lineDoc));
+  await assertSucceeds(dbA.collection('branch_sale_line_items').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbB.doc('branch_sale_line_items/BRANCH_A_line_tx_a_001_1').get());
+  await assertFails(dbA.doc('branch_sale_line_items/BRANCH_A_line_tx_a_001_1').delete());
+  await assertSucceeds(dbMgrA.doc('branch_sale_line_items/BRANCH_A_line_tx_a_001_1').delete());
+});
+
+test('branch_payments is branch-isolated, validated, immutable on mutation, and idempotent on retry', async () => {
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const dbA = testEnv.authenticatedContext('pharm_a').firestore();
+  const dbB = testEnv.authenticatedContext('pharm_b').firestore();
+  const dbAdmin = testEnv.authenticatedContext('admin_user').firestore();
+  const dbUnapproved = testEnv.authenticatedContext('unapproved_user').firestore();
+
+  const payment = {
+    paymentGlobalId: 'PAY_BRANCH_A_tx1_INIT',
+    clientTransactionId: 'tx1',
+    branchId: 'BRANCH_A',
+    customerId: 0,
+    customerNameSnapshot: 'Walk-in Patient',
+    amount: 4500,
+    paymentMethod: 'Cash',
+    transactionType: 'PAYMENT',
+    timestamp: 1700000000000,
+    notes: 'POS Checkout Payment',
+    originatingUserUid: 'pharm_a',
+    version: 1
+  };
+
+  await assertFails(unauth.collection('branch_payments').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbUnapproved.doc('branch_payments/PAY_BRANCH_A_tx1_INIT').set(payment));
+  await assertFails(dbA.doc('branch_payments/PAY_BRANCH_A_tx1_INIT').set({ ...payment, amount: 0 }));
+  await assertSucceeds(dbA.doc('branch_payments/PAY_BRANCH_A_tx1_INIT').set(payment));
+  // Idempotent outbox replay must succeed
+  await assertSucceeds(dbA.doc('branch_payments/PAY_BRANCH_A_tx1_INIT').set(payment));
+  await assertSucceeds(dbA.collection('branch_payments').where('branchId', '==', 'BRANCH_A').get());
+  // Mutation of existing payment or cross-branch read must fail
+  await assertFails(dbA.doc('branch_payments/PAY_BRANCH_A_tx1_INIT').update({ amount: 1 }));
+  await assertFails(dbB.doc('branch_payments/PAY_BRANCH_A_tx1_INIT').get());
+  await assertFails(dbAdmin.doc('branch_payments/PAY_BRANCH_A_tx1_INIT').delete());
+});
+
+test('branch procurement collections (orders, lines, receipts) enforce tenant isolation, lineage, and receipt immutability', async () => {
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const dbA = testEnv.authenticatedContext('pharm_a').firestore();
+  const dbB = testEnv.authenticatedContext('pharm_b').firestore();
+  const dbMgrA = testEnv.authenticatedContext('manager_a').firestore();
+  const dbUnapproved = testEnv.authenticatedContext('unapproved_user').firestore();
+
+  const poDoc = {
+    id: 1,
+    poGlobalId: 'po_a_001',
+    clientTransactionId: 'tx_po_001',
+    poNumber: 'PO-001',
+    branchId: 'BRANCH_A',
+    supplierId: 1,
+    supplierNameSnapshot: 'Emzor Pharma',
+    status: 'DRAFT',
+    totalCost: 15000,
+    originatingUserUid: 'pharm_a',
+    version: 1
+  };
+  const poLineDoc = {
+    id: 1,
+    lineGlobalId: 'line_a_001',
+    poId: 1,
+    poGlobalId: 'po_a_001',
+    clientTransactionId: 'tx_po_001',
+    branchId: 'BRANCH_A',
+    inventoryItemId: 10,
+    quantityOrdered: 100,
+    quantityReceived: 0,
+    unitCost: 150,
+    status: 'PENDING',
+    originatingUserUid: 'pharm_a',
+    version: 1
+  };
+  const receiptDoc = {
+    receiptGlobalId: 'rec_a_001',
+    clientTransactionId: 'tx_rec_001',
+    poId: 1,
+    poLineId: 1,
+    branchId: 'BRANCH_A',
+    inventoryItemId: 10,
+    batchNumber: 'BATCH-2026-01',
+    expiryDate: 1900000000000,
+    quantityReceived: 50,
+    unitCost: 150,
+    originatingUserUid: 'pharm_a',
+    version: 1
+  };
+
+  await assertFails(unauth.collection('branch_purchase_orders').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbUnapproved.doc('branch_purchase_orders/po_a_001').set(poDoc));
+  await assertSucceeds(dbA.doc('branch_purchase_orders/po_a_001').set(poDoc));
+  await assertSucceeds(dbA.doc('branch_purchase_orders/po_a_001').update({ status: 'ORDERED', version: 2 }));
+  await assertSucceeds(dbA.doc('branch_purchase_orders/po_a_001').update({ status: 'CLOSED', version: 3 }));
+  await assertFails(dbA.doc('branch_purchase_orders/po_a_001').update({ status: 'ORDERED', version: 2 }));
+  await assertFails(dbB.collection('branch_purchase_orders').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbA.doc('branch_purchase_orders/po_a_001').delete());
+
+  await assertSucceeds(dbA.doc('branch_purchase_order_lines/BRANCH_A_line_line_a_001').set(poLineDoc));
+  await assertFails(dbA.doc('branch_purchase_order_lines/wrong_key').set(poLineDoc));
+  await assertSucceeds(dbA.collection('branch_purchase_order_lines').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbB.doc('branch_purchase_order_lines/BRANCH_A_line_line_a_001').get());
+
+  await assertSucceeds(dbA.doc('branch_purchase_receipts/rec_a_001').set(receiptDoc));
+  await assertSucceeds(dbA.doc('branch_purchase_receipts/rec_a_001').set(receiptDoc));
+  await assertFails(dbA.doc('branch_purchase_receipts/rec_a_001').update({ quantityReceived: 99 }));
+  await assertFails(dbB.collection('branch_purchase_receipts').where('branchId', '==', 'BRANCH_A').get());
+  await assertFails(dbMgrA.doc('branch_purchase_receipts/rec_a_001').delete());
+
+  await assertSucceeds(dbMgrA.doc('branch_purchase_order_lines/BRANCH_A_line_line_a_001').delete());
+  await assertSucceeds(dbMgrA.doc('branch_purchase_orders/po_a_001').delete());
+});
+

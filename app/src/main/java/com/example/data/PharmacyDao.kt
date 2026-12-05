@@ -5478,8 +5478,90 @@ interface PharmacyDao {
         outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
     ): Long {
         val poId = insertPurchaseOrder(po)
-        lines.forEach { insertPurchaseOrderLine(it.copy(poId = poId)) }
-        outboxRecords.forEach { insertOutboxRecord(it) }
+        val persistedLines = lines.map { line ->
+            val insertedLineId = insertPurchaseOrderLine(line.copy(poId = poId))
+            line.copy(id = insertedLineId, poId = poId)
+        }
+        val normalizedPoPayload = org.json.JSONObject(
+            mapOf(
+                "id" to poId,
+                "poGlobalId" to po.poGlobalId,
+                "clientTransactionId" to po.clientTransactionId,
+                "poNumber" to po.poNumber,
+                "branchId" to po.branchId,
+                "supplierId" to po.supplierId,
+                "supplierNameSnapshot" to po.supplierNameSnapshot,
+                "status" to po.status,
+                "orderDate" to po.orderDate,
+                "expectedDeliveryDate" to po.expectedDeliveryDate,
+                "approvedAt" to po.approvedAt,
+                "approvedByUserUid" to po.approvedByUserUid,
+                "totalCost" to po.totalCost,
+                "notes" to po.notes,
+                "createdAt" to po.createdAt,
+                "updatedAt" to po.updatedAt,
+                "originatingUserUid" to po.originatingUserUid,
+                "version" to po.version
+            )
+        ).toString()
+
+        var hasLineOutbox = false
+        outboxRecords.forEach { outbox ->
+            if (outbox.entityType == "PURCHASE_ORDER_LINE") {
+                hasLineOutbox = true
+            }
+            val finalOutbox = if (
+                outbox.entityType == "PURCHASE_ORDER" &&
+                (outbox.payloadJson.isBlank() || outbox.payloadJson.trim() == "{}")
+            ) {
+                outbox.copy(payloadJson = normalizedPoPayload)
+            } else {
+                outbox
+            }
+            insertOutboxRecord(finalOutbox)
+        }
+
+        if (!hasLineOutbox &&
+            persistedLines.isNotEmpty() &&
+            po.branchId.isNotBlank() &&
+            po.originatingUserUid.isNotBlank()
+        ) {
+            persistedLines.forEach { line ->
+                val linePayload = org.json.JSONObject(
+                    mapOf(
+                        "id" to line.id,
+                        "lineGlobalId" to line.lineGlobalId,
+                        "poId" to poId,
+                        "poGlobalId" to po.poGlobalId,
+                        "clientTransactionId" to line.clientTransactionId.ifBlank { po.clientTransactionId },
+                        "branchId" to line.branchId.ifBlank { po.branchId },
+                        "inventoryItemId" to line.inventoryItemId,
+                        "productNameSnapshot" to line.productNameSnapshot,
+                        "dosageSnapshot" to line.dosageSnapshot,
+                        "quantityOrdered" to line.quantityOrdered,
+                        "quantityReceived" to line.quantityReceived,
+                        "unitCost" to line.unitCost,
+                        "totalCost" to line.totalCost,
+                        "status" to line.status,
+                        "createdAt" to line.createdAt,
+                        "updatedAt" to line.updatedAt,
+                        "originatingUserUid" to line.originatingUserUid.ifBlank { po.originatingUserUid },
+                        "version" to line.version
+                    )
+                ).toString()
+                insertOutboxRecord(
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = line.branchId.ifBlank { po.branchId },
+                        entityType = "PURCHASE_ORDER_LINE",
+                        entityId = line.lineGlobalId,
+                        operationType = "UPSERT",
+                        payloadJson = linePayload,
+                        clientTransactionId = line.clientTransactionId.ifBlank { po.clientTransactionId },
+                        originatingUserUid = line.originatingUserUid.ifBlank { po.originatingUserUid }
+                    )
+                )
+            }
+        }
         return poId
     }
 
@@ -5789,6 +5871,7 @@ interface PharmacyDao {
             "id" to updatedLine.id,
             "lineGlobalId" to updatedLine.lineGlobalId,
             "poId" to updatedLine.poId,
+            "poGlobalId" to updatedLine.poGlobalId,
             "branchId" to updatedLine.branchId,
             "inventoryItemId" to updatedLine.inventoryItemId,
             "productNameSnapshot" to updatedLine.productNameSnapshot,

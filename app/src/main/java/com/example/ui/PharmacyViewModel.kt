@@ -2180,11 +2180,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
-            repository.observeAllPharmacists()
-                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAllPharmacists failed: ${e.localizedMessage}") }
-                .collect { list ->
-                    _registeredNodes.value = list
+            _isSystemAdmin.collectLatest { isAdmin ->
+                if (!isAdmin) {
+                    _registeredNodes.value = emptyList()
+                    return@collectLatest
                 }
+
+                repository.observeAllPharmacists()
+                    .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAllPharmacists failed: ${e.localizedMessage}") }
+                    .collect { list ->
+                        _registeredNodes.value = list
+                    }
+            }
         }
 
         viewModelScope.launch {
@@ -2208,11 +2215,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
-            repository.observeKeyCreationRequests()
-                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeKeyCreationRequests failed: ${e.localizedMessage}") }
-                .collect { list ->
-                    _keyRequests.value = list
+            _isSystemAdmin.collectLatest { isAdmin ->
+                if (!isAdmin) {
+                    _keyRequests.value = emptyList()
+                    return@collectLatest
                 }
+
+                repository.observeKeyCreationRequests()
+                    .catch { e -> android.util.Log.w("PharmacyViewModel", "observeKeyCreationRequests failed: ${e.localizedMessage}") }
+                    .collect { list ->
+                        _keyRequests.value = list
+                    }
+            }
         }
 
         startObservingBranches()
@@ -2675,31 +2689,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
-            repository.observeAdminAuditLogs()
-                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAdminAuditLogs failed: ${e.localizedMessage}") }
-                .collect { list ->
-                for (data in list) {
-                    val act = data["actionPerformed"] as? String ?: ""
-                    val admin = data["adminName"] as? String ?: ""
-                    val timestampVal = (data["timestamp"] as? Number)?.toLong() ?: System.currentTimeMillis()
-                    val affected = data["affectedNodeId"] as? String ?: ""
-                    val affectedModel = data["affectedNodeModel"] as? String ?: ""
-                    val res = data["reason"] as? String ?: ""
+            _isSystemAdmin.collectLatest { isAdmin ->
+                if (!isAdmin) return@collectLatest
 
-                    val matches = adminAuditLogs.value.any { it.actionPerformed == act && it.timestamp == timestampVal }
-                    if (!matches) {
-                        repository.insertAdminAuditLog(
-                            AdminAuditLog(
-                                adminName = admin,
-                                actionPerformed = act,
-                                timestamp = timestampVal,
-                                affectedNodeId = affected,
-                                affectedNodeModel = affectedModel,
-                                reason = res
-                            )
-                        )
+                repository.observeAdminAuditLogs()
+                    .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAdminAuditLogs failed: ${e.localizedMessage}") }
+                    .collect { list ->
+                        for (data in list) {
+                            val act = data["actionPerformed"] as? String ?: ""
+                            val admin = data["adminName"] as? String ?: ""
+                            val timestampVal = (data["timestamp"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                            val affected = data["affectedNodeId"] as? String ?: ""
+                            val affectedModel = data["affectedNodeModel"] as? String ?: ""
+                            val res = data["reason"] as? String ?: ""
+
+                            val matches = adminAuditLogs.value.any { it.actionPerformed == act && it.timestamp == timestampVal }
+                            if (!matches) {
+                                repository.insertAdminAuditLog(
+                                    AdminAuditLog(
+                                        adminName = admin,
+                                        actionPerformed = act,
+                                        timestamp = timestampVal,
+                                        affectedNodeId = affected,
+                                        affectedNodeModel = affectedModel,
+                                        reason = res
+                                    )
+                                )
+                            }
+                        }
                     }
-                }
             }
         }
 

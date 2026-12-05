@@ -1163,6 +1163,243 @@ service cloud.firestore {
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 
+    // Branch Sale Transactions (POS & Invoice headers, keyed by clientTransactionId)
+    match /branch_sale_transactions/{saleId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && request.resource.data.branchId == getBranchId())
+        ) &&
+        request.resource.data.branchId is string &&
+        request.resource.data.branchId.size() > 0 &&
+        request.resource.data.clientTransactionId == saleId &&
+        request.resource.data.originatingUserUid is string &&
+        request.resource.data.originatingUserUid.size() > 0 &&
+        request.resource.data.grandTotal is number &&
+        request.resource.data.grandTotal >= 0;
+      allow update: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (
+            getBranchId() != null &&
+            resource.data.branchId == getBranchId() &&
+            request.resource.data.branchId == resource.data.branchId
+          )
+        ) &&
+        request.resource.data.clientTransactionId == resource.data.clientTransactionId &&
+        request.resource.data.clientTransactionId == saleId &&
+        (!('originatingUserUid' in resource.data) ||
+          request.resource.data.originatingUserUid == resource.data.originatingUserUid);
+      allow delete: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (isManager() && getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+    }
+
+    // Branch Sale Line Items (keyed as <branchId>_line_<entityId>)
+    match /branch_sale_line_items/{lineId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && request.resource.data.branchId == getBranchId())
+        ) &&
+        request.resource.data.branchId is string &&
+        request.resource.data.branchId.size() > 0 &&
+        request.resource.data.clientTransactionId is string &&
+        request.resource.data.clientTransactionId.size() > 0 &&
+        request.resource.data.quantity is int &&
+        request.resource.data.quantity > 0;
+      allow update: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (
+            getBranchId() != null &&
+            resource.data.branchId == getBranchId() &&
+            request.resource.data.branchId == resource.data.branchId
+          )
+        ) &&
+        request.resource.data.clientTransactionId == resource.data.clientTransactionId;
+      allow delete: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (isManager() && getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+    }
+
+    // Immutable Branch Payment Ledger (keyed by paymentGlobalId)
+    match /branch_payments/{paymentId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && request.resource.data.branchId == getBranchId())
+        ) &&
+        request.resource.data.branchId is string &&
+        request.resource.data.branchId.size() > 0 &&
+        request.resource.data.paymentGlobalId == paymentId &&
+        request.resource.data.clientTransactionId is string &&
+        request.resource.data.clientTransactionId.size() > 0 &&
+        request.resource.data.originatingUserUid is string &&
+        request.resource.data.originatingUserUid.size() > 0 &&
+        request.resource.data.amount is number &&
+        request.resource.data.amount > 0 &&
+        request.resource.data.transactionType in ['PAYMENT', 'CREDIT_SETTLEMENT', 'ADJUSTMENT', 'REFUND'] &&
+        request.resource.data.paymentMethod is string &&
+        request.resource.data.paymentMethod.size() > 0 &&
+        request.resource.data.timestamp is int &&
+        request.resource.data.timestamp > 0;
+      allow update: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (
+            getBranchId() != null &&
+            resource.data.branchId == getBranchId() &&
+            request.resource.data.branchId == resource.data.branchId
+          )
+        ) &&
+        request.resource.data.paymentGlobalId == paymentId &&
+        request.resource.data == resource.data;
+      allow delete: if false;
+    }
+
+    // Branch Purchase Orders (keyed by poGlobalId)
+    match /branch_purchase_orders/{poId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && request.resource.data.branchId == getBranchId())
+        ) &&
+        request.resource.data.branchId is string &&
+        request.resource.data.branchId.size() > 0 &&
+        request.resource.data.poGlobalId == poId &&
+        request.resource.data.clientTransactionId is string &&
+        request.resource.data.clientTransactionId.size() > 0 &&
+        request.resource.data.originatingUserUid is string &&
+        request.resource.data.originatingUserUid.size() > 0 &&
+        request.resource.data.status in [
+          'DRAFT', 'SUBMITTED', 'APPROVED', 'ORDERED',
+          'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED', 'CLOSED'
+        ] &&
+        (!('version' in request.resource.data) ||
+          (request.resource.data.version is int && request.resource.data.version >= 1));
+      allow update: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (
+            getBranchId() != null &&
+            resource.data.branchId == getBranchId() &&
+            request.resource.data.branchId == resource.data.branchId
+          )
+        ) &&
+        request.resource.data.poGlobalId == resource.data.poGlobalId &&
+        request.resource.data.poGlobalId == poId &&
+        request.resource.data.status in [
+          'DRAFT', 'SUBMITTED', 'APPROVED', 'ORDERED',
+          'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED', 'CLOSED'
+        ] &&
+        (!('version' in resource.data) || !('version' in request.resource.data) ||
+          (request.resource.data.version is int && request.resource.data.version >= resource.data.version));
+      allow delete: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (isManager() && getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+    }
+
+    // Branch Purchase Order Lines (keyed as <branchId>_line_<lineGlobalId>)
+    match /branch_purchase_order_lines/{lineId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && request.resource.data.branchId == getBranchId())
+        ) &&
+        request.resource.data.branchId is string &&
+        request.resource.data.branchId.size() > 0 &&
+        request.resource.data.lineGlobalId is string &&
+        request.resource.data.lineGlobalId.size() > 0 &&
+        lineId == request.resource.data.branchId + "_line_" + request.resource.data.lineGlobalId &&
+        request.resource.data.originatingUserUid is string &&
+        request.resource.data.originatingUserUid.size() > 0 &&
+        request.resource.data.quantityOrdered is int &&
+        request.resource.data.quantityOrdered > 0 &&
+        request.resource.data.unitCost is number &&
+        request.resource.data.unitCost > 0;
+      allow update: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (
+            getBranchId() != null &&
+            resource.data.branchId == getBranchId() &&
+            request.resource.data.branchId == resource.data.branchId
+          )
+        ) &&
+        request.resource.data.lineGlobalId == resource.data.lineGlobalId &&
+        lineId == resource.data.branchId + "_line_" + resource.data.lineGlobalId &&
+        (!('version' in resource.data) || !('version' in request.resource.data) ||
+          (request.resource.data.version is int && request.resource.data.version >= resource.data.version));
+      allow delete: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (isManager() && getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+    }
+
+    // Immutable Branch Purchase Receipts (keyed by receiptGlobalId)
+    match /branch_purchase_receipts/{receiptId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (getBranchId() != null && resource.data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && request.resource.data.branchId == getBranchId())
+        ) &&
+        request.resource.data.branchId is string &&
+        request.resource.data.branchId.size() > 0 &&
+        request.resource.data.receiptGlobalId == receiptId &&
+        request.resource.data.clientTransactionId is string &&
+        request.resource.data.clientTransactionId.size() > 0 &&
+        request.resource.data.originatingUserUid is string &&
+        request.resource.data.originatingUserUid.size() > 0 &&
+        request.resource.data.batchNumber is string &&
+        request.resource.data.batchNumber.size() > 0 &&
+        request.resource.data.expiryDate is int &&
+        request.resource.data.expiryDate > 0 &&
+        request.resource.data.quantityReceived is int &&
+        request.resource.data.quantityReceived > 0 &&
+        request.resource.data.unitCost is number &&
+        request.resource.data.unitCost > 0;
+      allow update: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (
+            getBranchId() != null &&
+            resource.data.branchId == getBranchId() &&
+            request.resource.data.branchId == resource.data.branchId
+          )
+        ) &&
+        request.resource.data.receiptGlobalId == receiptId &&
+        request.resource.data == resource.data;
+      allow delete: if false;
+    }
+
 
     // Supplier master records are branch-scoped. The document ID is the
     // stable Supplier.globalId used by both UPSERT and DELETE outbox operations.

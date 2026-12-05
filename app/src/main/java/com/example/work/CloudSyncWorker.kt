@@ -70,41 +70,39 @@ class CloudSyncWorker(
             val imageStorage = FirebaseInventoryImageStorage(applicationContext)
             val deviceRepository = com.example.data.device.DeviceRepository(applicationContext)
             
-            // Flush any pending device registration
-            try {
-                deviceRepository.syncPendingRegistration()
-            } catch (e: Exception) {
-                // Non-fatal
-            }
-            
             // Unique Device ID to partition or identify source device under a single global dataset
             val deviceId = deviceRepository.getDeviceId()
             val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
             val syncTime = System.currentTimeMillis()
-            
-            // Fetch current authenticated user's branchId via Repository
-            val currentUserUid = repository.getCurrentUserUid()
-                ?: try {
-                    applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-                        .getString("cached_uid", null)?.takeIf { it.isNotBlank() }
+
+            // Authoritative FirebaseAuth identity only: never fall back to cached_uid
+            // because unauthenticated Firestore reads/writes always fail with PERMISSION_DENIED.
+            val currentUserUid = repository.getCurrentUserUid()?.takeIf { it.isNotBlank() }
+
+            // Flush any pending device registration only when authenticated or registering an
+            // inactive/unauthenticated FCM token; active device writes require isAuth().
+            if (currentUserUid != null || !deviceRepository.isDeviceActive()) {
+                try {
+                    deviceRepository.syncPendingRegistration()
                 } catch (e: Exception) {
-                    null
+                    logFirestoreSyncDiagnostic("deviceRegistration", null, currentUserUid, e)
                 }
+            }
 
             var branchId: String? = null
             if (currentUserUid != null) {
                 try {
                     branchId = repository.getPharmacistActiveBranchId(currentUserUid)
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    logFirestoreSyncDiagnostic("getPharmacistActiveBranchId", null, currentUserUid, e)
                 }
-            }
-            if (branchId.isNullOrBlank()) {
-                branchId = try {
-                    applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-                        .getString("cached_branch_id", null)?.takeIf { it.isNotBlank() }
-                } catch (e: Exception) {
-                    null
+                if (branchId.isNullOrBlank()) {
+                    branchId = try {
+                        applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+                            .getString("cached_branch_id", null)?.takeIf { it.isNotBlank() }
+                    } catch (e: Exception) {
+                        null
+                    }
                 }
             }
 
@@ -187,7 +185,7 @@ class CloudSyncWorker(
                 if (!outboxOnly) {
                     syncBranchCustomersAndClinical(dao, repository, branchId, syncTime)
                     syncBranchLaboratoryRecords(dao, repository, branchId, syncTime)
-                    syncBranchEngagements(dao, branchId, syncTime)
+                    syncBranchEngagements(dao, repository, branchId, syncTime)
                     syncBranchInventoryAndTasks(dao, repository, branchId, syncTime, imageStorage)
                     syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
                     syncBranchProcurement(dao, repository, branchId, syncTime)
@@ -215,7 +213,7 @@ class CloudSyncWorker(
                 completedAuthorizedSync = true
             }
 
-            if (hasRetryableOutbox) {
+            if (currentUserUid != null && hasRetryableOutbox) {
                 android.util.Log.w(
                     "CloudSyncWorker",
                     "Sync run completed with durable outbox records still pending/failed; requesting WorkManager retry."
@@ -232,6 +230,7 @@ class CloudSyncWorker(
             // Propagate it so stopped/replaced workers release their resources promptly.
             throw e
         } catch (e: Exception) {
+            logFirestoreSyncDiagnostic("doWork", null, null, e)
             android.util.Log.e("CloudSyncWorker", "Error in CloudSyncWorker: ${e.message}", e)
             Result.retry()
         }
@@ -757,6 +756,12 @@ class CloudSyncWorker(
                                 }
                             },
                             onFailure = { err ->
+                                logFirestoreSyncDiagnostic(
+                                    "outbox:${inProgressRecord.entityType}:${inProgressRecord.operationType}",
+                                    inProgressRecord.branchId,
+                                    currentUserUid,
+                                    err
+                                )
                                 if (inProgressRecord.entityType == "CUSTOMER") {
                                     android.util.Log.e(
                                         "CloudSyncWorker",
@@ -2015,11 +2020,12 @@ class CloudSyncWorker(
 
     private suspend fun syncBranchEngagements(
         dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
         branchId: String,
         syncTime: Long
     ) {
         try {
-            val remote = PharmacyRepository(dao).getRemoteDocumentsWhereEquals("branch_engagements", "branchId", branchId).getOrThrow()
+            val remote = repository.getRemoteDocumentsWhereEquals("branch_engagements", "branchId", branchId).getOrThrow()
             for (doc in remote) {
                 if ((doc["branchId"] as? String) != branchId) continue
                 val globalId = doc["globalId"] as? String ?: continue
@@ -2941,7 +2947,7 @@ class CloudSyncWorker(
                         }
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    logFirestoreSyncDiagnostic("syncBranchSalesAndReceipts", branchId, null, e)
                     throw e
                 }
     }
@@ -3129,10 +3135,47 @@ class CloudSyncWorker(
                         }
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    logFirestoreSyncDiagnostic("syncBranchProcurement", branchId, null, e)
                     throw e
                 }
 
+    }
+
+    private fun logFirestoreSyncDiagnostic(
+        operation: String,
+        branchId: String?,
+        userUid: String?,
+        error: Throwable
+    ) {
+        var current: Throwable? = error
+        var firestoreEx: com.google.firebase.firestore.FirebaseFirestoreException? = null
+        while (current != null) {
+            if (current is com.google.firebase.firestore.FirebaseFirestoreException) {
+                firestoreEx = current
+                break
+            }
+            current = current.cause
+        }
+        val tag = "CloudSyncWorker"
+        if (firestoreEx?.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            android.util.Log.e(
+                tag,
+                "PERMISSION_DENIED during $operation (branchId=${branchId ?: "<none>"}, authenticated=${!userUid.isNullOrBlank()}): ${firestoreEx.message}",
+                firestoreEx
+            )
+        } else if (firestoreEx != null) {
+            android.util.Log.w(
+                tag,
+                "Firestore error [${firestoreEx.code}] during $operation (branchId=${branchId ?: "<none>"}): ${firestoreEx.message}",
+                firestoreEx
+            )
+        } else {
+            android.util.Log.w(
+                tag,
+                "Sync failure during $operation (branchId=${branchId ?: "<none>"}): ${error.message}",
+                error
+            )
+        }
     }
 
 }
