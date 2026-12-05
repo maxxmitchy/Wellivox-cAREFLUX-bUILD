@@ -5894,6 +5894,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
+            val latestTask = repository.getOperationTaskById(task.id)
+            if (latestTask == null || latestTask.branchId.isBlank() || latestTask.branchId != getActiveBranchId()) {
+                onFinished(false, "Cannot complete task: latest task record is missing or outside the active branch.")
+                return@launch
+            }
+            if (latestTask.taskType == "LEGACY_UNRESOLVED" ||
+                latestTask.resolveEffectiveState() == OperationTaskState.LEGACY_UNRESOLVED) {
+                onFinished(false, "Cannot complete task: latest task requires branch migration first.")
+                return@launch
+            }
+            if (latestTask.isCompleted) {
+                onFinished(false, "Task has already been completed. Refresh before retrying.")
+                return@launch
+            }
+            if (latestTask != task) {
+                onFinished(false, "Task changed while this verification form was open. Refresh the task and verify the latest record.")
+                return@launch
+            }
             val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val now = System.currentTimeMillis()
             val verificationCount = countedQuantity
@@ -6172,8 +6190,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Cannot reject task: cross-branch or missing branch lineage. Failing closed.")
             return
         }
-        if (rejectionReason.trim().isBlank()) {
-            onFinished(false, "Cannot reject task: rejection reason is required.")
+        if (rejectionReason.trim().length < 8) {
+            onFinished(false, "Cannot reject task: provide a meaningful correction reason of at least 8 characters.")
             return
         }
         val effectiveState = task.resolveEffectiveState()
@@ -6182,10 +6200,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
         viewModelScope.launch {
-            val existing = repository.getOperationTaskById(task.id) ?: task
+            val existing = repository.getOperationTaskById(task.id)
+                ?: run { onFinished(false, "Cannot reject task: latest task record not found."); return@launch }
+            if (existing.branchId.isBlank() || existing.branchId != getActiveBranchId()) {
+                onFinished(false, "Cannot reject task: latest task record is outside the active branch.")
+                return@launch
+            }
             val effectiveState = existing.resolveEffectiveState()
-            if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
-                onFinished(false, "Cannot reject task: legacy unresolved task cannot be rejected. Failing closed.")
+            if (effectiveState != OperationTaskState.COMPLETED_PENDING_APPROVAL) {
+                onFinished(false, "Cannot reject task: latest task is no longer awaiting supervisor approval.")
                 return@launch
             }
             val managerName = _currentPharmacistName.value ?: "Branch Manager"
