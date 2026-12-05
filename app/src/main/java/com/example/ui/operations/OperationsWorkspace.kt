@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.OperationTask
+import com.example.data.PurchaseOrder
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.OperationTaskState
 import com.example.ui.components.operations.resolveEffectiveState
@@ -57,6 +58,7 @@ fun OperationsWorkspace(
 
     // State collections
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
+    val purchaseOrders by viewModel.purchaseOrders.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val customerOrderInbox by viewModel.customerOrderInbox.collectAsStateWithLifecycle()
     val customerOrderInboxError by viewModel.customerOrderInboxError.collectAsStateWithLifecycle()
@@ -160,6 +162,8 @@ fun OperationsWorkspace(
     var taskForReassignDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForDeleteConfirm by remember { mutableStateOf<OperationTask?>(null) }
     var showColdChainDialog by remember { mutableStateOf(false) }
+    var taskForRestockOrder by remember { mutableStateOf<OperationTask?>(null) }
+    var isAddingRestockItem by remember { mutableStateOf(false) }
 
     val onEscalateTaskAction: (OperationTask) -> Unit = { task ->
         taskForEscalationConfirm = task
@@ -519,6 +523,7 @@ fun OperationsWorkspace(
                         onReassignTask = { task -> taskForReassignDialog = task },
                         onEscalateTask = onEscalateTaskAction,
                         onDeleteTask = { task -> taskForDeleteConfirm = task },
+                        onAddToOrderTask = { task -> taskForRestockOrder = task },
                         viewModel = viewModel
                     )
                 }
@@ -811,6 +816,48 @@ fun OperationsWorkspace(
             },
             onDismiss = { showColdChainDialog = false }
         )
+    }
+
+    // Restock tasks feed the existing branch-scoped procurement drafts.
+    taskForRestockOrder?.let { task ->
+        val linkedItem = totalInventory.firstOrNull {
+            it.id == task.inventoryItemId && it.branchId == currentBranchId
+        }
+        val branchDrafts = purchaseOrders
+            .filter { it.branchId == currentBranchId && it.status == PurchaseOrder.STATUS_DRAFT }
+            .sortedByDescending { it.updatedAt }
+            .take(8)
+
+        if (linkedItem == null) {
+            LaunchedEffect(task.id) {
+                Toast.makeText(context, "The linked inventory item could not be found in this branch.", Toast.LENGTH_LONG).show()
+                taskForRestockOrder = null
+            }
+        } else {
+            AddRestockToOrderDialog(
+                item = linkedItem,
+                draftOrders = branchDrafts,
+                isSaving = isAddingRestockItem,
+                onDismiss = { if (!isAddingRestockItem) taskForRestockOrder = null },
+                onSave = { poId, quantity, unitCost ->
+                    isAddingRestockItem = true
+                    viewModel.addInventoryItemToDraftPurchaseOrder(
+                        poId = poId,
+                        inventoryItemId = linkedItem.id.toLong(),
+                        quantity = quantity,
+                        unitCost = unitCost
+                    ) { success, message ->
+                        isAddingRestockItem = false
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        if (success) taskForRestockOrder = null
+                    }
+                },
+                onCreateDraft = {
+                    taskForRestockOrder = null
+                    onNavigateToTab?.invoke("procurement", null)
+                }
+            )
+        }
     }
 
     // Dialog: Task Deletion Confirmation
