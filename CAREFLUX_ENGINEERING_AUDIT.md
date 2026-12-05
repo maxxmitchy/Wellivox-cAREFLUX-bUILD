@@ -2,8 +2,8 @@
 
 **Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
-**Latest implementation commit:** `1afe379d14dbaa9f549e60c199695f14a6685b06`
-**Status:** Current main commit `1afe379d14dbaa9f549e60c199695f14a6685b06` has all four CI workflows green, including Android unit tests, full regression, change-aware validation, and Debug APK build. Device-level acceptance and remaining P1/P2 audit items are still open.
+**Latest implementation commit:** `1ec81fa5cc8f51b01aa24d5dfd411f1ace142de5`
+**Status:** The application commit `1afe379d14dbaa9f549e60c199695f14a6685b06` passed all four CI workflows. Subsequent branch-task listener hardening is committed on `main` as `1ec81fa5cc8f51b01aa24d5dfd411f1ace142de5`; its full CI verification is pending. Device-level acceptance and remaining P1/P2 audit items are still open.
 
 ## Operating rules
 
@@ -169,3 +169,12 @@ Correct the operational task-card duplication for `PRICE_VERIFICATION` without c
 - Therefore the Android Firebase ID token is not demonstrably accepted by the production backend authentication contract. The backend's production tenant directory also needs a durable, authoritative source for organization, role, and branch membership.
 - Do not expose Cloudflare R2 signed-upload routes or other new mobile-facing privileged endpoints until this contract is corrected and tested end-to-end. R2 credentials must remain server-side; the Android app must receive only short-lived, narrowly scoped upload authorizations.
 - Next action: implement and test a production Firebase ID-token verification path plus authoritative server-side organization/branch membership resolution, while preserving existing HS256 test/development flows where explicitly required. Then add endpoint-level unauthorized, revoked-user, wrong-branch, and valid-member tests before wiring R2.
+
+
+### 2026-12-05 — Branch-task listener fail-closed correction
+
+- Finding: `observeBranchOperationTasks("")` previously created an unfiltered Firestore collection listener. The API defaulted the branch ID to an empty string, so a caller that had not resolved its active branch could subscribe to task records across branches (subject to the Firestore rules and client authorization).
+- Correction: operation-task observation now requires a nonblank branch ID. A missing/blank branch emits an empty list and waits for cancellation; it never constructs an unfiltered query. A valid branch always uses `whereEqualTo("branchId", branchId)`.
+- Added unit coverage for empty, whitespace-only, newline, and valid branch identifiers.
+- Commits: implementation `15a15e22062a9adfee08e1d9b32a9832af3b0310`; regression test `1ec81fa5cc8f51b01aa24d5dfd411f1ace142de5`.
+- The first workflow run for the implementation commit was cancelled when the next commit was pushed; it is not counted as a pass or failure. Full verification for the current `main` head is required before this finding is marked verified.
