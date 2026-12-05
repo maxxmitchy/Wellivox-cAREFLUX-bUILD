@@ -69,6 +69,8 @@ fun OperationsWorkspace(
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val inventoryBatches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
@@ -320,6 +322,43 @@ fun OperationsWorkspace(
                         )
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val syncStatusText = when {
+                !isOnline -> "Offline · changes stay on this device"
+                syncState is PharmacyViewModel.SyncState.Syncing -> "Checking for updates"
+                syncState is PharmacyViewModel.SyncState.Error -> "Sync needs attention"
+                else -> "Up to date"
+            }
+            val syncStatusColor = when {
+                !isOnline -> CarefluxTheme.colors.warning
+                syncState is PharmacyViewModel.SyncState.Error -> CarefluxTheme.colors.error
+                else -> CarefluxTheme.colors.primary
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().testTag("local_first_sync_status"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(syncStatusColor)
+                )
+                Text(
+                    text = "Showing saved data",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CarefluxTheme.colors.onSurface
+                )
+                Text(
+                    text = "· $syncStatusText",
+                    fontSize = 11.sp,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
