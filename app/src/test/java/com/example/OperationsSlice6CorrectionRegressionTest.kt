@@ -287,7 +287,8 @@ class OperationsSlice6CorrectionRegressionTest {
     fun testSupervisorRejection_resetsCompletionAndPreservesReason() = runBlocking {
         val task = createTestTask(
             id = 601,
-            urgency = "High",
+            // Completed tasks require supervisor approval only at Critical urgency.
+            urgency = "Critical",
             isCompleted = true,
             verifiedBy = "Staff Alex",
             verifiedAt = System.currentTimeMillis()
@@ -322,7 +323,8 @@ class OperationsSlice6CorrectionRegressionTest {
     fun testSupervisorApproval_finalizesTask() = runBlocking {
         val task = createTestTask(
             id = 602,
-            urgency = "High",
+            // Completed tasks require supervisor approval only at Critical urgency.
+            urgency = "Critical",
             isCompleted = true,
             verifiedBy = "Staff Alex",
             verifiedAt = System.currentTimeMillis()
