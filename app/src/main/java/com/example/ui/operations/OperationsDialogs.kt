@@ -1831,8 +1831,8 @@ fun OperationsRejectDialog(
             Button(
                 onClick = {
                     val cleanReason = rejectionReason.trim()
-                    if (cleanReason.isBlank()) {
-                        Toast.makeText(context, "Enter the correction required before returning this task.", Toast.LENGTH_SHORT).show()
+                    if (cleanReason.length < 8) {
+                        Toast.makeText(context, "Describe the correction required in at least 8 characters.", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
                     isSaving = true
@@ -1842,7 +1842,7 @@ fun OperationsRejectDialog(
                         if (success) onDismiss()
                     }
                 },
-                enabled = !isSaving && rejectionReason.isNotBlank(),
+                enabled = !isSaving && rejectionReason.trim().length >= 8,
                 colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error),
                 modifier = Modifier.weight(1.35f).heightIn(min = 46.dp).testTag("btn_confirm_reject")
             ) {
@@ -2012,7 +2012,9 @@ fun OperationsColdChainDialog(
     val isTempSafe = tempVal in 2.0f..8.0f
     val isTempFreezing = tempVal < 2.0f
     val notesRequiredForExcursion = !isTempSafe
-    val canCompleteTask = !isTaskExecution || (notesText.trim().length >= 5 || !notesRequiredForExcursion)
+    val safetyCheckFailed = !doorSealChecked || !powerChecked
+    val coldChainNotesRequired = notesRequiredForExcursion || safetyCheckFailed
+    val canCompleteTask = !coldChainNotesRequired || notesText.trim().length >= 5
 
     val tempStatusColor = when {
         isTempSafe -> AppThemeManager.okGreen
@@ -2187,7 +2189,7 @@ fun OperationsColdChainDialog(
                 OutlinedTextField(
                     value = notesText,
                     onValueChange = { notesText = it },
-                    label = { Text(if (notesRequiredForExcursion) "Quality Control Notes (Required for excursion)" else "Quality Control Notes (Optional)", fontSize = 11.sp) },
+                    label = { Text(if (coldChainNotesRequired) "Quality Control Notes (Required)" else "Quality Control Notes (Optional)", fontSize = 11.sp) },
                     placeholder = { Text("e.g. Digital probe reading verified, zero power outages.", fontSize = 10.sp) },
                     minLines = 2,
                     maxLines = 3,
@@ -2203,6 +2205,10 @@ fun OperationsColdChainDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    if (coldChainNotesRequired && notesText.trim().length < 5) {
+                        Toast.makeText(context, "Add at least 5 characters explaining the temperature excursion or safety issue.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
                     isSubmitting = true
 
                     val userNotes = notesText.ifBlank { "Routine cold chain check verified with digital probe." }
