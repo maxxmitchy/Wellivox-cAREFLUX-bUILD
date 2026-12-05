@@ -1591,9 +1591,9 @@ class PharmacyRepository(
         branchId: String,
         line: PurchaseOrderLine,
         updatedPo: PurchaseOrder,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
     ) = pharmacyDao.executeAddLineToDraftPurchaseOrder(
-        poId, expectedVersion, branchId, line, updatedPo, outboxRecord
+        poId, expectedVersion, branchId, line, updatedPo, outboxRecords
     )
 
     suspend fun executePurchaseOrderCreationTransaction(
