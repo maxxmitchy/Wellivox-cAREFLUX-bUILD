@@ -13199,8 +13199,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 val now = System.currentTimeMillis()
                 val transactionId = UUID.randomUUID().toString()
+                val existingLine = repository.getPurchaseOrderLinesByPoId(po.id)
+                    .firstOrNull { it.inventoryItemId == inventoryItemId && it.status != PurchaseOrderLine.STATUS_CANCELLED }
+                val nextQuantity = (existingLine?.quantityOrdered ?: 0) + quantity
+                val nextLineTotal = nextQuantity * unitCost
                 val line = PurchaseOrderLine(
-                    lineGlobalId = "line_${UUID.randomUUID()}",
+                    id = existingLine?.id ?: 0L,
+                    lineGlobalId = existingLine?.lineGlobalId ?: "line_${UUID.randomUUID()}",
                     poId = po.id,
                     poGlobalId = po.poGlobalId,
                     clientTransactionId = transactionId,
@@ -13208,15 +13213,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     inventoryItemId = inventoryItemId,
                     productNameSnapshot = item.name,
                     dosageSnapshot = item.dosage,
-                    quantityOrdered = quantity,
+                    quantityOrdered = nextQuantity,
+                    quantityReceived = existingLine?.quantityReceived ?: 0,
                     unitCost = unitCost,
-                    totalCost = quantity * unitCost,
-                    createdAt = now,
+                    totalCost = nextLineTotal,
+                    status = existingLine?.status ?: PurchaseOrderLine.STATUS_PENDING,
+                    createdAt = existingLine?.createdAt ?: now,
                     updatedAt = now,
-                    originatingUserUid = userUid
+                    originatingUserUid = userUid,
+                    version = (existingLine?.version ?: 0L) + 1L
                 )
                 val updatedPo = po.copy(
-                    totalCost = po.totalCost + line.totalCost,
+                    totalCost = po.totalCost + line.totalCost - (existingLine?.totalCost ?: 0.0),
                     updatedAt = now,
                     version = po.version + 1
                 )
@@ -13229,15 +13237,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "inventoryItemId" to item.id,
                         "productNameSnapshot" to item.name,
                         "dosageSnapshot" to item.dosage,
-                        "quantityOrdered" to quantity,
-                        "quantityReceived" to 0,
+                        "id" to line.id,
+                        "quantityOrdered" to line.quantityOrdered,
+                        "quantityReceived" to line.quantityReceived,
                         "unitCost" to unitCost,
                         "totalCost" to line.totalCost,
-                        "status" to PurchaseOrderLine.STATUS_PENDING,
-                        "createdAt" to now,
+                        "status" to line.status,
+                        "createdAt" to line.createdAt,
                         "updatedAt" to now,
                         "originatingUserUid" to userUid,
-                        "version" to 1
+                        "version" to line.version
                     )
                 ).toString()
                 val lineOutbox = com.example.data.sync.SyncOutboxRecord(
