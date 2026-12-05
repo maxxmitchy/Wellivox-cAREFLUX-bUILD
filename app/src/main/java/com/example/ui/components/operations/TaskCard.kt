@@ -398,12 +398,12 @@ fun CarefluxTaskCard(
                     modifier = Modifier.padding(top = 13.dp, bottom = 12.dp)
                 )
 
-                FlowRow(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("${testTag}_action_footer"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = buildAnnotatedString {
@@ -423,8 +423,8 @@ fun CarefluxTaskCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .widthIn(min = 110.dp, max = 210.dp)
-                            .padding(end = 6.dp)
+                            .weight(1f)
+                            .padding(end = 2.dp)
                     )
 
                     Row(
