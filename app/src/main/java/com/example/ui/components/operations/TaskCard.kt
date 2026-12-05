@@ -298,34 +298,6 @@ fun CarefluxTaskCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(0.dp)
-                            ) {
-                                if (isUserSupervisor && onDeleteClick != null) {
-                                    val canDelete = isBranchValid && effectiveState != OperationTaskState.RESOLVED
-                                    Box(
-                                        modifier = Modifier
-                                            .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-                                            .clip(CircleShape)
-                                            .clickable(
-                                                enabled = canDelete,
-                                                onClick = { onDeleteClick(task) },
-                                                role = Role.Button,
-                                                onClickLabel = "Revoke task"
-                                            )
-                                            .testTag("${testTag}_delete_btn"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Delete,
-                                            contentDescription = "Revoke task",
-                                            tint = if (canDelete) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.3f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 } else {
@@ -377,7 +349,7 @@ fun CarefluxTaskCard(
                     if (!isOverdue && !task.isCompleted && status != TaskStatusType.RESOLVED) {
                         TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
                     }
-                    if (isSyncPending) {
+                    if (isSyncPending && isExpanded) {
                         TaskSyncPendingBadge(testTag = "${testTag}_sync_pending_badge")
                     }
                     Icon(
