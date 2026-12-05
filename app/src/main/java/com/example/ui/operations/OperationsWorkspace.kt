@@ -150,6 +150,7 @@ fun OperationsWorkspace(
 
     // Dialog states
     var taskForComplianceDialog by remember { mutableStateOf<OperationTask?>(null) }
+    var taskForClaimConfirm by remember { mutableStateOf<OperationTask?>(null) }
     var taskForApprovalDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForRejectDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForReassignDialog by remember { mutableStateOf<OperationTask?>(null) }
@@ -471,7 +472,7 @@ fun OperationsWorkspace(
                             }
                         },
                         onClaimTask = { task ->
-                            viewModel.claimOperationTask(task, activeStaffName)
+                            taskForClaimConfirm = task
                         },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
@@ -516,7 +517,7 @@ fun OperationsWorkspace(
                         viewModel = viewModel,
                         isBranchAssigned = isBranchAssigned,
                         onClaimTask = { task ->
-                            viewModel.claimOperationTask(task, activeStaffName)
+                            taskForClaimConfirm = task
                         },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
@@ -539,7 +540,7 @@ fun OperationsWorkspace(
                         isBranchAssigned = isBranchAssigned,
                         onOpenColdChainDialog = { showColdChainDialog = true },
                         onClaimTask = { task ->
-                            viewModel.claimOperationTask(task, activeStaffName)
+                            taskForClaimConfirm = task
                         },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task }
@@ -591,6 +592,66 @@ fun OperationsWorkspace(
                 }
             }
         }
+    }
+
+    // Claim confirmation — make task ownership explicit before committing the assignment.
+    taskForClaimConfirm?.let { task ->
+        val dueLabel = task.dueTimestamp?.takeIf { it > 0L }?.let {
+            java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(it))
+        } ?: "No deadline set"
+        AlertDialog(
+            onDismissRequest = { taskForClaimConfirm = null },
+            title = { Text("Take this task?", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(task.title, fontWeight = FontWeight.Medium)
+                    Text(
+                        "This task will be assigned to you so the team can see who is responsible.",
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                    Surface(
+                        color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Current owner", color = CarefluxTheme.colors.onSurfaceVariant)
+                                Text(
+                                    task.assignedToName?.takeIf { it.isNotBlank() } ?: "Unassigned · Branch team",
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Due", color = CarefluxTheme.colors.onSurfaceVariant)
+                                Text(dueLabel, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    taskForClaimConfirm = null
+                    viewModel.claimOperationTask(task, activeStaffName)
+                }) {
+                    Text("Take task")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { taskForClaimConfirm = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     // Dialog: Compliance Verification Dialog
