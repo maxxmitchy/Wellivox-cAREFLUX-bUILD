@@ -313,7 +313,8 @@ fun CarefluxTaskCard(
                             lineHeight = 21.sp,
                             letterSpacing = (-0.2).sp,
                             color = CarefluxTheme.colors.onSurface,
-                            softWrap = true
+                            softWrap = true,
+                            modifier = Modifier.testTag("${testTag}_title")
                         )
                         if (contextDescription.isNotBlank()) {
                             Text(
