@@ -161,6 +161,9 @@ fun CarefluxTaskCard(
         TaskPillTone.GOOD -> CarefluxTheme.colors.primaryContainer to CarefluxTheme.colors.primary
     }
 
+    val displayTitle = remember(task.title, task.taskType, inventoryItem, patient) {
+        resolveTaskDisplayTitle(task, inventoryItem, patient)
+    }
     val contextDescription = remember(task.description, task.taskType, inventoryItem, patient) {
         sanitizeTaskDescription(task, inventoryItem, patient)
     }
@@ -304,7 +307,7 @@ fun CarefluxTaskCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = task.title.ifBlank { "Operational task" },
+                            text = displayTitle,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 21.sp,
