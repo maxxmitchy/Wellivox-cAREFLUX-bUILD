@@ -2204,7 +2204,6 @@ fun OperationsColdChainDialog(
             Button(
                 onClick = {
                     isSubmitting = true
-                    onTempLogged(tempVal, selectedUnit)
 
                     val userNotes = notesText.ifBlank { "Routine cold chain check verified with digital probe." }
                     val fullNotes = "Logged ${String.format("%.1f", tempVal)}°C for $selectedUnit. Door Seal: ${if (doorSealChecked) "OK" else "Issue"}, Power: ${if (powerChecked) "OK" else "Alert"}. $userNotes"
@@ -2221,10 +2220,14 @@ fun OperationsColdChainDialog(
                             onFinished = { success, msg ->
                                 isSubmitting = false
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                if (success) onDismiss()
+                                if (success) {
+                                    onTempLogged(tempVal, selectedUnit)
+                                    onDismiss()
+                                }
                             }
                         )
                     } else {
+                        onTempLogged(tempVal, selectedUnit)
                         Toast.makeText(
                             context,
                             "Cold-Chain Logged: ${String.format("%.1f", tempVal)}°C saved for $selectedUnit.",
