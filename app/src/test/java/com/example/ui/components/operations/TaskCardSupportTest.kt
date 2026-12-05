@@ -100,4 +100,52 @@ class TaskCardSupportTest {
         )
     }
 
+    @Test
+    fun verifiedMetricUsesCalculatedVarianceInsteadOfStaleStoredValue() {
+        val task = OperationTask(
+            title = "Cycle count",
+            description = "",
+            urgency = "HIGH",
+            category = "Inventory",
+            taskType = "CYCLE_COUNT",
+            verifiedSystemQuantity = 0,
+            verifiedCountedQuantity = 4,
+            verifiedStockVariance = 0
+        )
+
+        assertEquals("Net change +4", formatTaskContextMetricChip(task, null, null, 0))
+    }
+
+    @Test
+    fun negativeCountSentinelIsNotShownAsPhysicalCountOrNetChange() {
+        val task = OperationTask(
+            title = "Cycle count",
+            description = "",
+            urgency = "HIGH",
+            category = "Inventory",
+            taskType = "CYCLE_COUNT",
+            verifiedSystemQuantity = 0,
+            verifiedCountedQuantity = -1,
+            verifiedStockVariance = 0
+        )
+
+        assertEquals(null, formatTaskContextMetricChip(task, null, null, 0))
+    }
+
+    @Test
+    fun validZeroVarianceIsPreserved() {
+        val task = OperationTask(
+            title = "Cycle count",
+            description = "",
+            urgency = "HIGH",
+            category = "Inventory",
+            taskType = "CYCLE_COUNT",
+            verifiedSystemQuantity = 5,
+            verifiedCountedQuantity = 5,
+            verifiedStockVariance = 0
+        )
+
+        assertEquals("Net change 0", formatTaskContextMetricChip(task, null, null, 0))
+    }
+
 }
