@@ -127,6 +127,7 @@ fun CarefluxTaskCard(
     onEscalateClick: ((OperationTask) -> Unit)? = null,
     onDeleteClick: ((OperationTask) -> Unit)? = null,
     onActionClick: ((OperationTask) -> Unit)? = null,
+    onAddToOrderClick: ((OperationTask) -> Unit)? = null,
     onClearHighlight: (() -> Unit)? = null,
     testTag: String = "careflux_task_card",
     activeBatchCount: Int = 0
@@ -191,7 +192,7 @@ fun CarefluxTaskCard(
         (effectiveState == OperationTaskState.ASSIGNED || effectiveState == OperationTaskState.OVERDUE) &&
         isAssignedToMe &&
         isBranchValid &&
-        (onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null)
+        (onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null || onAddToOrderClick != null)
     val showPrimaryAction = isManagerReview || canClaim || canExecute
     val primaryActionEnabled = isBranchValid &&
         effectiveState != OperationTaskState.LEGACY_UNRESOLVED &&
@@ -518,6 +519,7 @@ fun CarefluxTaskCard(
                             val ctaTag = when {
                                 isManagerReview -> "${testTag}_review_btn"
                                 canClaim -> "${testTag}_claim_btn"
+                                task.taskType?.uppercase(Locale.getDefault()) in setOf("RESTOCK", "RESTOCK_DECISION") -> "${testTag}_add_to_order_btn"
                                 else -> "${testTag}_complete_btn"
                             }
                             Surface(
@@ -525,6 +527,7 @@ fun CarefluxTaskCard(
                                     when {
                                         isManagerReview -> onApproveClick?.invoke(task)
                                         canClaim -> onClaimClick?.invoke(task)
+                                        task.taskType?.uppercase(Locale.getDefault()) in setOf("RESTOCK", "RESTOCK_DECISION") && onAddToOrderClick != null -> onAddToOrderClick(task)
                                         onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
                                         onVerifyClick != null -> showVerificationSheet = true
                                         onCompleteClick != null -> onCompleteClick(task)
