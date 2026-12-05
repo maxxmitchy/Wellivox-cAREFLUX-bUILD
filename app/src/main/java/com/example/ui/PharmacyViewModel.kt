@@ -13168,6 +13168,106 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         createSupplier(s, onResult)
     }
 
+    fun addInventoryItemToDraftPurchaseOrder(
+        poId: Long,
+        inventoryItemId: Long,
+        quantity: Int,
+        unitCost: Double,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                require(quantity > 0) { "Quantity must be greater than zero." }
+                require(unitCost >= 0.0 && unitCost.isFinite()) { "Enter a valid unit cost." }
+                if (!isCurrentUserAuthorizedForProcurement()) {
+                    withContext(Dispatchers.Main) {
+                        onResult(false, "User is not authorized for procurement operations.")
+                    }
+                    return@launch
+                }
+                val branchId = getActiveBranchId()
+                require(branchId.isNotBlank()) { "Select an active branch before editing an order." }
+                val userUid = getCurrentUserUid()
+                val po = repository.getPurchaseOrderById(poId)
+                    ?: throw IllegalArgumentException("Purchase order not found.")
+                require(po.branchId == branchId && po.status == PurchaseOrder.STATUS_DRAFT) {
+                    "Only an active-branch draft can be edited."
+                }
+                val item = repository.getInventoryItemById(inventoryItemId.toInt())
+                    ?: throw IllegalArgumentException("Inventory item not found.")
+                require(item.branchId == branchId) { "Inventory item belongs to another branch." }
+
+                val now = System.currentTimeMillis()
+                val transactionId = UUID.randomUUID().toString()
+                val line = PurchaseOrderLine(
+                    lineGlobalId = "line_${UUID.randomUUID()}",
+                    poId = po.id,
+                    poGlobalId = po.poGlobalId,
+                    clientTransactionId = transactionId,
+                    branchId = branchId,
+                    inventoryItemId = inventoryItemId,
+                    productNameSnapshot = item.name,
+                    dosageSnapshot = item.dosage,
+                    quantityOrdered = quantity,
+                    unitCost = unitCost,
+                    totalCost = quantity * unitCost,
+                    createdAt = now,
+                    updatedAt = now,
+                    originatingUserUid = userUid
+                )
+                val updatedPo = po.copy(
+                    totalCost = po.totalCost + line.totalCost,
+                    updatedAt = now,
+                    version = po.version + 1
+                )
+                val linePayload = org.json.JSONObject(
+                    mapOf(
+                        "lineGlobalId" to line.lineGlobalId,
+                        "poId" to po.id,
+                        "poGlobalId" to po.poGlobalId,
+                        "branchId" to branchId,
+                        "inventoryItemId" to item.id,
+                        "productNameSnapshot" to item.name,
+                        "dosageSnapshot" to item.dosage,
+                        "quantityOrdered" to quantity,
+                        "quantityReceived" to 0,
+                        "unitCost" to unitCost,
+                        "totalCost" to line.totalCost,
+                        "status" to PurchaseOrderLine.STATUS_PENDING,
+                        "createdAt" to now,
+                        "updatedAt" to now,
+                        "originatingUserUid" to userUid,
+                        "version" to 1
+                    )
+                ).toString()
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER_LINE",
+                    entityId = line.lineGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = linePayload,
+                    clientTransactionId = transactionId,
+                    originatingUserUid = userUid
+                )
+                repository.executeAddLineToDraftPurchaseOrder(
+                    poId = po.id,
+                    expectedVersion = po.version,
+                    branchId = branchId,
+                    line = line,
+                    updatedPo = updatedPo,
+                    outboxRecord = outbox
+                )
+                withContext(Dispatchers.Main) {
+                    onResult(true, "${item.name} added to ${po.poNumber}.")
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.localizedMessage ?: "Unable to add item to draft.")
+                }
+            }
+        }
+    }
+
     fun getPurchaseOrderFlow(poId: Long): Flow<PurchaseOrder?> = repository.getPurchaseOrderByIdFlow(poId)
 
     fun getPurchaseOrderLinesFlow(poId: Long): Flow<List<PurchaseOrderLine>> = repository.getPurchaseOrderLinesByPoIdFlow(poId)
