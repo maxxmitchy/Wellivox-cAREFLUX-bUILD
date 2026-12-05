@@ -60,6 +60,11 @@ fun AddRestockToOrderDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text(
+                    "If this item is already on the selected draft, its existing line quantity will be increased instead of creating a duplicate.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 HorizontalDivider()
                 Text("Recent draft orders", style = MaterialTheme.typography.titleSmall)
                 if (draftOrders.isEmpty()) {
