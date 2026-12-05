@@ -40,10 +40,16 @@ class ProductionSecurityGate1Test {
                 "app/google-services.json must not contain hardcoded AIza API keys",
                 gsContent.contains("AIza")
             )
-            // Verify current_key is empty string or environment placeholder
+            // CI creates an ephemeral, nonfunctional manifest with a fixed sentinel.
+            // Developer/source manifests must keep the key blank; real API keys are
+            // rejected above in every environment.
+            val isCiOnlyPlaceholder = System.getenv("CI").equals("true", ignoreCase = true) &&
+                gsContent.contains("\"current_key\": \"ci-build-only-not-a-real-api-key\"")
+            val isBlankKey = gsContent.contains("\"current_key\": \"\"") ||
+                gsContent.contains("\"current_key\":\"\"")
             assertTrue(
-                "app/google-services.json current_key must be empty or blank in source control",
-                gsContent.contains("\"current_key\": \"\"") || gsContent.contains("\"current_key\":\"\"")
+                "app/google-services.json must contain a blank source key or the exact CI-only sentinel",
+                isBlankKey || isCiOnlyPlaceholder
             )
         }
     }
