@@ -438,6 +438,12 @@ class OperationsSlice7HardeningTest {
         }
 
         assertFalse("Rejection without reason must fail closed", rejected)
+
+        val (shortReasonRejected, _) = executeAndWaitForCallback { callback ->
+            viewModel.rejectOperationTaskApproval(pending, "Fix it", onFinished = callback)
+        }
+        assertFalse("A vague short reason must fail closed", shortReasonRejected)
+        assertTrue("Task must remain pending approval after invalid rejection", dao.getOperationTaskById(304)?.isCompleted == true)
     }
 
     @Test
