@@ -32,6 +32,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Prepare ephemeral CI Firebase manifest
+        run: python .github/scripts/prepare_ci_firebase_config.py
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
