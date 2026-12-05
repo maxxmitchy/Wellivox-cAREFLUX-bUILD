@@ -56,4 +56,14 @@ class FirestoreRemoteDataSourceImplTest {
     }
 
 
+
+    @Test
+    fun operationTaskObservationRequiresAnExplicitBranchScope() {
+        assertFalse(hasBranchScopedOperationTaskSubscription(""))
+        assertFalse(hasBranchScopedOperationTaskSubscription("   "))
+        assertFalse(hasBranchScopedOperationTaskSubscription("\n"))
+        assertEquals(true, hasBranchScopedOperationTaskSubscription("branch-lagos-central"))
+    }
+
+
 }
