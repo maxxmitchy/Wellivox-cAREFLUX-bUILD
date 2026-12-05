@@ -647,16 +647,19 @@ fun CarefluxTaskCard(
                             }
                         }
 
-                        // Live inventory snapshot is shown only until physical-count evidence exists.
-                        // Once evidence is present, the evidence section below is the single source
-                        // of count/threshold rows, avoiding duplicate labels and mixed snapshots.
-                        if (inventoryItem != null && !task.isCompleted && task.verifiedCountedQuantity == null) {
-                            val productLabel = listOf(inventoryItem.name.trim(), inventoryItem.dosage.trim())
+                        inventoryItem?.let { item ->
+                            val productLabel = listOf(item.name.trim(), item.dosage.trim())
                                 .filter { it.isNotBlank() }
                                 .joinToString(" · ")
                             if (productLabel.isNotBlank()) {
                                 TaskDetailRow(label = "Product", value = productLabel)
                             }
+                        }
+
+                        // Live inventory snapshot is shown only until physical-count evidence exists.
+                        // Once evidence is present, the evidence section below is the single source
+                        // of count/threshold rows, avoiding duplicate labels and mixed snapshots.
+                        if (inventoryItem != null && !task.isCompleted && task.verifiedCountedQuantity == null) {
                             if (task.taskType == "PRICE_VERIFICATION") {
                                 val formattedPrice = NumberFormat.getNumberInstance(Locale.US).apply {
                                     minimumFractionDigits = 2
