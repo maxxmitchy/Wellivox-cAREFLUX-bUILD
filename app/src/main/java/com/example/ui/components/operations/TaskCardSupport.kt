@@ -287,7 +287,7 @@ fun resolvePrimaryActionLabel(
         "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "EXPIRY_AUDIT", "INVENTORY_RECONCILE", "QUARANTINE_ACTION", "STOCK_TRANSFER" -> "Verify stock"
         "COLD_CHAIN" -> "Log reading"
         "PRICE_VERIFICATION" -> "Verify price"
-        "RESTOCK", "RESTOCK_DECISION" -> "Open order"
+        "RESTOCK", "RESTOCK_DECISION" -> "Add to order"
         else -> "Complete"
     }
 }
