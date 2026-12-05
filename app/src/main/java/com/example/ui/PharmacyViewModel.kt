@@ -6229,17 +6229,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun claimOperationTask(task: OperationTask, staffName: String) {
+    fun claimOperationTask(task: OperationTask, staffName: String, onFinished: (Boolean) -> Unit = {}) {
         _claimingTaskIds.update { it + task.id }
         viewModelScope.launch {
             try {
                 val activeBranch = getActiveBranchId()
                 if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
                     android.widget.Toast.makeText(getApplication(), "Cannot claim task: cross-branch or missing branch lineage. Failing closed.", android.widget.Toast.LENGTH_SHORT).show()
+                    onFinished(false)
                     return@launch
                 }
                 if (staffName.isBlank()) {
                     android.widget.Toast.makeText(getApplication(), "Cannot claim task: staff name is required.", android.widget.Toast.LENGTH_SHORT).show()
+                    onFinished(false)
                     return@launch
                 }
                 val existing = repository.getOperationTaskById(task.id) ?: task
@@ -6258,6 +6260,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "Cannot claim task: it is no longer available to claim. Refresh the task and try again.",
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
+                    onFinished(false)
                     return@launch
                 }
 
@@ -6328,8 +6331,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 android.widget.Toast.makeText(getApplication(), "Task claimed successfully by $staffName", android.widget.Toast.LENGTH_SHORT).show()
+                onFinished(true)
             } catch (e: Exception) {
                 android.widget.Toast.makeText(getApplication(), "Error claiming task: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                onFinished(false)
             } finally {
                 _claimingTaskIds.update { it - task.id }
             }
