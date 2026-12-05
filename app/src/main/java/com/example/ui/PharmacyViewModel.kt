@@ -6403,9 +6403,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     assignedToUid = newAssigneeUid.ifBlank { null }
                 )
                 updateOperationTaskAndOutboxHelper(updated)
+                val previousOwner = existing.assignedToName?.takeIf { it.isNotBlank() } ?: "Unassigned"
+                val previousUid = existing.assignedToUid?.takeIf { it.isNotBlank() } ?: "none"
+                val nextUid = newAssigneeUid.trim().ifBlank { "manual-name" }
                 logAuditTrail(
                     action = "REASSIGN_TASK",
-                    details = "Task '${updated.title}' reassigned to $newAssigneeName.",
+                    details = "Task '${updated.title}' reassigned from $previousOwner (UID: $previousUid) to ${updated.assignedToName} (UID: $nextUid).",
                     affectedId = updated.id.toString()
                 )
                 onFinished(true, "Task reassigned to $newAssigneeName.")
