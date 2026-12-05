@@ -148,4 +148,23 @@ class TaskCardSupportTest {
         assertEquals("Net change 0", formatTaskContextMetricChip(task, null, null, 0))
     }
 
+    @Test
+    fun batchEvidenceVarianceIsCalculatedFromRecordedAndCountedQuantities() {
+        val rows = parseVerifiedBatchEvidence(
+            """[{"batchNumber":"B-01","recordedQuantity":8,"countedQuantity":5,"variance":0}]"""
+        )
+
+        assertEquals(1, rows.size)
+        assertEquals(-3, rows.single().variance)
+    }
+
+    @Test
+    fun batchEvidenceIgnoresNegativeSentinelRows() {
+        val rows = parseVerifiedBatchEvidence(
+            """[{"batchNumber":"B-01","recordedQuantity":8,"countedQuantity":-1,"variance":0}]"""
+        )
+
+        assertEquals(0, rows.size)
+    }
+
 }
