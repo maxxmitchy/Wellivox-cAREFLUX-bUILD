@@ -309,9 +309,9 @@ fun CarefluxTaskCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = displayTitle,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 21.sp,
+                            lineHeight = 19.sp,
                             letterSpacing = (-0.2).sp,
                             color = CarefluxTheme.colors.onSurface,
                             softWrap = true,
@@ -320,8 +320,8 @@ fun CarefluxTaskCard(
                         if (contextDescription.isNotBlank()) {
                             Text(
                                 text = contextDescription,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -339,7 +339,7 @@ fun CarefluxTaskCard(
                     ) {
                         Text(
                             text = statusPill.label,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = pillColors.second,
                             maxLines = 1,
@@ -420,7 +420,7 @@ fun CarefluxTaskCard(
                                 append(ownerBold)
                             }
                         },
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -506,7 +506,7 @@ fun CarefluxTaskCard(
                             ) {
                                 Text(
                                     text = detailsButtonLabel,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = CarefluxTheme.colors.onSurface,
                                     maxLines = 1,
@@ -547,7 +547,7 @@ fun CarefluxTaskCard(
                                 ) {
                                     Text(
                                         text = primaryActionLabel,
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (primaryActionEnabled) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                         maxLines = 1,
@@ -930,7 +930,7 @@ private fun MetaContextChip(
     ) {
         Text(
             text = text,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             color = CarefluxTheme.colors.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -953,13 +953,13 @@ private fun TaskDetailRow(
     ) {
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = CarefluxTheme.colors.onSurfaceVariant,
             modifier = Modifier.padding(end = 12.dp)
         )
         Text(
             text = value,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = valueColor,
             textAlign = TextAlign.End,
