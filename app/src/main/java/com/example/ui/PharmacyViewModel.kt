@@ -6114,7 +6114,27 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             try {
-                val existing = repository.getOperationTaskById(task.id) ?: task
+                val existing = repository.getOperationTaskById(task.id)
+                    ?: run { onFinished(false, "Cannot approve task: latest task record not found."); return@launch }
+                if (existing.branchId.isBlank() || existing.branchId != getActiveBranchId()) {
+                    onFinished(false, "Cannot approve task: latest task record is outside the active branch."); return@launch
+                }
+                val latestState = existing.resolveEffectiveState()
+                if (latestState == OperationTaskState.LEGACY_UNRESOLVED) {
+                    onFinished(false, "Cannot approve task: legacy unresolved task requires migration."); return@launch
+                }
+                if (existing.isApproved && latestState == OperationTaskState.RESOLVED) {
+                    onFinished(true, "Task is already approved."); return@launch
+                }
+                if (latestState != OperationTaskState.COMPLETED_PENDING_APPROVAL) {
+                    onFinished(false, "Cannot approve task: latest task is no longer awaiting supervisor approval."); return@launch
+                }
+                if (existing.isInventoryWorkflowTask && existing.taskType != "QUARANTINE_ACTION" && existing.verifiedCountedQuantity == null) {
+                    onFinished(false, "Cannot approve task: latest verified physical count snapshot is missing."); return@launch
+                }
+                if (existing.requiresVerification && (existing.verifiedBy.isNullOrBlank() || (existing.verifiedAt ?: 0L) <= 0L)) {
+                    onFinished(false, "Cannot approve task: latest required verification evidence is missing."); return@launch
+                }
                 val managerName = _currentPharmacistName.value ?: "Branch Manager"
                 val updated = existing.copy(
                     isCompleted = true,
@@ -6344,9 +6364,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             try {
-                val existing = repository.getOperationTaskById(task.id) ?: task
+                val existing = repository.getOperationTaskById(task.id)
+                    ?: run { onFinished(false, "Cannot reassign task: latest task record not found."); return@launch }
+                if (existing.branchId.isBlank() || existing.branchId != getActiveBranchId()) {
+                    onFinished(false, "Cannot reassign task: latest task record is outside the active branch."); return@launch
+                }
+                val latestState = existing.resolveEffectiveState()
+                if (existing.isCompleted || latestState == OperationTaskState.RESOLVED ||
+                    latestState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
+                    latestState == OperationTaskState.LEGACY_UNRESOLVED) {
+                    onFinished(false, "Cannot reassign task: latest task state is no longer reassignable."); return@launch
+                }
                 val updated = existing.copy(
-                    assignedToName = newAssigneeName,
+                    assignedToName = newAssigneeName.trim(),
                     assignedToUid = newAssigneeUid.ifBlank { null }
                 )
                 updateOperationTaskAndOutboxHelper(updated)
@@ -6391,16 +6421,37 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "HIGH" -> "Critical"
             else -> "Critical"
         }
-        val updated = task.copy(urgency = newUrgency)
         viewModelScope.launch {
             try {
+                val existing = repository.getOperationTaskById(task.id)
+                    ?: run { onFinished(false, "Cannot escalate task: latest task record not found."); return@launch }
+                if (existing.branchId.isBlank() || existing.branchId != getActiveBranchId()) {
+                    onFinished(false, "Cannot escalate task: latest task record is outside the active branch."); return@launch
+                }
+                val latestState = existing.resolveEffectiveState()
+                if (existing.isCompleted || latestState == OperationTaskState.RESOLVED ||
+                    latestState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
+                    latestState == OperationTaskState.LEGACY_UNRESOLVED) {
+                    onFinished(false, "Cannot escalate task: latest task state is no longer eligible."); return@launch
+                }
+                val latestUrgency = existing.urgency.uppercase()
+                if (latestUrgency == "CRITICAL") {
+                    onFinished(false, "Task is already at maximum urgency (Critical)."); return@launch
+                }
+                val latestNextUrgency = when (latestUrgency) {
+                    "LOW" -> "Medium"
+                    "MEDIUM", "NORMAL" -> "High"
+                    "HIGH" -> "Critical"
+                    else -> { onFinished(false, "Cannot escalate task: unsupported urgency."); return@launch }
+                }
+                val updated = existing.copy(urgency = latestNextUrgency)
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
                     action = "ESCALATE_TASK",
-                    details = "Task '${task.title}' urgency escalated from ${task.urgency} to $newUrgency.",
-                    affectedId = task.id.toString()
+                    details = "Task '${existing.title}' urgency escalated from ${existing.urgency} to $latestNextUrgency.",
+                    affectedId = existing.id.toString()
                 )
-                onFinished(true, "Task urgency escalated to $newUrgency.")
+                onFinished(true, "Task urgency escalated to $latestNextUrgency.")
             } catch (e: Exception) {
                 onFinished(false, "Error escalating task: ${e.message}")
             }
