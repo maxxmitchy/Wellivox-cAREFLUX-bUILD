@@ -47,6 +47,7 @@ fun OperationsMyWorkView(
     onReassignTask: ((OperationTask) -> Unit)? = null,
     onEscalateTask: ((OperationTask) -> Unit)? = null,
     onDeleteTask: (OperationTask) -> Unit,
+    onAddToOrderTask: ((OperationTask) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var filterStatus by remember { mutableStateOf(0) } // 0 = Active, 1 = Completed
@@ -245,6 +246,7 @@ fun OperationsMyWorkView(
                             onReassignClick = onReassignTask,
                             onEscalateClick = onEscalateTask,
                             onDeleteClick = if (isManager) onDeleteTask else null,
+                            onAddToOrderClick = onAddToOrderTask,
                             testTag = "my_work_task_card_${task.id}"
                         )
                     }
