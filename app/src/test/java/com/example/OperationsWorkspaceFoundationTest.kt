@@ -507,6 +507,12 @@ class OperationsWorkspaceFoundationTest {
         composeTestRule.waitForIdle()
         ShadowLooper.idleMainLooper()
 
+        // Claim now has an explicit confirmation step; complete that user action
+        // before asserting the persisted assignment.
+        composeTestRule.onNodeWithText("Take task").assertExists().performClick()
+        composeTestRule.waitForIdle()
+        ShadowLooper.idleMainLooper()
+
         runBlocking {
             var updated: OperationTask? = null
             for (i in 0 until 30) {
