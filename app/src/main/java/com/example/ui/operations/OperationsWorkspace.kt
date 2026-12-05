@@ -151,6 +151,7 @@ fun OperationsWorkspace(
     // Dialog states
     var taskForComplianceDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForClaimConfirm by remember { mutableStateOf<OperationTask?>(null) }
+    var taskForEscalationConfirm by remember { mutableStateOf<OperationTask?>(null) }
     var taskForApprovalDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForRejectDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForReassignDialog by remember { mutableStateOf<OperationTask?>(null) }
@@ -158,9 +159,7 @@ fun OperationsWorkspace(
     var showColdChainDialog by remember { mutableStateOf(false) }
 
     val onEscalateTaskAction: (OperationTask) -> Unit = { task ->
-        viewModel.escalateOperationTask(task) { _, msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
+        taskForEscalationConfirm = task
     }
 
     // Respond to deep links
@@ -648,6 +647,58 @@ fun OperationsWorkspace(
             },
             dismissButton = {
                 TextButton(onClick = { taskForClaimConfirm = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Escalation confirmation — show the consequence before increasing task urgency.
+    taskForEscalationConfirm?.let { task ->
+        val nextUrgency = when (task.urgency.uppercase()) {
+            "LOW" -> "Medium"
+            "MEDIUM", "NORMAL" -> "High"
+            "HIGH" -> "Critical"
+            else -> "Critical"
+        }
+        AlertDialog(
+            onDismissRequest = { taskForEscalationConfirm = null },
+            title = { Text("Escalate this task?", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(task.title, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Escalation raises the task's urgency and records the change in its audit history.",
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                    Surface(
+                        color = CarefluxTheme.colors.warningContainer.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(task.urgency, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = CarefluxTheme.colors.onSurfaceVariant)
+                            Text(nextUrgency, fontWeight = FontWeight.SemiBold, color = CarefluxTheme.colors.warning)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    taskForEscalationConfirm = null
+                    viewModel.escalateOperationTask(task) { _, msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text("Escalate task")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { taskForEscalationConfirm = null }) {
                     Text("Cancel")
                 }
             }
