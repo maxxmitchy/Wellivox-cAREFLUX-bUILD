@@ -73,6 +73,7 @@ fun OperationsOverviewView(
     onReassignTask: ((OperationTask) -> Unit)? = null,
     onEscalateTask: ((OperationTask) -> Unit)? = null,
     onDeleteTask: (OperationTask) -> Unit,
+    onAddToOrderTask: ((OperationTask) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: com.example.ui.PharmacyViewModel? = null
 ) {
@@ -518,6 +519,7 @@ fun OperationsOverviewView(
                             onReassignClick = onReassignTask,
                             onEscalateClick = onEscalateTask,
                             onDeleteClick = if (isManager) onDeleteTask else null,
+                            onAddToOrderClick = onAddToOrderTask,
                             testTag = "urgent_task_card_${task.id}"
                         )
                     }
