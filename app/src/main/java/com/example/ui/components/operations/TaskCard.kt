@@ -647,8 +647,10 @@ fun CarefluxTaskCard(
                             }
                         }
 
-                        // Inventory live snapshot (for active inventory tasks)
-                        if (inventoryItem != null && !task.isCompleted) {
+                        // Live inventory snapshot is shown only until physical-count evidence exists.
+                        // Once evidence is present, the evidence section below is the single source
+                        // of count/threshold rows, avoiding duplicate labels and mixed snapshots.
+                        if (inventoryItem != null && !task.isCompleted && task.verifiedCountedQuantity == null) {
                             val productLabel = listOf(inventoryItem.name.trim(), inventoryItem.dosage.trim())
                                 .filter { it.isNotBlank() }
                                 .joinToString(" · ")
@@ -673,41 +675,72 @@ fun CarefluxTaskCard(
                             }
                         }
 
-                        // Immutable verified count & batch breakdown (when completed with physical count)
+                        // Verification evidence is a distinct snapshot. Treat negative values as
+                        // legacy "not recorded" sentinels, never as physical stock quantities.
                         if (task.verifiedCountedQuantity != null) {
-                            TaskDetailRow(
-                                label = "System quantity",
-                                value = "${task.verifiedSystemQuantity?.let { "$it units" } ?: "—"}"
-                            )
-                            TaskDetailRow(
-                                label = "Verified count",
-                                value = "${task.verifiedCountedQuantity} units"
-                            )
-                            task.verifiedStockVariance?.let { variance ->
-                                val signed = if (variance > 0) "+$variance units" else "$variance units"
+                            val validSystemQuantity = task.verifiedSystemQuantity?.takeIf { it >= 0 }
+                            val validCountedQuantity = task.verifiedCountedQuantity.takeIf { it >= 0 }
+                            val calculatedVariance = if (validSystemQuantity != null && validCountedQuantity != null) {
+                                validCountedQuantity - validSystemQuantity
+                            } else null
+                            val storedVariance = task.verifiedStockVariance?.takeIf { it >= 0 || validSystemQuantity != null }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Verification evidence",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                                TaskDetailRow(
+                                    label = "System quantity at count",
+                                    value = validSystemQuantity?.let { "$it units" } ?: "Not recorded"
+                                )
+                                TaskDetailRow(
+                                    label = "Physical count",
+                                    value = validCountedQuantity?.let { "$it units" } ?: "Not recorded",
+                                    valueColor = if (validCountedQuantity == null) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurface
+                                )
                                 TaskDetailRow(
                                     label = "Net variance",
-                                    value = signed,
-                                    valueColor = if (variance == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface
-                                )
-                            }
-                            if (inventoryItem != null) {
-                                TaskDetailRow(
-                                    label = "Minimum stock",
-                                    value = "${inventoryItem.minRequiredStock} units",
-                                    valueColor = if (task.verifiedCountedQuantity < inventoryItem.minRequiredStock) {
-                                        CarefluxTheme.colors.warning
-                                    } else {
-                                        CarefluxTheme.colors.onSurface
+                                    value = calculatedVariance?.let { if (it > 0) "+$it units" else "$it units" } ?: "Unavailable",
+                                    valueColor = when {
+                                        calculatedVariance == null -> CarefluxTheme.colors.warning
+                                        calculatedVariance == 0 -> CarefluxTheme.colors.primary
+                                        else -> CarefluxTheme.colors.onSurface
                                     }
                                 )
-                            }
-                            batchEvidenceRows.forEach { batchRow ->
-                                val signed = if (batchRow.variance > 0) "+${batchRow.variance}" else batchRow.variance.toString()
-                                TaskDetailRow(
-                                    label = "Batch ${batchRow.batchNumber}",
-                                    value = "${batchRow.countedQuantity} units ($signed)"
-                                )
+                                if (calculatedVariance != null && storedVariance != null && calculatedVariance != storedVariance) {
+                                    Text(
+                                        text = "Stored variance differs from the system/count calculation. Review this record before approval.",
+                                        fontSize = 10.sp,
+                                        color = CarefluxTheme.colors.error
+                                    )
+                                }
+                                if (validCountedQuantity == null) {
+                                    Text(
+                                        text = "A valid non-negative physical count is missing from this evidence snapshot.",
+                                        fontSize = 10.sp,
+                                        color = CarefluxTheme.colors.warning
+                                    )
+                                }
+                                inventoryItem?.let { item ->
+                                    TaskDetailRow(
+                                        label = "Minimum stock",
+                                        value = "${item.minRequiredStock} units",
+                                        valueColor = if (validCountedQuantity != null && validCountedQuantity < item.minRequiredStock) {
+                                            CarefluxTheme.colors.warning
+                                        } else {
+                                            CarefluxTheme.colors.onSurface
+                                        }
+                                    )
+                                }
+                                batchEvidenceRows.forEach { batchRow ->
+                                    val signed = if (batchRow.variance > 0) "+${batchRow.variance}" else batchRow.variance.toString()
+                                    TaskDetailRow(
+                                        label = "Batch ${batchRow.batchNumber}",
+                                        value = "${batchRow.countedQuantity} units ($signed)"
+                                    )
+                                }
                             }
                         }
 
