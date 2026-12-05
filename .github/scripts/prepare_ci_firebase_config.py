@@ -34,7 +34,14 @@ manifest = {
                 "package_name": "com.aistudio.pharmacytracker.kbnywx"
             },
         },
-        "oauth_client": [{\n            "client_id": "000000000000-ci-build-only.apps.googleusercontent.com",\n            "client_type": 3,\n            "android_info": {\n                "package_name": "com.aistudio.pharmacytracker.kbnywx",\n                "certificate_hash": "0000000000000000000000000000000000000000"\n            }\n        }],
+        "oauth_client": [{
+            "client_id": "000000000000-ci-build-only.apps.googleusercontent.com",
+            "client_type": 3,
+            "android_info": {
+                "package_name": "com.aistudio.pharmacytracker.kbnywx",
+                "certificate_hash": "0000000000000000000000000000000000000000"
+            }
+        }],
         "api_key": [{"current_key": "ci-build-only-not-a-real-api-key"}],
         "services": {
             "appinvite_service": {"other_platform_oauth_client": []}
