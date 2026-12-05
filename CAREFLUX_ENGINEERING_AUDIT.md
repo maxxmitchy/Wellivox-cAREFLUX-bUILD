@@ -2,8 +2,8 @@
 
 **Repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD`
 **Working branch:** `main`
-**Latest implementation commit:** `2f416974fa9d8b677ee36b44d0940460f2e4f1f3`
-**Status:** Current main commit has all four CI workflows green and a downloadable debug APK; device-level acceptance and remaining P1/P2 audit items are still open.
+**Latest implementation commit:** `1afe379d14dbaa9f549e60c199695f14a6685b06`
+**Status:** Current main commit `1afe379d14dbaa9f549e60c199695f14a6685b06` has all four CI workflows green, including Android unit tests, full regression, change-aware validation, and Debug APK build. Device-level acceptance and remaining P1/P2 audit items are still open.
 
 ## Operating rules
 
@@ -145,3 +145,27 @@ Correct the operational task-card duplication for `PRICE_VERIFICATION` without c
 - Added operational-model coverage for linked and unlinked procurement task identity semantics.
 - Implementation commits: `9af2ccbd62c8a9317fa4155f07bd7a0cd7110361`, `41b929bdba1620605bfdb36e105662382d4a6068`, `c64d73ac1d5ea56c4fdf508fd3369a78adb89189`.
 - CI runs were triggered during the three sequential commits; the final commit SHA still requires a complete, same-SHA verification cycle. Do not mark this UI correction CI-verified until Android unit tests, full regression, change-aware validation, and APK build all pass on the final main SHA.
+
+
+### 2026-12-05 — Inventory lineage and replenishment transaction certification
+
+- Current `main` SHA: `1afe379d14dbaa9f549e60c199695f14a6685b06`.
+- Added task/outbox lineage enforcement: persisted task identity, branch, originating user, entity type, operation, and payload lineage must match before a task mutation and outbox insert can commit.
+- Added regression coverage for cross-branch outbox rejection and stale persisted task branch rejection; invalid operations leave the persisted task and outbox unchanged.
+- Added a database-backed replenishment decision test covering the atomic commit of the inventory preference, completed review task, and both outbox records. A stale retry is rejected without overwriting the committed policy or creating duplicate outbox rows.
+- Added inventory image upload validation: allowlisted JPEG/PNG/WebP/GIF MIME types, reject empty and oversized uploads, and align the client 9 MiB ceiling with the Firebase Storage rules' under-10-MiB limit.
+- Firebase Storage rules now explicitly allow only JPEG, PNG, WebP, and GIF.
+- All four required workflows passed against the same current SHA:
+  - Android unit tests: run `47446750596`.
+  - Full Regression Suite: run `47446750788`.
+  - Change-Aware Validation: run `47446750636`.
+  - Build Android APK: run `47446750607`.
+- The successful APK workflow confirms a debug APK was built; device installation and end-to-end device acceptance have not yet been performed.
+
+### Newly confirmed release blocker — backend identity contract
+
+- Android production authentication returns a Firebase Authentication ID token (`FirebaseAuthDataSourceImpl.getIdToken`).
+- The trusted backend currently authenticates application requests using its own HS256 JWT verifier and an in-memory `ServerTenantDirectory`; the production application constructs `CarefluxServerAuthenticator()` without a Firebase ID-token verifier or a durable tenant-directory adapter.
+- Therefore the Android Firebase ID token is not demonstrably accepted by the production backend authentication contract. The backend's production tenant directory also needs a durable, authoritative source for organization, role, and branch membership.
+- Do not expose Cloudflare R2 signed-upload routes or other new mobile-facing privileged endpoints until this contract is corrected and tested end-to-end. R2 credentials must remain server-side; the Android app must receive only short-lived, narrowly scoped upload authorizations.
+- Next action: implement and test a production Firebase ID-token verification path plus authoritative server-side organization/branch membership resolution, while preserving existing HS256 test/development flows where explicitly required. Then add endpoint-level unauthorized, revoked-user, wrong-branch, and valid-member tests before wiring R2.
