@@ -610,6 +610,8 @@ fun OperationsWorkspace(
                 OperationsSubTab.AUDITS -> {
                     OperationsAuditsView(
                         tasks = operationTasks,
+                        inventoryItems = totalInventory,
+                        inventoryBatches = inventoryBatches,
                         customers = customers,
                         onNavigateToPatient = onNavigateToPatient,
                         currentUserId = currentUserId,
