@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import com.example.ui.theme.TealPrimary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Concise operational landing surface answering:
@@ -73,6 +75,11 @@ fun OperationsOverviewView(
     modifier: Modifier = Modifier,
     viewModel: com.example.ui.PharmacyViewModel? = null
 ) {
+    val emptyInventoryItems = remember { flowOf(emptyList<com.example.data.InventoryItem>()) }
+    val emptyInventoryBatches = remember { flowOf(emptyList<com.example.data.InventoryBatch>()) }
+    val inventoryItems by (viewModel?.inventoryItems ?: emptyInventoryItems).collectAsState(initial = emptyList())
+    val inventoryBatches by (viewModel?.inventoryBatches ?: emptyInventoryBatches).collectAsState(initial = emptyList())
+
     val now = remember { System.currentTimeMillis() }
     val openTasks = remember(tasks) { tasks.filter { !it.isCompleted } }
 
@@ -469,11 +476,34 @@ fun OperationsOverviewView(
                     verticalAlignment = Alignment.Top
                 ) {
                     rowTasks.forEach { task ->
+                        val linkedInventoryItem = remember(task.inventoryItemGlobalId, task.inventoryItemId, task.branchId, inventoryItems) {
+                            val branchItems = inventoryItems.filter { it.branchId == task.branchId }
+                            val stableId = task.inventoryItemGlobalId?.trim().orEmpty()
+                            if (stableId.isNotBlank()) {
+                                branchItems.singleOrNull { it.globalId == stableId }
+                            } else {
+                                task.inventoryItemId?.takeIf { it > 0 }?.let { localId ->
+                                    branchItems.singleOrNull { it.id == localId }
+                                }
+                            }
+                        }
+                        val activeBatchCount = remember(linkedInventoryItem?.id, linkedInventoryItem?.globalId, task.branchId, inventoryBatches) {
+                            if (linkedInventoryItem == null) 0 else inventoryBatches.count { batch ->
+                                batch.branchId == task.branchId &&
+                                    batch.status == com.example.data.BatchStatus.ACTIVE &&
+                                    (
+                                        (linkedInventoryItem.globalId.isNotBlank() && batch.inventoryItemGlobalId == linkedInventoryItem.globalId) ||
+                                            batch.inventoryItemId == linkedInventoryItem.id
+                                    )
+                            }
+                        }
                         val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
                             customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId }.singleOrNull()
                         }
                         CarefluxTaskCard(
                             task = task,
+                            inventoryItem = linkedInventoryItem,
+                            activeBatchCount = activeBatchCount,
                             patient = linkedPatient,
                             onPatientClick = onNavigateToPatient,
                             modifier = Modifier.weight(1f),
