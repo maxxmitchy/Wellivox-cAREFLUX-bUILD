@@ -254,11 +254,11 @@ fun CarefluxTaskCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 // Task identity leads; deadline and controls share a compact rail.
-                if (!(task.taskType == "PRICE_VERIFICATION" && (task.inventoryItemId ?: 0) > 0) && !isLinkedProcurementTask && !task.isInventoryWorkflowTask && task.title.isNotBlank()) {
+                if (!isLinkedProcurementTask && task.title.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
@@ -422,7 +422,7 @@ fun CarefluxTaskCard(
                 // Keep the collapsed card decision-focused: linked patient context,
                 // one concise instruction line, and the due date. Full instructions,
                 // timestamps and audit history remain available in the expanded details.
-                if (!task.isInventoryWorkflowTask && !isLinkedProcurementTask && !isExpanded) {
+                if (!isLinkedProcurementTask && !isExpanded) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -430,6 +430,23 @@ fun CarefluxTaskCard(
                             .testTag("${testTag}_summary"),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        if (task.isInventoryWorkflowTask && inventoryItem != null) {
+                            val productContext = listOf(inventoryItem.name.trim(), inventoryItem.dosage.trim())
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                                .joinToString(" · ")
+                            if (productContext.isNotBlank()) {
+                                Text(
+                                    text = productContext,
+                                    style = CarefluxTheme.typography.bodySecondary.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                                    color = CarefluxTheme.colors.onSurface,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("${testTag}_product_preview")
+                                )
+                            }
+                        }
                         if (!task.patientGlobalId.isNullOrBlank() || !task.verificationCustomerName.isNullOrBlank()) {
                             val linkedPatientName = patient?.name?.trim()?.takeIf { it.isNotBlank() }
                             val hasStablePatientLink = !task.patientGlobalId.isNullOrBlank()
@@ -480,8 +497,8 @@ fun CarefluxTaskCard(
                             Text(
                                 text = task.description.trim(),
                                 style = CarefluxTheme.typography.bodySecondary.copy(
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
                                 ),
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 maxLines = 1,
@@ -539,7 +556,7 @@ fun CarefluxTaskCard(
                 }
 
                 // Supervisor Rejection Banner
-                if (task.approvalNotes?.startsWith("REJECTED:") == true) {
+                if (task.approvalNotes?.startsWith("REJECTED:") == true && isExpanded) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
                     Box(
                         modifier = Modifier
@@ -589,7 +606,7 @@ fun CarefluxTaskCard(
                 // Compact, product-aware inventory task identity.
                 // Inventory data is resolved by stable global identity and branch in the queue;
                 // unresolved links remain explicit and never fall back to name matching.
-                if ((task.isInventoryWorkflowTask || task.taskType in listOf("PRICE_VERIFICATION", "RESTOCK", "RESTOCK_DECISION")) && !task.isCompleted) {
+                if ((task.isInventoryWorkflowTask || task.taskType in listOf("PRICE_VERIFICATION", "RESTOCK", "RESTOCK_DECISION")) && !task.isCompleted && isExpanded) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
                     Column(
                         modifier = Modifier
@@ -734,7 +751,7 @@ fun CarefluxTaskCard(
                 }
 
                 // Legacy Unresolved Blocked Banner
-                if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
+                if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED && isExpanded) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
                     Box(
                         modifier = Modifier
@@ -774,7 +791,7 @@ fun CarefluxTaskCard(
 
                 // Completed Compliance Audit Block — refined Option A approval card.
                 // Keep approval controls inside the verified record and preserve existing workflow callbacks.
-                if (task.isCompleted) {
+                if (task.isCompleted && isExpanded) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Column(
                         modifier = Modifier
@@ -1106,7 +1123,7 @@ fun CarefluxTaskCard(
                         // Task Audit Timeline
                         TaskAuditTimeline(task = task)
 
-                        if (isSyncPending) {
+                        if (isSyncPending && isExpanded) {
                             Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
                             Row(
                                 modifier = Modifier
@@ -1140,7 +1157,7 @@ fun CarefluxTaskCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 7.dp),
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1219,6 +1236,26 @@ fun CarefluxTaskCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (isExpanded) "Hide task details" else "Show task details",
+                                    onClick = { isExpanded = !isExpanded }
+                                )
+                                .testTag("${testTag}_details_btn")
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isExpanded) "Hide" else "Details",
+                                style = CarefluxTheme.typography.buttonLabel,
+                                color = CarefluxTheme.colors.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         if (showPrimaryAction) {
                             Row(
                                 modifier = primaryAction.padding(horizontal = 14.dp, vertical = 12.dp),
