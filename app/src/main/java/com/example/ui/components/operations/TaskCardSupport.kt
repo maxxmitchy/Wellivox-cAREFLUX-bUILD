@@ -48,13 +48,20 @@ fun parseVerifiedBatchEvidence(json: String?): List<TaskBatchEvidenceRow> {
         val array = JSONArray(raw)
         (0 until array.length()).mapNotNull { index ->
             val obj = array.optJSONObject(index) ?: return@mapNotNull null
+            if (!obj.has("recordedQuantity") || !obj.has("countedQuantity")) {
+                return@mapNotNull null
+            }
+            val recordedQuantity = obj.optInt("recordedQuantity", -1)
+            val countedQuantity = obj.optInt("countedQuantity", -1)
+            // Negative values are legacy/missing-data sentinels, not physical stock.
+            if (recordedQuantity < 0 || countedQuantity < 0) return@mapNotNull null
             val batchNumber = obj.optString("batchNumber", "").trim()
                 .ifBlank { "Batch ${index + 1}" }
             TaskBatchEvidenceRow(
                 batchNumber = batchNumber,
-                recordedQuantity = obj.optInt("recordedQuantity", 0),
-                countedQuantity = obj.optInt("countedQuantity", 0),
-                variance = obj.optInt("variance", 0)
+                recordedQuantity = recordedQuantity,
+                countedQuantity = countedQuantity,
+                variance = countedQuantity - recordedQuantity
             )
         }
     }.getOrDefault(emptyList())
