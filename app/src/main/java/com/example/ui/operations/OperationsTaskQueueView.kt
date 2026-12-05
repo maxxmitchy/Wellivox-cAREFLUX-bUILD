@@ -67,6 +67,7 @@ fun OperationsTaskQueueView(
     onReassignTask: ((OperationTask) -> Unit)? = null,
     onEscalateTask: ((OperationTask) -> Unit)? = null,
     onDeleteTask: (OperationTask) -> Unit,
+    onAddToOrderTask: ((OperationTask) -> Unit)? = null,
     onClearHighlight: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -865,6 +866,7 @@ fun OperationsTaskQueueView(
                             onReassignClick = onReassignTask,
                             onEscalateClick = onEscalateTask,
                             onDeleteClick = if (isManager) onDeleteTask else null,
+                            onAddToOrderClick = onAddToOrderTask,
                             onClearHighlight = onClearHighlight,
                             testTag = "task_queue_card_${task.id}",
                             activeBatchCount = activeBatchCount
