@@ -5472,13 +5472,14 @@ interface PharmacyDao {
     }
 
     @Transaction
+    @Transaction
     suspend fun executeAddLineToDraftPurchaseOrder(
         poId: Long,
         expectedVersion: Long,
         branchId: String,
         line: PurchaseOrderLine,
         updatedPo: PurchaseOrder,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
     ) {
         val current = getPurchaseOrderById(poId)
             ?: throw IllegalArgumentException("Purchase order not found.")
@@ -5503,11 +5504,17 @@ interface PharmacyDao {
         val duplicate = getPurchaseOrderLinesByPoId(poId)
             .firstOrNull { it.inventoryItemId == line.inventoryItemId && it.status != PurchaseOrderLine.STATUS_CANCELLED }
         if (duplicate != null) {
-            throw IllegalStateException("This item is already in the draft. Update its existing line instead.")
+            throw IllegalStateException("This item is already in the draft. Open the order to adjust its existing line.")
+        }
+        require(outboxRecords.any { it.entityType == "PURCHASE_ORDER_LINE" && it.entityId == line.lineGlobalId }) {
+            "Purchase order line sync record is required."
+        }
+        require(outboxRecords.any { it.entityType == "PURCHASE_ORDER" && it.entityId == updatedPo.poGlobalId }) {
+            "Purchase order sync record is required."
         }
         insertPurchaseOrderLine(line)
         updatePurchaseOrder(updatedPo)
-        insertOutboxRecord(outboxRecord)
+        outboxRecords.forEach(::insertOutboxRecord)
     }
 
     @Transaction
