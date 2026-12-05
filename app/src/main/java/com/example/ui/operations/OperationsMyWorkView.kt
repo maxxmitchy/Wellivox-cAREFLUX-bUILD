@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
+import com.example.data.InventoryItem
+import com.example.data.InventoryBatch
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.components.operations.CarefluxTaskCard
 import com.example.ui.theme.AppThemeManager
@@ -30,6 +32,8 @@ import com.example.ui.theme.CarefluxTheme
 @Composable
 fun OperationsMyWorkView(
     tasks: List<OperationTask>,
+    inventoryItems: List<InventoryItem> = emptyList(),
+    inventoryBatches: List<InventoryBatch> = emptyList(),
     customers: List<com.example.data.Customer> = emptyList(),
     onNavigateToPatient: ((com.example.data.Customer) -> Unit)? = null,
     activeStaffName: String,
@@ -201,11 +205,34 @@ fun OperationsMyWorkView(
                     verticalAlignment = Alignment.Top
                 ) {
                     rowTasks.forEach { task ->
+                        val linkedInventoryItem = remember(task.inventoryItemGlobalId, task.inventoryItemId, task.branchId, inventoryItems) {
+                            val branchItems = inventoryItems.filter { it.branchId == task.branchId }
+                            val stableId = task.inventoryItemGlobalId?.trim().orEmpty()
+                            if (stableId.isNotBlank()) {
+                                branchItems.singleOrNull { it.globalId == stableId }
+                            } else {
+                                task.inventoryItemId?.takeIf { it > 0 }?.let { localId ->
+                                    branchItems.singleOrNull { it.id == localId }
+                                }
+                            }
+                        }
+                        val activeBatchCount = remember(linkedInventoryItem?.id, linkedInventoryItem?.globalId, task.branchId, inventoryBatches) {
+                            if (linkedInventoryItem == null) 0 else inventoryBatches.count { batch ->
+                                batch.branchId == task.branchId &&
+                                    batch.status == com.example.data.BatchStatus.ACTIVE &&
+                                    (
+                                        (linkedInventoryItem.globalId.isNotBlank() && batch.inventoryItemGlobalId == linkedInventoryItem.globalId) ||
+                                            batch.inventoryItemId == linkedInventoryItem.id
+                                    )
+                            }
+                        }
                         val linkedPatient = remember(task.patientGlobalId, task.branchId, customers) {
                             customers.filter { !task.patientGlobalId.isNullOrBlank() && it.globalId == task.patientGlobalId }.singleOrNull()
                         }
                         CarefluxTaskCard(
                             task = task,
+                            inventoryItem = linkedInventoryItem,
+                            activeBatchCount = activeBatchCount,
                             patient = linkedPatient,
                             onPatientClick = onNavigateToPatient,
                             modifier = Modifier.weight(1f),
