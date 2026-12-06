@@ -1,6 +1,11 @@
 package com.example.ui.components.operations
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,9 +67,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -332,20 +340,28 @@ fun CarefluxTaskCard(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = pillColors.first,
-                        modifier = Modifier.testTag("${testTag}_priority_badge")
-                    ) {
-                        Text(
-                            text = statusPill.label,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                    if (statusPill.label == "High priority" || statusPill.label == "Action needed") {
+                        BlinkingTaskStatusDot(
                             color = pillColors.second,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            statusLabel = statusPill.label,
+                            modifier = Modifier.testTag("${testTag}_priority_badge")
                         )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = pillColors.first,
+                            modifier = Modifier.testTag("${testTag}_priority_badge")
+                        ) {
+                            Text(
+                                text = statusPill.label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = pillColors.second,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1318,4 +1334,30 @@ private fun TimelineRow(
             modifier = Modifier.widthIn(max = 76.dp)
         )
     }
+}
+
+
+@Composable
+private fun BlinkingTaskStatusDot(
+    color: Color,
+    statusLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition()
+    val dotAlpha by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        )
+    )
+
+    Box(
+        modifier = modifier
+            .size(7.dp)
+            .alpha(dotAlpha)
+            .background(color = color, shape = CircleShape)
+            .semantics { contentDescription = statusLabel }
+    )
 }
