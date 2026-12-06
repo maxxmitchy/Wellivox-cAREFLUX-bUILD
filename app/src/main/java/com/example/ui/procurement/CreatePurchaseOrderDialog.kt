@@ -31,6 +31,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -168,7 +169,12 @@ fun CreatePurchaseOrderDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("po_lead_days_input")
+                        .testTag("po_lead_days_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = CarefluxTheme.colors.outline,
+                        focusedBorderColor = CarefluxTheme.colors.primary,
+                        disabledBorderColor = CarefluxTheme.colors.outlineVariant
+                    )
                 )
 
                 // Notes
@@ -179,7 +185,12 @@ fun CreatePurchaseOrderDialog(
                     placeholder = { Text("e.g. Urgent morning delivery") },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("po_notes_input")
+                        .testTag("po_notes_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = CarefluxTheme.colors.outline,
+                        focusedBorderColor = CarefluxTheme.colors.primary,
+                        disabledBorderColor = CarefluxTheme.colors.outlineVariant
+                    )
                 )
 
                 // Line Items Section
@@ -413,7 +424,12 @@ fun AddPoLineItemDialog(
                     onValueChange = { quantityText = it },
                     label = { Text("Quantity to Order *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = CarefluxTheme.colors.outline,
+                        focusedBorderColor = CarefluxTheme.colors.primary,
+                        disabledBorderColor = CarefluxTheme.colors.outlineVariant
+                    )
                 )
 
                 OutlinedTextField(
@@ -421,7 +437,12 @@ fun AddPoLineItemDialog(
                     onValueChange = { unitCostText = it },
                     label = { Text("Unit Cost (₦) *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = CarefluxTheme.colors.outline,
+                        focusedBorderColor = CarefluxTheme.colors.primary,
+                        disabledBorderColor = CarefluxTheme.colors.outlineVariant
+                    )
                 )
 
                 if (errorText != null) {
