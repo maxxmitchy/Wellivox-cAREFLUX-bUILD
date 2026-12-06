@@ -104,9 +104,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in 1 2 3; do
+          # Maven Central occasionally rate-limits uncached Robolectric artifacts.
+          # Preserve every attempt in the log and use a longer bounded backoff window.
+          for attempt in 1 2 3 4 5 6; do
             set +e
-            gradle --no-daemon --max-workers=1 :app:testDebugUnitTest --stacktrace 2>&1 | tee full-test-output.log
+            gradle --no-daemon --max-workers=1 :app:testDebugUnitTest --stacktrace 2>&1 | tee -a full-test-output.log
             status=${PIPESTATUS[0]}
             set -e
 
@@ -114,9 +116,10 @@ jobs:
               exit 0
             fi
 
-            if [ "$attempt" -lt 3 ] && grep -Eiq 'HTTP response code: 429|status code: 429|Too Many Requests' full-test-output.log; then
-              echo "Maven Central rate limit detected; retrying after backoff (attempt $attempt/3)."
-              sleep $((attempt * 20))
+            if [ "$attempt" -lt 6 ] && grep -Eiq 'HTTP response code: 429|status code: 429|Too Many Requests|rate.?limit' full-test-output.log; then
+              delay=$((attempt * 30))
+              echo "Maven Central rate limit detected; retrying after ${delay}s backoff (attempt $attempt/6)."
+              sleep "$delay"
             else
               exit "$status"
             fi
