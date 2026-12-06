@@ -5932,7 +5932,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val linkedItem = taskForCompletion.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
                     repository.getInventoryItemByGlobalIdAndBranch(it, taskForCompletion.branchId)
                 } ?: taskForCompletion.inventoryItemId?.let { repository.pharmacyDao.getInventoryItemById(it) }
-                linkedItem?.takeIf { it.branchId == taskForCompletion.branchId }?.stockQuantity
+                val validItem = linkedItem?.takeIf { it.branchId == taskForCompletion.branchId }
+                if (validItem == null) {
+                    null
+                } else if (!taskForCompletion.inventoryBatchGlobalId.isNullOrBlank() ||
+                    (taskForCompletion.inventoryBatchId ?: 0) > 0
+                ) {
+                    repository.getBatchesForItemAndBranchDirect(validItem.id, validItem.branchId)
+                        .firstOrNull { batch ->
+                            if (!taskForCompletion.inventoryBatchGlobalId.isNullOrBlank()) {
+                                batch.globalId == taskForCompletion.inventoryBatchGlobalId
+                            } else {
+                                batch.id == taskForCompletion.inventoryBatchId
+                            }
+                        }?.stockQuantity
+                } else {
+                    validItem.stockQuantity
+                }
             } else null
             val updated = taskForCompletion.copy(
                 isCompleted = true,
