@@ -1201,30 +1201,37 @@ fun OperationsComplianceDialog(
                                 return@Button
                             }
                             isSavingCompliance = true
-                            val taskForReconciliation = when {
-                                isLowStockVerification && lowStockTargetBatch != null ->
-                                    task.copy(inventoryBatchId = lowStockTargetBatch.id, inventoryBatchGlobalId = lowStockTargetBatch.globalId)
-                                isCycleCount && cycleCountUsesMultiBatchCount -> {
-                                    val snapshot = org.json.JSONArray()
-                                    cycleCountActiveBatches.forEach { batch ->
-                                        val physicalCount = cycleCountParsedBatchCounts[batch.globalId] ?: return@forEach
-                                        snapshot.put(org.json.JSONObject()
-                                            .put("batchGlobalId", batch.globalId)
-                                            .put("batchNumber", batch.batchNumber)
-                                            .put("recordedQuantity", batch.stockQuantity)
-                                            .put("countedQuantity", physicalCount)
-                                            .put("variance", physicalCount - batch.stockQuantity))
+                            val batchCountsJson = if (isCycleCount && cycleCountUsesMultiBatchCount) {
+                                val snapshot = org.json.JSONArray()
+                                cycleCountActiveBatches.forEach { batch ->
+                                    val physicalCount = cycleCountParsedBatchCounts[batch.globalId]
+                                    if (batch.globalId.isBlank() || physicalCount == null) {
+                                        Toast.makeText(context, "A valid physical count is required for every active saleable batch.", Toast.LENGTH_LONG).show()
+                                        return@Button
                                     }
-                                    task.copy(verifiedBatchCountsJson = snapshot.toString())
+                                    snapshot.put(org.json.JSONObject()
+                                        .put("batchGlobalId", batch.globalId)
+                                        .put("batchNumber", batch.batchNumber)
+                                        .put("recordedQuantity", batch.stockQuantity)
+                                        .put("countedQuantity", physicalCount)
+                                        .put("variance", physicalCount - batch.stockQuantity))
                                 }
-                                else -> task
-                            }
+                                if (snapshot.length() != cycleCountActiveBatches.size) {
+                                    Toast.makeText(context, "The batch count list is incomplete. Recheck every batch.", Toast.LENGTH_LONG).show()
+                                    return@Button
+                                }
+                                snapshot.toString()
+                            } else null
+
                             viewModel.verifiablyCompleteOperationTask(
-                                task = taskForReconciliation,
+                                task = task,
                                 notes = cleanNotes,
                                 channel = auditActionChannel,
                                 patientName = "Internal Stock Audit",
-                                countedQuantity = countedQty
+                                countedQuantity = countedQty,
+                                verificationBatchId = lowStockTargetBatch?.id.takeIf { isLowStockVerification },
+                                verificationBatchGlobalId = lowStockTargetBatch?.globalId.takeIf { isLowStockVerification },
+                                verificationBatchCountsJson = batchCountsJson
                             ) { success, msg ->
                                 isSavingCompliance = false
                                 if (success) {
