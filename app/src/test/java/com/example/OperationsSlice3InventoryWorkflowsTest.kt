@@ -846,6 +846,39 @@ class OperationsSlice3InventoryWorkflowsTest {
         assertEquals("Multi-batch count must use the established reconciliation ledger type", "RECONCILIATION_ADJUSTMENT", batchCountLedger!!.transactionType)
         assertEquals("Ledger must capture gross batch movement even when batch variances offset", 7, batchCountLedger.quantity)
 
+        // A batch selected in the verification form is evidence, not a task mutation.
+        // Pass it separately so the freshness comparison still uses the original task.
+        val lowStockTask = task2.copy(
+            id = 123,
+            title = "Low Stock Verification - Selected Batch",
+            taskType = "LOW_STOCK_VERIFICATION"
+        )
+        dao.insertOperationTask(lowStockTask)
+        var lowStockSuccess: Boolean? = null
+        var lowStockMessage = ""
+        viewModel.verifiablyCompleteOperationTask(
+            task = lowStockTask,
+            notes = "Physically verified selected batch quantity",
+            channel = "In-Person Consultation",
+            patientName = "Internal Stock Audit",
+            countedQuantity = 26,
+            verificationBatchId = 1201,
+            verificationBatchGlobalId = "BATCH_1201"
+        ) { success, message ->
+            lowStockSuccess = success
+            lowStockMessage = message
+        }
+        for (i in 0 until 50) {
+            ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            if (lowStockSuccess != null) break
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue("A form-selected batch must not be mistaken for a task reassignment: $lowStockMessage", lowStockSuccess == true)
+        assertEquals("Selected batch must reconcile to the entered physical count", 26, dao.getBatchById(1201)!!.stockQuantity)
+        assertEquals("Other batches must remain unchanged", 18, dao.getBatchById(1202)!!.stockQuantity)
+        assertEquals("Parent stock must reflect the selected batch adjustment", 44, dao.getInventoryItemById(120)!!.stockQuantity)
+
         val incompleteTask = task2.copy(id = 122, title = "Cycle Count Multi Batch - Missing Evidence")
         dao.insertOperationTask(incompleteTask)
         var incompleteSuccess: Boolean? = null
