@@ -813,15 +813,15 @@ class OperationsSlice3InventoryWorkflowsTest {
                 {"batchGlobalId":"BATCH_1202","batchNumber":"LOT-MULTI-B","recordedQuantity":20,"countedQuantity":18,"variance":-2}
             ]"""
         )
-        // The ViewModel rejects stale task objects. Persist the submitted immutable
-        // count snapshot first, matching the latest-record workflow contract.
-        dao.insertOperationTask(verifiedMultiBatchTask)
+        // The count snapshot exists only in the open form. It must be merged onto
+        // the latest persisted task after freshness validation, not pre-written to Room.
         viewModel.verifiablyCompleteOperationTask(
-            task = verifiedMultiBatchTask,
+            task = task2,
             notes = "Physical count verified across both active batches; total 43 units",
             channel = "In-Person Consultation",
             patientName = "Internal Stock Audit",
-            countedQuantity = 43
+            countedQuantity = 43,
+            verificationBatchCountsJson = verifiedMultiBatchTask.verifiedBatchCountsJson
         ) { success, msg ->
             multiSuccess = success
             multiMsg = msg
