@@ -7163,7 +7163,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 android.util.Log.e("PharmacyViewModel", msg)
                 return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
             }
-            val delta = countedQuantity - item.stockQuantity
             val batches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
@@ -7182,6 +7181,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
             }
 
+            // A batch-specific physical count is compared with that batch's own
+            // recorded quantity; product-level and multi-batch counts use item total.
+            val delta = countedQuantity - (requestedBatch?.stockQuantity ?: item.stockQuantity)
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
             val itemBranchId = item.branchId
             val itemUserUid = item.originatingUserUid
