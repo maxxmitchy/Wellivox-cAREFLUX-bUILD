@@ -7168,6 +7168,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val delta = countedQuantity - item.stockQuantity
             val batches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
+
+            // A task explicitly linked to a batch must never silently fall back to a
+            // different batch (or to a product-total no-op) when that target is missing.
+            val requestedBatch = when {
+                !task.inventoryBatchGlobalId.isNullOrBlank() ->
+                    activeBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+                task.inventoryBatchId != null && task.inventoryBatchId > 0 ->
+                    activeBatches.firstOrNull { it.id == task.inventoryBatchId }
+                else -> null
+            }
+            if ((!task.inventoryBatchGlobalId.isNullOrBlank() || (task.inventoryBatchId ?: 0) > 0) && requestedBatch == null) {
+                val msg = "Inventory reconciliation failed: the task's selected batch is no longer active or does not belong to the linked item and branch. Refresh the task and verify the correct batch. No stock was changed."
+                android.util.Log.e("PharmacyViewModel", msg)
+                return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+            }
+
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
             val itemBranchId = item.branchId
             val itemUserUid = item.originatingUserUid
