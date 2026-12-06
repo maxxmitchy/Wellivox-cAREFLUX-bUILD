@@ -5920,12 +5920,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             // assignment, while explicitly carrying the evidence entered in this form.
             // The form must not pass a copied task as the identity snapshot: doing so
             // makes an intentionally selected batch look like an external reassignment.
-            val taskForCompletion = latestTask.copy(
-                inventoryBatchId = verificationBatchId ?: latestTask.inventoryBatchId,
-                inventoryBatchGlobalId = verificationBatchGlobalId?.takeIf { it.isNotBlank() }
-                    ?: latestTask.inventoryBatchGlobalId,
-                verifiedBatchCountsJson = verificationBatchCountsJson?.takeIf { it.isNotBlank() }
-                    ?: latestTask.verifiedBatchCountsJson
+            val taskForCompletion = latestTask.withVerificationEvidence(
+                verificationBatchId = verificationBatchId,
+                verificationBatchGlobalId = verificationBatchGlobalId,
+                verificationBatchCountsJson = verificationBatchCountsJson
             )
             val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val now = System.currentTimeMillis()
