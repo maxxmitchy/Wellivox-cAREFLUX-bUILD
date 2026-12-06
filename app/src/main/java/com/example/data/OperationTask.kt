@@ -65,3 +65,27 @@ data class OperationTask(
     @ColumnInfo(defaultValue = "''")
     val taskGlobalId: String = ""
 )
+
+
+/**
+ * Returns true only when a change made while the verification form was open
+ * invalidates the staff member's authority or the inventory target they counted.
+ * Descriptive metadata (title, description, urgency, due date, etc.) may safely
+ * refresh without forcing the user to discard a physical count.
+ */
+internal fun OperationTask.hasVerificationConflictWith(latest: OperationTask): Boolean {
+    return id != latest.id ||
+        (taskGlobalId.isNotBlank() && latest.taskGlobalId.isNotBlank() && taskGlobalId != latest.taskGlobalId) ||
+        branchId != latest.branchId ||
+        originatingUserUid != latest.originatingUserUid ||
+        isCompleted != latest.isCompleted ||
+        assignedToUid != latest.assignedToUid ||
+        assignedToName != latest.assignedToName ||
+        taskType != latest.taskType ||
+        inventoryItemId != latest.inventoryItemId ||
+        inventoryItemGlobalId != latest.inventoryItemGlobalId ||
+        inventoryBatchId != latest.inventoryBatchId ||
+        inventoryBatchGlobalId != latest.inventoryBatchGlobalId ||
+        patientId != latest.patientId ||
+        patientGlobalId != latest.patientGlobalId
+}
