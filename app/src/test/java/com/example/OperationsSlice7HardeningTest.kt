@@ -627,6 +627,34 @@ class OperationsSlice7HardeningTest {
             "Changing the branch must invalidate the open verification",
             original.hasVerificationConflictWith(original.copy(branchId = branchB))
         )
+
+        val deviceRehydrated = original.copy(
+            inventoryItemId = 177,
+            inventoryBatchId = 88,
+            assignedToName = "Updated Staff Display Name"
+        )
+        assertFalse(
+            "Stable item and batch identities must tolerate different local Room IDs",
+            original.hasVerificationConflictWith(deviceRehydrated)
+        )
+        assertFalse(
+            "A staff display-name refresh must not count as reassignment when UID is unchanged",
+            original.hasVerificationConflictWith(deviceRehydrated)
+        )
+
+        val evidence = original.withVerificationEvidence(
+            verificationBatchId = 88,
+            verificationBatchGlobalId = "BATCH_GLOBAL_88",
+            verificationBatchCountsJson = """[{"batchGlobalId":"BATCH_GLOBAL_88","recordedQuantity":3,"countedQuantity":4}]"""
+        )
+        assertEquals(88, evidence.inventoryBatchId)
+        assertEquals("BATCH_GLOBAL_88", evidence.inventoryBatchGlobalId)
+        assertTrue(evidence.verifiedBatchCountsJson.orEmpty().contains("BATCH_GLOBAL_88"))
+        assertEquals(
+            "Verification evidence must not mutate the original task identity snapshot",
+            8,
+            original.inventoryBatchId
+        )
     }
 
     // =========================================================================
