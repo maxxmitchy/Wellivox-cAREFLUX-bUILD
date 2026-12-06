@@ -110,3 +110,18 @@ internal fun OperationTask.hasVerificationConflictWith(latest: OperationTask): B
         stableOrLocalIdChanged(inventoryBatchId, latest.inventoryBatchId, inventoryBatchGlobalId, latest.inventoryBatchGlobalId) ||
         stableOrLocalIdChanged(patientId, latest.patientId, patientGlobalId, latest.patientGlobalId)
 }
+
+
+/**
+ * Applies only evidence entered in the verification form to the latest persisted
+ * task. Task identity and assignment must continue to come from the persisted row.
+ */
+internal fun OperationTask.withVerificationEvidence(
+    verificationBatchId: Int? = null,
+    verificationBatchGlobalId: String? = null,
+    verificationBatchCountsJson: String? = null
+): OperationTask = copy(
+    inventoryBatchId = verificationBatchId ?: inventoryBatchId,
+    inventoryBatchGlobalId = verificationBatchGlobalId?.takeIf { it.isNotBlank() } ?: inventoryBatchGlobalId,
+    verifiedBatchCountsJson = verificationBatchCountsJson?.takeIf { it.isNotBlank() } ?: verifiedBatchCountsJson
+)
