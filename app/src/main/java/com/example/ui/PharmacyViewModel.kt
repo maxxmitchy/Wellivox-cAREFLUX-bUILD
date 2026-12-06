@@ -5938,7 +5938,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             )
 
             var taskCommittedInRecon = false
-            // If taskForCompletion is inventory-controlled, canonical inventory action/reconciliation MUST happen first and succeed!
+            // If the task is inventory-controlled, canonical inventory action/reconciliation MUST happen first and succeed!
             if (taskForCompletion.isInventoryWorkflowTask) {
                 if (taskForCompletion.taskType == "QUARANTINE_ACTION") {
                     val userUid = getCurrentUserUid()
@@ -5973,7 +5973,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     if (_activeHighlightTaskId.value == taskForCompletion.id.toLong()) {
                         _activeHighlightTaskId.value = null
                     }
-                    onFinished(true, "Batch successfully moved to Quarantine and taskForCompletion completed.")
+                    onFinished(true, "Batch successfully moved to Quarantine and task completed.")
                     return@launch
                 } else {
                     val reconResult = executeTaskInventoryReconciliation(taskForCompletion, countedQuantity, taskToUpdate = updated)
