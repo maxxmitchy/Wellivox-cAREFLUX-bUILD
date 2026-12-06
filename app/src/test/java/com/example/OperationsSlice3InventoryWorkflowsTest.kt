@@ -879,6 +879,9 @@ class OperationsSlice3InventoryWorkflowsTest {
         assertEquals("Selected batch must reconcile to the entered physical count", 26, dao.getBatchById(1201)!!.stockQuantity)
         assertEquals("Other batches must remain unchanged", 18, dao.getBatchById(1202)!!.stockQuantity)
         assertEquals("Parent stock must reflect the selected batch adjustment", 44, dao.getInventoryItemById(120)!!.stockQuantity)
+        val persistedLowStockTask = dao.getOperationTaskById(123)!!
+        assertEquals("Batch-specific verification must record the selected batch baseline", 25, persistedLowStockTask.verifiedSystemQuantity)
+        assertEquals("Batch-specific variance must compare against the selected batch", 1, persistedLowStockTask.verifiedStockVariance)
 
         val incompleteTask = task2.copy(id = 122, title = "Cycle Count Multi Batch - Missing Evidence")
         dao.insertOperationTask(incompleteTask)
