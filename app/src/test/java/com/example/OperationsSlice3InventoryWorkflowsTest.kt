@@ -850,7 +850,8 @@ class OperationsSlice3InventoryWorkflowsTest {
         // Pass it separately so the freshness comparison still uses the original task.
         val lowStockTask = task2.copy(
             id = 123,
-            title = "Low Stock Verification - Selected Batch",
+            title = "Low Stock Verification: Multi Batch Item [Item #120]",
+            description = "Physically verify Multi Batch Item 100mg shelf stock",
             taskType = "LOW_STOCK_VERIFICATION"
         )
         dao.insertOperationTask(lowStockTask)
