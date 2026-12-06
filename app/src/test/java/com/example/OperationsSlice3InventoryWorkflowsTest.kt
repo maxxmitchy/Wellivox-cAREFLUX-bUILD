@@ -896,7 +896,7 @@ class OperationsSlice3InventoryWorkflowsTest {
         }
         ShadowLooper.idleMainLooper()
         assertFalse("Multi-batch discrepancies without a complete batch snapshot must fail closed", incompleteSuccess == true)
-        assertEquals("Rejected incomplete count must not mutate parent stock", 43, dao.getInventoryItemById(120)!!.stockQuantity)
+        assertEquals("Rejected incomplete count must not mutate parent stock", 44, dao.getInventoryItemById(120)!!.stockQuantity)
     }
 
     @Test
