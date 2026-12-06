@@ -583,6 +583,52 @@ class OperationsSlice7HardeningTest {
         assertFalse("Legacy task must remain uncompleted", dao.getOperationTaskById(501)?.isCompleted == true)
     }
 
+    @Test
+    fun testVerificationConflictDetection_ignoresHarmlessMetadataButRejectsMeaningfulChanges() {
+        val original = createTestTask(
+            id = 550,
+            branchId = branchA,
+            inventoryItemId = 77,
+            taskType = "LOW_STOCK_VERIFICATION",
+            isCompleted = false
+        ).copy(
+            taskGlobalId = "TASK_GLOBAL_550",
+            assignedToUid = staffUid,
+            assignedToName = staffName,
+            inventoryItemGlobalId = "ITEM_GLOBAL_77",
+            inventoryBatchId = 8,
+            inventoryBatchGlobalId = "BATCH_GLOBAL_8"
+        )
+
+        val metadataRefresh = original.copy(
+            title = "Updated low-stock task title",
+            description = "Updated instructions from sync",
+            urgency = "MEDIUM",
+            dueTimestamp = System.currentTimeMillis() + 60_000L
+        )
+        assertFalse(
+            "Harmless metadata refresh must not invalidate an open physical count",
+            original.hasVerificationConflictWith(metadataRefresh)
+        )
+
+        assertTrue(
+            "A completed task must invalidate the open verification",
+            original.hasVerificationConflictWith(original.copy(isCompleted = true))
+        )
+        assertTrue(
+            "A reassignment must invalidate the open verification",
+            original.hasVerificationConflictWith(original.copy(assignedToUid = managerUid))
+        )
+        assertTrue(
+            "Changing the linked inventory item must invalidate the open verification",
+            original.hasVerificationConflictWith(original.copy(inventoryItemGlobalId = "ITEM_GLOBAL_99"))
+        )
+        assertTrue(
+            "Changing the branch must invalidate the open verification",
+            original.hasVerificationConflictWith(original.copy(branchId = branchB))
+        )
+    }
+
     // =========================================================================
     // 6. DELETE / REVOKE WORKFLOW
     // =========================================================================
