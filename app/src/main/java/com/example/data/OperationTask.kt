@@ -74,18 +74,39 @@ data class OperationTask(
  * refresh without forcing the user to discard a physical count.
  */
 internal fun OperationTask.hasVerificationConflictWith(latest: OperationTask): Boolean {
+    fun stableOrLocalIdChanged(
+        localId: Int?,
+        latestLocalId: Int?,
+        globalId: String?,
+        latestGlobalId: String?
+    ): Boolean {
+        val currentGlobal = globalId?.takeIf { it.isNotBlank() }
+        val latestGlobal = latestGlobalId?.takeIf { it.isNotBlank() }
+        return if (currentGlobal != null && latestGlobal != null) {
+            currentGlobal != latestGlobal
+        } else {
+            localId != latestLocalId
+        }
+    }
+
+    val currentAssigneeUid = assignedToUid?.takeIf { it.isNotBlank() }
+    val latestAssigneeUid = latest.assignedToUid?.takeIf { it.isNotBlank() }
+    val assigneeChanged = if (currentAssigneeUid != null && latestAssigneeUid != null) {
+        currentAssigneeUid != latestAssigneeUid
+    } else {
+        !assignedToName.isNullOrBlank() &&
+            !latest.assignedToName.isNullOrBlank() &&
+            !assignedToName.equals(latest.assignedToName, ignoreCase = true)
+    }
+
     return id != latest.id ||
         (taskGlobalId.isNotBlank() && latest.taskGlobalId.isNotBlank() && taskGlobalId != latest.taskGlobalId) ||
         branchId != latest.branchId ||
         originatingUserUid != latest.originatingUserUid ||
         isCompleted != latest.isCompleted ||
-        assignedToUid != latest.assignedToUid ||
-        assignedToName != latest.assignedToName ||
+        assigneeChanged ||
         taskType != latest.taskType ||
-        inventoryItemId != latest.inventoryItemId ||
-        inventoryItemGlobalId != latest.inventoryItemGlobalId ||
-        inventoryBatchId != latest.inventoryBatchId ||
-        inventoryBatchGlobalId != latest.inventoryBatchGlobalId ||
-        patientId != latest.patientId ||
-        patientGlobalId != latest.patientGlobalId
+        stableOrLocalIdChanged(inventoryItemId, latest.inventoryItemId, inventoryItemGlobalId, latest.inventoryItemGlobalId) ||
+        stableOrLocalIdChanged(inventoryBatchId, latest.inventoryBatchId, inventoryBatchGlobalId, latest.inventoryBatchGlobalId) ||
+        stableOrLocalIdChanged(patientId, latest.patientId, patientGlobalId, latest.patientGlobalId)
 }
