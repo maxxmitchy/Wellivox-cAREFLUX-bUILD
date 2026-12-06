@@ -5908,20 +5908,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 onFinished(false, "Task has already been completed. Refresh before retrying.")
                 return@launch
             }
-            if (latestTask != task) {
-                onFinished(false, "Task changed while this verification form was open. Refresh the task and verify the latest record.")
+            if (task.hasVerificationConflictWith(latestTask)) {
+                onFinished(false, "This task was reassigned or its inventory target changed while the form was open. Reopen the task and verify the latest record.")
                 return@launch
             }
+
+            // Continue from the latest persisted task so harmless metadata/sync updates
+            // are preserved rather than overwritten by the older form snapshot.
+            val taskForCompletion = latestTask
             val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val now = System.currentTimeMillis()
             val verificationCount = countedQuantity
-            val preReconciliationStock = if (task.isInventoryWorkflowTask && countedQuantity != null) {
-                val linkedItem = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
-                    repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
-                } ?: task.inventoryItemId?.let { repository.pharmacyDao.getInventoryItemById(it) }
-                linkedItem?.takeIf { it.branchId == task.branchId }?.stockQuantity
+            val preReconciliationStock = if (taskForCompletion.isInventoryWorkflowTask && countedQuantity != null) {
+                val linkedItem = taskForCompletion.inventoryItemGlobalId?.takeIf { it.isNotBlank() }?.let {
+                    repository.getInventoryItemByGlobalIdAndBranch(it, taskForCompletion.branchId)
+                } ?: taskForCompletion.inventoryItemId?.let { repository.pharmacyDao.getInventoryItemById(it) }
+                linkedItem?.takeIf { it.branchId == taskForCompletion.branchId }?.stockQuantity
             } else null
-            val updated = task.copy(
+            val updated = taskForCompletion.copy(
                 isCompleted = true,
                 verifiedBy = updaterName,
                 verificationNotes = notes.trim(),
@@ -5934,24 +5938,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             )
 
             var taskCommittedInRecon = false
-            // If task is inventory-controlled, canonical inventory action/reconciliation MUST happen first and succeed!
-            if (task.isInventoryWorkflowTask) {
-                if (task.taskType == "QUARANTINE_ACTION") {
+            // If taskForCompletion is inventory-controlled, canonical inventory action/reconciliation MUST happen first and succeed!
+            if (taskForCompletion.isInventoryWorkflowTask) {
+                if (taskForCompletion.taskType == "QUARANTINE_ACTION") {
                     val userUid = getCurrentUserUid()
-                    val targetItemId = task.inventoryItemId ?: 0
+                    val targetItemId = taskForCompletion.inventoryItemId ?: 0
                     if (targetItemId <= 0) {
                         onFinished(false, "Task missing linked inventoryItemId.")
                         return@launch
                     }
                     try {
                         val success = repository.executeQuarantineTaskAuthoritativeTransaction(
-                            taskId = task.id,
+                            taskId = taskForCompletion.id,
                             targetItemId = targetItemId,
-                            branchId = task.branchId,
+                            branchId = taskForCompletion.branchId,
                             actorName = updaterName,
                             actorUid = userUid,
-                            targetBatchId = task.inventoryBatchId,
-                            targetBatchGlobalId = task.inventoryBatchGlobalId,
+                            targetBatchId = taskForCompletion.inventoryBatchId,
+                            targetBatchGlobalId = taskForCompletion.inventoryBatchGlobalId,
                             verificationNotes = notes.trim(),
                             verificationChannel = channel
                         )
@@ -5966,13 +5970,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         onFinished(false, err)
                         return@launch
                     }
-                    if (_activeHighlightTaskId.value == task.id.toLong()) {
+                    if (_activeHighlightTaskId.value == taskForCompletion.id.toLong()) {
                         _activeHighlightTaskId.value = null
                     }
-                    onFinished(true, "Batch successfully moved to Quarantine and task completed.")
+                    onFinished(true, "Batch successfully moved to Quarantine and taskForCompletion completed.")
                     return@launch
                 } else {
-                    val reconResult = executeTaskInventoryReconciliation(task, countedQuantity, taskToUpdate = updated)
+                    val reconResult = executeTaskInventoryReconciliation(taskForCompletion, countedQuantity, taskToUpdate = updated)
                     if (!reconResult.isSuccess) {
                         val err = reconResult.errorMessage ?: "Inventory reconciliation failed. Task not completed."
                         android.util.Log.e("PharmacyViewModel", "verifiablyCompleteOperationTask failed closed: $err")
@@ -5983,23 +5987,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
 
-            // 1. Instantly update Room database state and Outbox for the task ONLY after inventory mutation succeeds
+            // 1. Instantly update Room database state and Outbox for the taskForCompletion ONLY after inventory mutation succeeds
             try {
                 if (!taskCommittedInRecon) {
                     updateOperationTaskAndOutboxHelper(updated)
                 }
-                if (_activeHighlightTaskId.value == task.id.toLong()) {
+                if (_activeHighlightTaskId.value == taskForCompletion.id.toLong()) {
                     _activeHighlightTaskId.value = null
                 }
 
                 // 2. Notify UI of success
                 onFinished(true, "Task compliance check passed.")
             } catch (e: Throwable) {
-                android.util.Log.e("PharmacyViewModel", "Error updating task outbox state", e)
+                android.util.Log.e("PharmacyViewModel", "Error updating taskForCompletion outbox state", e)
                 onFinished(false, "Error: ${e.message}")
             }
 
-            // 3. Asynchronously sync task state to Firestore and log audit trail
+            // 3. Asynchronously sync taskForCompletion state to Firestore and log audit trail
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 try {
                     val branchId = _currentPharmacistBranchId.value
