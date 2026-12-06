@@ -5871,6 +5871,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         channel: String,
         patientName: String,
         countedQuantity: Int? = null,
+        verificationBatchId: Int? = null,
+        verificationBatchGlobalId: String? = null,
+        verificationBatchCountsJson: String? = null,
         onFinished: (Boolean, String) -> Unit
     ) {
         val activeBranch = getActiveBranchId()
@@ -5913,9 +5916,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            // Continue from the latest persisted task so harmless metadata/sync updates
-            // are preserved rather than overwritten by the older form snapshot.
-            val taskForCompletion = latestTask
+            // Keep the persisted task as the source of truth for task identity and
+            // assignment, while explicitly carrying the evidence entered in this form.
+            // The form must not pass a copied task as the identity snapshot: doing so
+            // makes an intentionally selected batch look like an external reassignment.
+            val taskForCompletion = latestTask.copy(
+                inventoryBatchId = verificationBatchId ?: latestTask.inventoryBatchId,
+                inventoryBatchGlobalId = verificationBatchGlobalId?.takeIf { it.isNotBlank() }
+                    ?: latestTask.inventoryBatchGlobalId,
+                verifiedBatchCountsJson = verificationBatchCountsJson?.takeIf { it.isNotBlank() }
+                    ?: latestTask.verifiedBatchCountsJson
+            )
             val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val now = System.currentTimeMillis()
             val verificationCount = countedQuantity
