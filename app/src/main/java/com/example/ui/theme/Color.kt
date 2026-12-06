@@ -171,8 +171,8 @@ val CarefluxLightColors = CarefluxColors(
     surfaceMetric = Color(0xFFF6F9F8), // Snapshot tile surface
     liveIndicator = Color(0xFF20A58E), // Active live dot
 
-    outline = Color(0xFFE3EBEA), // Hairline card border (--line)
-    outlineVariant = Color(0xFFE3EBEA),
+    outline = Color(0xFF879894), // Visible neutral border for unfocused inputs and controls
+    outlineVariant = Color(0xFFBAC7C3), // Softer secondary border for cards and separators
     divider = Color(0xFFE3EBEA),
 
     badgeBlue = Color(0xFF315F9D),
