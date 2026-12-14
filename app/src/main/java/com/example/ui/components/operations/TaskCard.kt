@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material3.Card
@@ -411,59 +412,13 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // 3. Ownership gets its own full-width row so the assignee is never
-                // hidden behind the footer actions. Tapping it reveals the complete name.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 13.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = "View full assignee details"
-                        ) { showAssigneeDetails = true }
-                        .padding(horizontal = 10.dp, vertical = 9.dp)
-                        .testTag("${testTag}_assignee_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = null,
-                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = ownerPrefix.trim().ifBlank { "Assigned to" },
-                            fontSize = 10.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant
-                        )
-                        Text(
-                            text = ownerBold,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = CarefluxTheme.colors.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("${testTag}_assignee_name")
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = "View full assignee details",
-                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
+                // 3. Compact single-row footer. Assignment is represented by an
+                // accessible icon that opens the full ownership details dialog.
                 HorizontalDivider(
                     color = CarefluxTheme.colors.outline,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+                    modifier = Modifier.padding(top = 13.dp, bottom = 12.dp)
                 )
 
-                // 4. Action footer: keep destructive, secondary and primary actions together.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -471,132 +426,150 @@ fun CarefluxTaskCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    IconButton(
+                        onClick = { showAssigneeDetails = true },
+                        modifier = Modifier
+                            .size(CarefluxTheme.spacing.minTouchTarget)
+                            .testTag("${testTag}_assignee_btn")
+                            .semantics {
+                                contentDescription = if (isUnassigned) {
+                                    "Unassigned task. View assignment details"
+                                } else {
+                                    "Assigned task. View assignment details"
+                                }
+                            }
                     ) {
-                        if (canDelete) {
+                        Icon(
+                            imageVector = if (isUnassigned) Icons.Filled.PersonAdd else Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = if (isUnassigned) CarefluxTheme.colors.warning else CarefluxTheme.colors.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    if (canDelete) {
+                        IconButton(
+                            onClick = { onDeleteClick?.invoke(task) },
+                            modifier = Modifier
+                                .size(CarefluxTheme.spacing.minTouchTarget)
+                                .testTag("${testTag}_delete_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "Delete task",
+                                tint = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    if (hasOverflowMenu) {
+                        Box {
                             IconButton(
-                                onClick = { onDeleteClick?.invoke(task) },
+                                onClick = { showMoreActions = true },
                                 modifier = Modifier
                                     .size(CarefluxTheme.spacing.minTouchTarget)
-                                    .testTag("${testTag}_delete_btn")
+                                    .testTag("${testTag}_more_actions_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = "Delete task",
+                                    imageVector = Icons.Filled.MoreVert,
+                                    contentDescription = "More task actions",
                                     tint = CarefluxTheme.colors.onSurfaceVariant,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
-                        }
-
-                        if (hasOverflowMenu) {
-                            Box {
-                                IconButton(
-                                    onClick = { showMoreActions = true },
-                                    modifier = Modifier
-                                        .size(CarefluxTheme.spacing.minTouchTarget)
-                                        .testTag("${testTag}_more_actions_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.MoreVert,
-                                        contentDescription = "More task actions",
-                                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
+                            DropdownMenu(
+                                expanded = showMoreActions,
+                                onDismissRequest = { showMoreActions = false }
+                            ) {
+                                if (canReassign) {
+                                    DropdownMenuItem(
+                                        text = { Text("Reassign") },
+                                        leadingIcon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActions = false
+                                            onReassignClick?.invoke(task)
+                                        }
                                     )
                                 }
-                                DropdownMenu(
-                                    expanded = showMoreActions,
-                                    onDismissRequest = { showMoreActions = false }
-                                ) {
-                                    if (canReassign) {
-                                        DropdownMenuItem(
-                                            text = { Text("Reassign") },
-                                            leadingIcon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
-                                            onClick = {
-                                                showMoreActions = false
-                                                onReassignClick?.invoke(task)
-                                            }
-                                        )
-                                    }
-                                    if (canEscalate) {
-                                        DropdownMenuItem(
-                                            text = { Text("Escalate") },
-                                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null) },
-                                            onClick = {
-                                                showMoreActions = false
-                                                onEscalateClick?.invoke(task)
-                                            }
-                                        )
-                                    }
+                                if (canEscalate) {
+                                    DropdownMenuItem(
+                                        text = { Text("Escalate") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActions = false
+                                            onEscalateClick?.invoke(task)
+                                        }
+                                    )
                                 }
                             }
                         }
+                    }
 
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    Surface(
+                        onClick = { isExpanded = !isExpanded },
+                        shape = RoundedCornerShape(9.dp),
+                        color = CarefluxTheme.colors.surface,
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outline),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                            .testTag("${testTag}_details_btn")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = detailsButtonLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    if (showPrimaryAction) {
+                        val ctaTag = when {
+                            isManagerReview -> "${testTag}_review_btn"
+                            canClaim -> "${testTag}_claim_btn"
+                            task.taskType?.uppercase(Locale.getDefault()) in setOf("RESTOCK", "RESTOCK_DECISION") -> "${testTag}_add_to_order_btn"
+                            else -> "${testTag}_complete_btn"
+                        }
                         Surface(
-                            onClick = { isExpanded = !isExpanded },
+                            onClick = {
+                                when {
+                                    isManagerReview -> onApproveClick?.invoke(task)
+                                    canClaim -> onClaimClick?.invoke(task)
+                                    task.taskType?.uppercase(Locale.getDefault()) in setOf("RESTOCK", "RESTOCK_DECISION") && onAddToOrderClick != null -> onAddToOrderClick(task)
+                                    onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
+                                    onVerifyClick != null -> showVerificationSheet = true
+                                    onCompleteClick != null -> onCompleteClick(task)
+                                    onActionClick != null -> onActionClick(task)
+                                }
+                            },
+                            enabled = primaryActionEnabled,
                             shape = RoundedCornerShape(9.dp),
-                            color = CarefluxTheme.colors.surface,
-                            border = BorderStroke(1.dp, CarefluxTheme.colors.outline),
+                            color = if (primaryActionEnabled) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                .testTag("${testTag}_details_btn")
+                                .testTag(ctaTag)
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = detailsButtonLabel,
+                                    text = primaryActionLabel,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = CarefluxTheme.colors.onSurface,
+                                    color = if (primaryActionEnabled) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false
                                 )
-                            }
-                        }
-
-                        if (showPrimaryAction) {
-                            val ctaTag = when {
-                                isManagerReview -> "${testTag}_review_btn"
-                                canClaim -> "${testTag}_claim_btn"
-                                task.taskType?.uppercase(Locale.getDefault()) in setOf("RESTOCK", "RESTOCK_DECISION") -> "${testTag}_add_to_order_btn"
-                                else -> "${testTag}_complete_btn"
-                            }
-                            Surface(
-                                onClick = {
-                                    when {
-                                        isManagerReview -> onApproveClick?.invoke(task)
-                                        canClaim -> onClaimClick?.invoke(task)
-                                        task.taskType?.uppercase(Locale.getDefault()) in setOf("RESTOCK", "RESTOCK_DECISION") && onAddToOrderClick != null -> onAddToOrderClick(task)
-                                        onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
-                                        onVerifyClick != null -> showVerificationSheet = true
-                                        onCompleteClick != null -> onCompleteClick(task)
-                                        onActionClick != null -> onActionClick(task)
-                                    }
-                                },
-                                enabled = primaryActionEnabled,
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (primaryActionEnabled) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                    .testTag(ctaTag)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = primaryActionLabel,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (primaryActionEnabled) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
                             }
                         }
                     }
