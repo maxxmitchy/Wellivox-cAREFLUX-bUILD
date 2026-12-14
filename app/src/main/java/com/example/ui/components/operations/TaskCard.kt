@@ -961,42 +961,40 @@ fun CarefluxTaskCard(
     if (showAssigneeDetails) {
         Dialog(
             onDismissRequest = { showAssigneeDetails = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+                usePlatformDefaultWidth = true
+            )
         ) {
-            // Use the full dialog window as the positioning canvas. This keeps the
-            // assignment prompt centered even on edge-to-edge devices and prevents
-            // it from behaving like a bottom sheet.
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+            // Keep the dialog window content-sized. Android can then detect taps
+            // outside the dialog surface and deliver onDismissRequest. The platform
+            // dialog window centers this compact surface within the available screen.
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CarefluxTheme.colors.surface,
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 320.dp)
+                    .testTag("${testTag}_assignee_details")
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = CarefluxTheme.colors.surface,
-                    border = BorderStroke(1.dp, CarefluxTheme.colors.outline),
+                Text(
+                    text = if (isUnassigned) {
+                        "This task is unassigned."
+                    } else {
+                        "This task is assigned to ${ownerBold.trim().trimEnd('.')}."
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 320.dp)
-                        .padding(horizontal = 24.dp)
-                        .testTag("${testTag}_assignee_details")
-                ) {
-                    Text(
-                        text = if (isUnassigned) {
-                            "This task is unassigned."
-                        } else {
-                            "This task is assigned to ${ownerBold.trim().trimEnd('.')}."
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 18.dp)
-                            .testTag("${testTag}_assignee_message"),
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CarefluxTheme.colors.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                        .testTag("${testTag}_assignee_message"),
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CarefluxTheme.colors.onSurface,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
