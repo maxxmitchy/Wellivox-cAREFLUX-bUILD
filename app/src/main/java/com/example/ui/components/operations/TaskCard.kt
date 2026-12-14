@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -958,58 +959,42 @@ fun CarefluxTaskCard(
     }
 
     if (showAssigneeDetails) {
-        Dialog(onDismissRequest = { showAssigneeDetails = false }) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = CarefluxTheme.colors.surface,
-                border = BorderStroke(1.dp, CarefluxTheme.colors.outline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("${testTag}_assignee_details")
+        Dialog(
+            onDismissRequest = { showAssigneeDetails = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            // Use the full dialog window as the positioning canvas. This keeps the
+            // assignment prompt centered even on edge-to-edge devices and prevents
+            // it from behaving like a bottom sheet.
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CarefluxTheme.colors.surface,
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 320.dp)
+                        .padding(horizontal = 24.dp)
+                        .testTag("${testTag}_assignee_details")
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = CarefluxTheme.colors.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Task assignment",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.onSurface,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 9.dp)
-                        )
-                        IconButton(
-                            onClick = { showAssigneeDetails = false },
-                            modifier = Modifier.size(CarefluxTheme.spacing.minTouchTarget)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Close assignee details",
-                                tint = CarefluxTheme.colors.onSurfaceVariant
-                            )
-                        }
-                    }
                     Text(
-                        text = ownerPrefix.trim().ifBlank { "Assigned to" },
-                        fontSize = 11.sp,
-                        color = CarefluxTheme.colors.onSurfaceVariant
-                    )
-                    Text(
-                        text = ownerBold,
-                        fontSize = 16.sp,
+                        text = if (isUnassigned) {
+                            "This task is unassigned."
+                        } else {
+                            "This task is assigned to ${ownerBold.trim().trimEnd('.')}."
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp)
+                            .testTag("${testTag}_assignee_message"),
+                        fontSize = 15.sp,
                         lineHeight = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CarefluxTheme.colors.onSurface,
-                        modifier = Modifier.testTag("${testTag}_assignee_full_name")
+                        textAlign = TextAlign.Center
                     )
                 }
             }
