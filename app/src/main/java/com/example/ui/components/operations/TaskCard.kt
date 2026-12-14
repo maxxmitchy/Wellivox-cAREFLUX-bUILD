@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material3.Card
@@ -143,6 +144,7 @@ fun CarefluxTaskCard(
     var isExpanded by remember(task.id) { mutableStateOf(false) }
     var showVerificationSheet by remember { mutableStateOf(false) }
     var showMoreActions by remember { mutableStateOf(false) }
+    var showAssigneeDetails by remember { mutableStateOf(false) }
 
     val nowMs = remember(task.id, task.isCompleted, task.dueTimestamp, task.verifiedAt) {
         System.currentTimeMillis()
@@ -409,12 +411,59 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // 3. Bottom row (.task-bottom): Ownership + Details/Evidence + Primary CTA
+                // 3. Ownership gets its own full-width row so the assignee is never
+                // hidden behind the footer actions. Tapping it reveals the complete name.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 13.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "View full assignee details"
+                        ) { showAssigneeDetails = true }
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                        .testTag("${testTag}_assignee_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = ownerPrefix.trim().ifBlank { "Assigned to" },
+                            fontSize = 10.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                        Text(
+                            text = ownerBold,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CarefluxTheme.colors.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("${testTag}_assignee_name")
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "View full assignee details",
+                        tint = CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
                 HorizontalDivider(
                     color = CarefluxTheme.colors.outline,
-                    modifier = Modifier.padding(top = 13.dp, bottom = 12.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
                 )
 
+                // 4. Action footer: keep destructive, secondary and primary actions together.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -422,28 +471,6 @@ fun CarefluxTaskCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = CarefluxTheme.colors.onSurfaceVariant)) {
-                                append(ownerPrefix)
-                            }
-                            withStyle(
-                                SpanStyle(
-                                    color = CarefluxTheme.colors.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            ) {
-                                append(ownerBold)
-                            }
-                        },
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 2.dp)
-                    )
-
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -952,6 +979,65 @@ fun CarefluxTaskCard(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if (showAssigneeDetails) {
+        Dialog(onDismissRequest = { showAssigneeDetails = false }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = CarefluxTheme.colors.surface,
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTag}_assignee_details")
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = CarefluxTheme.colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Task assignment",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 9.dp)
+                        )
+                        IconButton(
+                            onClick = { showAssigneeDetails = false },
+                            modifier = Modifier.size(CarefluxTheme.spacing.minTouchTarget)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Close assignee details",
+                                tint = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        text = ownerPrefix.trim().ifBlank { "Assigned to" },
+                        fontSize = 11.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                    Text(
+                        text = ownerBold,
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CarefluxTheme.colors.onSurface,
+                        modifier = Modifier.testTag("${testTag}_assignee_full_name")
+                    )
                 }
             }
         }
