@@ -73,21 +73,31 @@ fun Route.installProfessionalWorkflowRoutes(
             return@post
         }
 
-        try {
-            val domainResults = payload.items.map { item ->
-                AvailabilityResult(
-                    availabilityResultId = "AV_" + UUID.randomUUID(),
-                    medicineRequestId = payload.medicineRequestId,
-                    pharmacyId = item.pharmacyId,
-                    branchId = item.branchId,
-                    productId = item.productId,
-                    displayName = item.displayName,
-                    distanceMeters = item.distanceMeters,
-                    availableQuantity = item.availableQuantity
+        if (payload.items.isNotEmpty()) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ProfessionalWorkflowResponse(
+                    success = false,
+                    errorCode = "CLIENT_AVAILABILITY_REJECTED",
+                    error = "Client-supplied pharmacy availability is not authoritative. Submit only medicineRequestId."
                 )
-            }
-            val result = workflowService.recordAvailability(actor.uid, payload.medicineRequestId, domainResults)
-            call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, medicineRequest = result.first))
+            )
+            return@post
+        }
+
+        try {
+            val result = workflowService.searchAuthoritativeAvailability(
+                actingUserUid = actor.uid,
+                medicineRequestId = payload.medicineRequestId
+            )
+            call.respond(
+                HttpStatusCode.OK,
+                ProfessionalWorkflowResponse(
+                    success = true,
+                    medicineRequest = result.first,
+                    availabilityResults = result.second
+                )
+            )
         } catch (e: SecurityException) {
             call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
         } catch (e: IllegalStateException) {

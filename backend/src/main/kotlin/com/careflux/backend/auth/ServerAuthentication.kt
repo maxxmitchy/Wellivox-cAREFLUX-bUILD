@@ -17,7 +17,8 @@ data class AuthenticatedActor(
     val uid: String,
     val organizationId: String,
     val authorizedBranches: Set<String>,
-    val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
+    val role: String,
+    val authorizedMessagingScopes: Set<String> = emptySet(), // Pharmacist, Admin, SuperAdmin, Tech, Assistant
     val email: String? = null,
     val isRevoked: Boolean = false,
     val tokenExpiryMs: Long = Long.MAX_VALUE
@@ -267,6 +268,7 @@ class CarefluxServerAuthenticator(
             uid = userRecord.uid,
             organizationId = userRecord.organizationId,
             authorizedBranches = userRecord.authorizedBranches,
+            authorizedMessagingScopes = userRecord.authorizedMessagingScopes,
             role = userRecord.role,
             email = userRecord.email,
             isRevoked = false,
@@ -283,6 +285,7 @@ class CarefluxServerAuthenticator(
                 email = actor.email ?: "${actor.uid}@careflux.app",
                 organizationId = actor.organizationId,
                 authorizedBranches = actor.authorizedBranches,
+                authorizedMessagingScopes = actor.authorizedMessagingScopes,
                 role = actor.role,
                 isActive = !actor.isRevoked
             )
@@ -314,7 +317,8 @@ class CarefluxServerAuthenticator(
         role: String = "Pharmacist",
         name: String = "User",
         organizationId: String = "ORG_DEFAULT",
-        authorizedBranches: Set<String> = setOf("MAIN_BRANCH")
+        authorizedBranches: Set<String> = setOf("MAIN_BRANCH"),
+        authorizedMessagingScopes: Set<String> = emptySet()
     ): String {
         val normalizedRole = when (role.lowercase()) {
             "pharmacist" -> "Pharmacist"
@@ -330,6 +334,7 @@ class CarefluxServerAuthenticator(
                 email = "$uid@careflux.app",
                 organizationId = organizationId,
                 authorizedBranches = authorizedBranches,
+                authorizedMessagingScopes = authorizedMessagingScopes,
                 role = normalizedRole,
                 isActive = true
             )
