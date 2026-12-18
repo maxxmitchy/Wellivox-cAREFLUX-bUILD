@@ -178,3 +178,434 @@ Correct the operational task-card duplication for `PRICE_VERIFICATION` without c
 - Added unit coverage for empty, whitespace-only, newline, and valid branch identifiers.
 - Commits: implementation `15a15e22062a9adfee08e1d9b32a9832af3b0310`; regression test `1ec81fa5cc8f51b01aa24d5dfd411f1ace142de5`.
 - The first workflow run for the implementation commit was cancelled when the next commit was pushed; it is not counted as a pass or failure. Full verification for the current `main` head is required before this finding is marked verified.
+
+---
+
+# 2026-12-18 — Consolidated Cross-Repository Audit & Development Baseline
+
+**Status:** Current decision baseline; supersedes earlier status summaries in this document where they conflict.
+**Primary repository:** `maxxmitchy/Wellivox-cAREFLUX-BUILD` — Android pharmacy operations application and Kotlin/Ktor trusted professional/messaging backend.
+**Companion repository:** `maxxmitchy/careflux-consumer` — customer-facing React/TypeScript web application and Node/Express trusted customer/pharmacy API.
+**Careflux Android main:** `f61967a0ff47d0941bcb517a9c45c71e410b7a28` (observed current main HEAD).
+**Careflux Consumer main:** `fda3f26961f8d60d6fa2731cb57eedf1125451b0` (observed current main HEAD).
+**Audit method:** Cross-repository source and documentation inspection through GitHub. This is not a live Firebase deployment, emulator security run, production traffic test, or device acceptance test.
+
+## 1. Critical correction: Careflux is a two-repository product
+
+The Careflux Android repository and Careflux Consumer repository are not independent products. They are two applications in one pharmacy/customer ecosystem and must be audited, designed, tested and released with their integration contracts in view.
+
+### Repository responsibilities
+
+| System | Repository | Primary responsibility |
+|---|---|---|
+| Pharmacy operations | `Wellivox-cAREFLUX-BUILD` | Android/Kotlin pharmacy operations, POS, dispensing, stock and batch authority, Room offline store, durable sync outbox, Firestore synchronization |
+| Trusted professional backend | `Wellivox-cAREFLUX-BUILD/backend` | Kotlin/Ktor service for professional workflows and provider-neutral messaging |
+| Customer application | `careflux-consumer` | React/TypeScript customer web experience |
+| Customer and pharmacy API | `careflux-consumer/server` | Node/Express API for customer identity, marketplace, customer orders, prescription upload/review and pharmacy promotion workflows |
+| Shared cloud data | Shared Firebase/Firestore project | Cross-application records and projections governed by explicit contracts and server-side authorization |
+
+These boundaries are intentional. The Ktor backend and the Consumer Node API are separate services with different responsibilities; they must not be conflated or casually merged.
+
+### Shared data and trust boundaries
+
+- Android remains authoritative for physical pharmacy operations, stock deductions, dispensing, batch/expiry records and the offline Room ledger.
+- Firestore is the shared cloud source of truth for synchronized pharmacy records and cross-application projections.
+- Consumer must read only customer-safe marketplace projections and must not become an independent authority for physical stock.
+- Customer and pharmacy actions requiring trust must pass through the Consumer API or another explicitly designated trusted service; browser code must not gain direct authority over pharmacy inventory.
+- Android's `CAREFLUX_CONSUMER_API_URL` is an intentional integration dependency, not evidence that the Consumer API is absent.
+- Consumer API contracts must be versioned, documented and tested against Android request/response models.
+- Shared Firestore schema changes, security rules and Storage paths require coordinated review across both repositories.
+
+### Important correction to the earlier audit
+
+The earlier single-repository audit described prescription-review and promotion API dependencies as disconnected/external APIs. That description was incomplete and is superseded here.
+
+The Android app contains dedicated clients:
+- `CarefluxPharmacyPrescriptionApi.kt`
+- `CarefluxPharmacyPromotionApi.kt`
+
+The Consumer repository contains the Express API, pharmacy prescription-review router, customer prescription upload workflow, and documented promotion publishing contract. The Consumer API mounts the pharmacy prescription-review route under `/api/pharmacy/v1/prescriptions/reviews`. The prescription workflow includes Firebase ID-token verification, branch membership checks, pharmacist-role checks, signed document access and decision handling.
+
+Therefore, these features are cross-repository integrations. They are not simply missing. Their remaining risks concern deployment/configuration, end-to-end contract verification, shared Firebase configuration and production acceptance.
+
+The customer-order reservation workflow is different: the Consumer repository's `CUSTOMER_ORDER_STOCK_RESERVATION_CONTRACT.md` explicitly records that authoritative reservation and Android/POS integration remain incomplete and launch-disabled. This is a genuine cross-application launch blocker.
+
+## 2. Reconciled audit: what both audits agree on
+
+The independent Gemini audit and the earlier source-level audit converge on these priorities:
+
+1. Preserve the Room + durable outbox + Firestore architecture; do not rewrite it or add a second authoritative database.
+2. Treat tenant authorization and branch isolation as a release-blocking security boundary.
+3. Fix the production Ktor backend's registration-store wiring and webhook secret configuration.
+4. Treat clinical data integrity and clinical alert correctness as safety-critical.
+5. Add runtime Firestore/Storage rules tests to CI; source-text grep tests are not adequate.
+6. Enable Room schema export and establish migration verification.
+7. Decompose oversized Android classes incrementally, not through a rewrite.
+8. Review stock-intake/inventory PR work only after its transaction, identity and migration behavior is proven.
+9. Complete the Android–Consumer contracts and reservation/POS lifecycle before enabling customer order acceptance.
+10. Treat the pharmacy directory, Nigerian commercial workflows and network features as staged product work after foundational safety gates.
+
+## 3. Independently rechecked findings
+
+The following items were re-opened in the current GitHub main branches during this reconciliation.
+
+### CF-SEC-001 — P0: fail-open approval semantics permit unauthorized branch access
+
+**Status: Confirmed source defect; immediate blocker.**
+
+Evidence:
+- `firestore.rules`: `isApprovedProfile(profile)` treats a missing or null `isApproved` field as approved.
+- `registered_pharmacists/{uid}` creation permits a self-created profile that omits `isApproved`, provided the other create conditions pass. A user can provide a target branch ID that exists.
+- `storage.rules`: missing `isApproved` is also accepted.
+- `FirestoreBackendUserDirectory.kt`: `profile.getBoolean(FIELD_IS_APPROVED) ?: true` repeats the fail-open default.
+
+Required action:
+- First audit existing production profiles and define a safe, reversible legacy-account migration.
+- Backfill explicit approval only for accounts whose approval can be independently established from trusted records.
+- Require explicit `isApproved == true` in Firestore, Storage and backend authorization.
+- Make self-registration create a pending/unapproved profile and prevent the user from selecting or self-assigning an existing branch without a verified invitation/approval flow.
+- Add emulator attack tests proving a newly authenticated user cannot self-approve or read/write another branch's data.
+
+Do not deploy stricter rules before the legacy account migration and recovery procedure are ready.
+
+### CF-SEC-002 — P0: WhatsApp webhook secret fallback and inconsistent configuration
+
+**Status: Confirmed source defect; production must fail closed.**
+
+Evidence:
+- `BackendServerConfig.WHATSAPP_WEBHOOK_SECRET` falls back to a hardcoded default secret.
+- Production configuration validation does not require a webhook secret.
+- The two aliases `/webhook/whatsapp` and `/whatsapp/webhook` use the shared fallback-capable authenticator.
+- `ProfessionalInboxRoutes.kt` reads a separate `CAREFLUX_WHATSAPP_WEBHOOK_SECRET` environment variable.
+
+Required action:
+- Define one canonical inbound webhook route and one canonical secret/configuration contract.
+- Remove all hardcoded production fallbacks.
+- Fail startup or disable the webhook route safely when production configuration is absent.
+- Prefer provider signature verification (HMAC over the raw body, timestamp/replay protection and constant-time comparison) when a real provider is selected.
+- Keep messaging provider-neutral and do not reintroduce Twilio.
+- Add production-mode tests for missing, wrong, replayed and valid signatures.
+
+### CF-BE-003 — P0/P1: production registration service is constructed but not injected
+
+**Status: Confirmed wiring defect; verify runtime impact with integration test.**
+
+Evidence:
+- `CarefluxBackendApplication.kt` constructs a production `FirestoreProfessionalRegistrationStore` and a `ProfessionalRegistrationService` using that store.
+- The subsequent `createCarefluxServer(...)` call does not pass `professionalRegistrationService`.
+- `createCarefluxServer` therefore uses its default `ProfessionalRegistrationService()` instead of the production instance.
+
+Required action:
+- Inject the exact production registration service into the server.
+- Ensure the workflow service and HTTP registration routes use the same Firestore-backed store instance.
+- Fail production startup if a file-backed or in-memory registration store is selected.
+- Add an application-composition test that exercises the real production wiring, not only a test-created server with manually supplied dependencies.
+
+### CF-DB-004 — P1: Room schema export disabled
+
+**Status: Confirmed source configuration; migration risk requires full historical verification.**
+
+Evidence:
+- `PharmacyDatabase.kt` is at schema version 83 and declares `exportSchema = false`.
+
+Required action:
+- Enable schema export through the configured KSP/Room schema location.
+- Commit the current schema baseline.
+- Add MigrationTestHelper coverage for supported upgrade paths and legacy data fixtures.
+- Investigate the reported migration gaps and legacy-row failure paths before deciding which migrations need repair.
+- Do not claim historical migration safety solely from a successful fresh-install test.
+
+### CF-CI-005 — P1: security rules tests are not part of the verified CI gate
+
+**Status: Confirmed gap in inspected workflow configuration.**
+
+The repository contains Firestore/Storage rules test suites, but the inspected backend validation workflow runs the Kotlin backend build inside the Firestore emulator; it does not itself execute the Node `@firebase/rules-unit-testing` suites. The Android workflow also does not provide evidence that those suites are run.
+
+Required action:
+- Add a dedicated CI job that runs all maintained Firestore and Storage rules test suites against local emulators.
+- Include cross-tenant self-approval, branch boundary, consent, device, clinical audit immutability, POS claim lock, laboratory upload and Expiry Rescue cases.
+- Ensure the job fails if tests are skipped, no test reports are produced, or the emulator is unavailable.
+- Remove duplicate or stale rules test suites only after consolidating their unique coverage.
+
+### CF-INT-006 — P1: customer-order stock reservation is not yet safe end-to-end
+
+**Status: Confirmed cross-repository launch blocker from Consumer's explicit architecture contract.**
+
+The Consumer contract states that current order submission revalidates availability but does not reserve stock. The Android POS independently commits local Room batch deductions and outbox records. A remote order hold that the Android POS cannot reliably observe and consume can be oversold by another device, especially when offline or stale.
+
+Required action:
+- Keep customer order acceptance/reservation launch flags disabled.
+- Implement an authoritative branch- and batch-scoped reservation transaction in Consumer's trusted API.
+- Add reservation projections and explicit conflict/reconciliation states to Android.
+- Prevent walk-in POS from consuming reserved quantities according to a formally defined online/offline safety policy.
+- Consume the exact reservation atomically with POS dispensing; release it exactly once on valid rejection/cancellation/expiry.
+- Prove concurrency, idempotency, interrupted-network and stale/offline-device behavior before enabling the feature.
+
+### CF-INT-007 — P1: Consumer API configuration and staging acceptance are not certified
+
+**Status: Implemented integration surface; deployment/runtime verification outstanding.**
+
+Evidence:
+- Android API clients require `CAREFLUX_CONSUMER_API_URL`.
+- Consumer's API is a separate Express service with Firebase Admin/Firestore dependencies.
+- Consumer's promotion contract states that API origin, shared Firebase Admin credentials, Storage/Firestore rules deployment and staging verification remain operational requirements.
+- The latest observed Consumer main commit is `fda3f26961f8d60d6fa2731cb57eedf1125451b0`; its latest observed quality-gate run on 18 November 2026 concluded failure. No newer Consumer workflow run was visible in the inspected run history.
+
+Required action:
+- Verify the actual failure reason and rerun Consumer CI from current main.
+- Establish a deployable Consumer API environment and health/readiness checks.
+- Verify environment variables, Firebase project, Storage bucket, Admin credentials and Android API origin without exposing secrets.
+- Run staging contract tests from Android against Consumer API.
+- Maintain a compatibility matrix for API version, Android app version and Firestore schema version.
+
+## 4. Gemini findings requiring focused reproduction before implementation
+
+Gemini's audit reports the following additional defects. They are important, but they must be reproduced against current main before being treated as confirmed or assigned implementation work. The line references below are from Gemini's supplied independent report, not a claim that every path was re-executed in this reconciliation.
+
+| Finding | Reported severity | Required next verification |
+|---|---|---|
+| Expiry Rescue expiry type mismatch and partial-sale inequality | P1 | Firestore emulator tests for full and partial sales, settlement, expiry and transaction retries |
+| Solo pharmacists rejected by backend branch-derived `isActive` | P1 | Auth integration tests for approved solo, branch-linked and suspended profiles |
+| Android/Backend consultation DTO field mismatch drops high-risk flags | P1 | Contract test using exact backend JSON and Android Moshi adapter |
+| PatientIntelligence numeric parsing creates false BP/Hb alerts and overwrites `Customer.notes` | P1 | Reproduce with normal BP, dates, drug strengths, normal Hb, negated history and notes-preservation tests |
+| Gemini key shipped in Android and background AI branch ID mismatch | P1 | Inspect release APK/configuration, verify current model ID, trace String branch IDs through worker/validator |
+| Other Firestore rule flaws: consent `||`, device writes, mutable clinical audit, permissive admin audit and dispense-item delete | P1 | Reproduce each with emulator tests and synthetic users |
+| Storage accepts active-content MIME types and permits inappropriate clinical document deletion | P1 | Emulator upload/delete matrix and safe document validation tests |
+| Backend idempotency fingerprint, unauthenticated audit writes, document ID path validation and blocking I/O | P2 | Focused unit, HTTP integration, concurrency and load tests |
+| Main-thread WorkManager blocking and unfiltered Firestore fallbacks | P2 | Trace call sites, add blank-branch tests and StrictMode/performance validation |
+| DDI coverage/substring/negation issues | P2 | Curated Nigerian formulary benchmark reviewed by licensed pharmacists |
+| Template application ID, production simulation controls and scraper artifacts | P2 | Verify release configuration, production UI build and repository ownership |
+| Very large ViewModel/Activity/DAO/worker classes | P1 architectural risk | Re-measure current line counts and extract only behind characterization tests |
+
+Do not batch-fix all these reports without reproductions. Fix security and clinical-safety defects first, then add regression coverage before refactoring.
+
+## 5. Cross-repository contracts that must be treated as first-class engineering artifacts
+
+Maintain and reconcile these Consumer architecture documents with Android source:
+
+- `docs/architecture/PRESCRIPTION_REVIEW_WORKFLOW_CONTRACT.md`
+- `docs/architecture/PHARMACY_PROMOTION_PUBLISHING_CONTRACT.md`
+- `docs/architecture/CUSTOMER_ORDER_STOCK_RESERVATION_CONTRACT.md`
+- `docs/architecture/CUSTOMER_ORDER_API_CONTRACT.md`
+- `docs/architecture/PHARMACY_ORDER_HANDOFF_CONTRACT.md`
+- `docs/architecture/FIRESTORE_SOURCE_OF_TRUTH.md`
+
+Required contract checks:
+1. Firebase identity and verified role.
+2. Branch and pharmacy ownership resolution.
+3. Stable inventory parent identity (`globalId`) versus device-local Room IDs.
+4. Batch identity and saleability.
+5. DTO field names, required/optional fields and error semantics.
+6. Idempotency keys and retry behavior.
+7. Firestore document paths and Storage object paths.
+8. Customer-safe versus pharmacist-only data.
+9. Feature flags and launch-disabled states.
+10. Version compatibility and migration sequencing.
+
+Add automated cross-repository contract fixtures or a shared versioned schema package where it reduces drift without coupling the applications' release cycles unnecessarily.
+
+## 6. Consolidated development programme — recommended order
+
+This is the agreed working roadmap. It replaces the earlier suggestion to start with PR #121 immediately. PR #121 remains important, but security, clinical safety and integration correctness take precedence.
+
+### Phase 0 — Establish a two-repository release baseline
+
+**Goal:** Make both repositories auditable and reproducible before further feature expansion.
+
+Deliverables:
+- Record exact main SHAs for both repositories in the release/audit record.
+- Run and repair Consumer quality gate; document the exact cause of its latest failure.
+- Re-run Careflux Android CI on the current main SHA when new changes are made; historical green runs are not evidence for later commits.
+- Verify Android API origin and Consumer deployment configuration.
+- Map all Android → Ktor and Android → Consumer API dependencies.
+- Create an integration test matrix covering auth, branch selection, API contracts, Firestore and Storage.
+
+Exit criteria:
+- Both repositories have reproducible green required CI.
+- Every production endpoint has an owner, base URL, auth contract and health/readiness check.
+- No unresolved mismatch between documented and implemented cross-repository contracts.
+
+### Phase 1 — P0 security and trusted backend stabilization
+
+**Goal:** Close confirmed privilege-escalation and production trust defects.
+
+Deliverables:
+- Safely migrate legacy approval records and make approval checks fail closed across Firestore, Storage and Kotlin backend.
+- Correct pharmacist self-registration and branch invitation/approval.
+- Remove production webhook secret defaults and unify webhook authentication configuration.
+- Inject the Firestore-backed registration service into the production Ktor server.
+- Verify registration, verification and workflow services share the same persistent store.
+- Add emulator and Ktor integration regression tests.
+
+Exit criteria:
+- Synthetic unauthorized user cannot self-approve or access another branch.
+- Missing production webhook configuration fails closed.
+- Production registration persists in shared Firestore across restarts and replicas.
+- No production endpoint uses a default or in-memory/file-backed trust store unintentionally.
+
+### Phase 2 — Clinical safety and authorization integrity
+
+**Goal:** Prevent incorrect clinical alerts, lost escalations and unauthorized modification of clinical records.
+
+Deliverables:
+- Reproduce and fix consultation DTO contract drift.
+- Reproduce PatientIntelligence parsing and notes-overwrite defects; move structured data into explicit schema with migration and sync.
+- Review role permissions for patient records, laboratory records, receipts and audit logs.
+- Validate lab document upload and access controls.
+- Review DDI matching and clinical data structures with qualified Nigerian pharmacists.
+- Remove unsupported commercial/clinical AI fallback claims.
+
+Exit criteria:
+- High-risk escalation survives backend serialization and displays in Android.
+- Normal measurements and unrelated numbers do not trigger clinical alerts.
+- Existing patient notes survive structured intelligence updates.
+- Clinical audit records are append-only and access-controlled.
+- No clinical rules are activated without clinical review and curated tests.
+
+### Phase 3 — Rules, Room migrations and CI reliability
+
+**Goal:** Make regression gates capable of catching the defects found in this audit.
+
+Deliverables:
+- Run all Firestore/Storage emulator rule suites in CI.
+- Add exploit/regression tests for every P0/P1 rule finding.
+- Enable Room schema export and add migration verification.
+- Repair change-aware validation so backend changes execute backend tests.
+- Correct test selection so newly added suites cannot silently be omitted.
+- Add Android–Consumer DTO/contract tests.
+- Add Android release/R8 smoke build.
+- Verify backend emulator suites execute zero skipped tests in CI.
+
+Exit criteria:
+- Rules, backend, Android, Consumer and release checks are all required and green.
+- Test reports prove suites actually ran; zero silent skips.
+- Historical Room migration paths are documented and tested for supported versions.
+
+### Phase 4 — Inventory, receiving and Operations integrity
+
+**Goal:** Make core pharmacy stock operations dependable before extending marketplace promises.
+
+Deliverables:
+- Reconcile remaining outbox lineage/transaction helper callers.
+- Review inventory parent versus physical batch identity.
+- Audit stock intake, receiving, FEFO, stock adjustments, transfers, cycle counts and ledger reconciliation.
+- Review and then selectively rebase/rework PR #121.
+- Verify task assignment/claiming and cross-device notification actions.
+- Ensure local success, pending sync and confirmed cloud success are distinct states.
+
+Exit criteria:
+- Every stock mutation is atomic locally and durably represented in the outbox.
+- Duplicate/retried events cannot double-adjust stock.
+- Batch quantities and parent aggregates reconcile.
+- Cross-device task ownership and stock intake pass concurrency tests.
+
+### Phase 5 — Complete Consumer prescription, promotion and marketplace operations
+
+**Goal:** Make existing Android–Consumer functionality reliably deployable without duplicating pharmacy authority.
+
+Deliverables:
+- Verify prescription upload, pharmacist review, signed document retrieval and decision flows end-to-end.
+- Verify promotion submission, quota, image storage, admin review and customer publication.
+- Fix any Consumer CI/test failures and deployment blockers.
+- Verify the pharmacy directory and marketplace read projection against actual shared Firestore records.
+- Keep customer-order acceptance disabled until Phase 6 is complete.
+
+Exit criteria:
+- Staging tests prove the Android clients can use the deployed Consumer API.
+- Prescription and promotion permissions are branch/pharmacy scoped.
+- Retry and idempotency behavior survives app restart and lost HTTP responses.
+- Customer-visible data contains only approved, eligible fields.
+
+### Phase 6 — Customer order reservation and POS handoff
+
+**Goal:** Safely connect Consumer customer orders to Android dispensing.
+
+Deliverables:
+- Implement authoritative reservation records and per-batch contention/versioning in Consumer API.
+- Add Android reservation projection and POS allocation enforcement.
+- Define online/offline checkout behavior when reservation state is stale or unavailable.
+- Implement accept, reject, cancel, expire, release, consume and reconciliation transitions.
+- Add cross-device and interrupted-network tests.
+
+Exit criteria:
+- Competing customer orders cannot reserve the same final units.
+- Walk-in POS cannot silently consume held stock.
+- Dispensing consumes the exact reservation once.
+- Failed sync is visible as reconciliation, never false completion.
+- Feature flags remain off until all acceptance tests pass.
+
+### Phase 7 — Nigerian pharmacy commercial and regulatory capabilities
+
+**Goal:** Close the practical operating gaps for Nigerian community pharmacies.
+
+Prioritize in this order:
+1. Multi-unit inventory conversion (carton/box/blister/card/tablet) using canonical base dispensing units.
+2. Cash, bank transfer, POS terminal and customer-credit reconciliation; split tender and shift close.
+3. NAFDAC registration/batch capture and recall traceability.
+4. PCN license and premises/superintendent verification.
+5. Controlled medicines/poisons register with immutable audit and dual authorization, following specialist legal review.
+6. Supplier landed cost, price history, returns and credit notes.
+7. HMO/NHIA payer and copay/claims workflows.
+
+Do not invent legal requirements or activate controlled-drug workflows without Nigerian regulatory and pharmacy counsel review.
+
+### Phase 8 — Professional network, Rescue and verified directory
+
+**Goal:** Deliver the network value proposition after authorization and inventory integrity are proven.
+
+Deliverables:
+- Cloud-backed, verified pharmacy directory.
+- Solo/locum pharmacist authorization and referral loop.
+- Expiry Rescue sale/settlement correction and reconciliation.
+- B2B dispute/payout workflow.
+- Provider-neutral messaging adapter, selected only after provider, cost and Nigeria delivery requirements are evaluated.
+
+### Phase 9 — Safe AI and scale readiness
+
+**Goal:** Add useful intelligence without compromising privacy, clinical trust or operational reliability.
+
+Deliverables:
+- Remove client-bundled AI secrets; mediate inference server-side or use an approved protected integration.
+- Fix branch identity and deterministic validation.
+- Use inventory/sales evidence for operational insights; remove brand-biased fallback scripts.
+- Human approval for clinical notes and outbound patient communication.
+- Observability, PHI-scrubbed telemetry, rate limiting, backup/restore drills, NDPA readiness and external penetration testing.
+- Optimize Firestore reads, pagination/delta sync, low-data operation and low-end Android performance.
+
+## 7. Work that may proceed in parallel
+
+After Phase 1's security changes are merged and protected by emulator tests:
+- Room schema export/migration preparation can proceed alongside backend CI hardening.
+- Consumer CI repair can proceed independently, provided shared Firestore schema/rules are not changed unilaterally.
+- Clinical DTO and parser tests can be prepared while security rules are being hardened.
+- PR #121 can receive a read-only diff review and test-plan preparation, but should not be merged before its transaction and authorization gates pass.
+- Nigerian UOM, payment reconciliation and HMO requirements can be product-designed, but schema implementation should wait for Room migration discipline and inventory ledger decisions.
+
+Do not run parallel changes against the same Firestore rules, shared DTOs, Room schema or inventory ledger without explicit ownership and integration sequencing.
+
+## 8. Immediate next actions
+
+1. Fix CF-SEC-001 with a verified legacy-account migration plan and emulator regression tests.
+2. Fix CF-SEC-002 and CF-BE-003 in the Ktor backend.
+3. Reproduce the reported clinical safety and Expiry Rescue defects; fix confirmed issues.
+4. Add mandatory Firestore/Storage rules tests to CI.
+5. Re-run and repair Consumer quality gate; verify the deployed API configuration.
+6. Enable Room schema export and migration tests.
+7. Only then make a merge decision on PR #121 and proceed with stock-intake hardening.
+
+## 9. Release and audit discipline
+
+For every implementation phase, update this document with:
+- Repository and branch.
+- Base and resulting commit SHAs.
+- Exact files changed.
+- Confirmed findings fixed.
+- Tests actually executed and their totals.
+- CI run URLs and conclusions.
+- Emulator/staging/device evidence.
+- Known skipped tests and why.
+- Remaining risks and rollback/migration notes.
+
+A green build is not proof of cross-repository integration. A successful API unit test is not proof of shared-Firebase staging. A local Room save is not proof of cloud synchronization. A customer order is not a reservation, POS sale, payment or completed dispensing event.
+
+**Current decision:** Stabilize security, clinical correctness, CI and the two-repository integration before starting broad new feature development. Preserve the existing architecture and deliver incremental, testable changes.
